@@ -297,7 +297,15 @@ public class ClientsPage : ContentPage
         };
         archiveBtn.Clicked += async (_, _) =>
         {
-            await _clientDb.ArchiveClientAsync(client.Id, client.Username);
+            string? outcome = await DisplayActionSheet(
+                AppStrings.Archive,
+                AppStrings.Cancel,
+                null,
+                AppStrings.ArchiveOutcomeSold,
+                AppStrings.ArchiveOutcomeNotSold,
+                AppStrings.ArchiveOutcomeNotALead);
+            if (outcome == null || outcome == AppStrings.Cancel) return;
+            await _clientDb.ArchiveClientAsync(client.Id, client.Username, outcome);
             await LoadClientsAsync();
         };
         // Category quick-assign button

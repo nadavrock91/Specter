@@ -258,7 +258,15 @@ public class CalendarPage : ContentPage
 
             archiveBtn.Clicked += async (_, _) =>
             {
-                await clientDb.ArchiveClientAsync(client.Id, client.Username);
+                string? outcome = await DisplayActionSheet(
+                    AppStrings.Archive,
+                    AppStrings.Cancel,
+                    null,
+                    AppStrings.ArchiveOutcomeSold,
+                    AppStrings.ArchiveOutcomeNotSold,
+                    AppStrings.ArchiveOutcomeNotALead);
+                if (outcome == null || outcome == AppStrings.Cancel) return;
+                await clientDb.ArchiveClientAsync(client.Id, client.Username, outcome);
                 list.Children.Remove(clientFrame);
                 if (list.Children.Count == 0)
                     await Navigation.PopAsync();

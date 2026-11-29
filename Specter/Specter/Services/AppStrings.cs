@@ -44,6 +44,9 @@ public static class AppStrings
     public static string AddBtn          => Language == AppLanguage.English ? "＋ Add"            : "＋ הוסף";
     public static string NoClients       => Language == AppLanguage.English ? "No clients yet."   : "אין לקוחות עדיין.";
     public static string Archive         => Language == AppLanguage.English ? "Archive"           : "ארכיון";
+    public static string ArchiveOutcomeSold      => Language == AppLanguage.English ? "✅ Sold"        : "✅ נמכר";
+    public static string ArchiveOutcomeNotSold   => Language == AppLanguage.English ? "❌ Not Sold"    : "❌ לא נמכר";
+    public static string ArchiveOutcomeNotALead  => Language == AppLanguage.English ? " Not a Lead"  : " לא ליד";
     public static string ArchivedClients => Language == AppLanguage.English ? "Archived Clients"  : "לקוחות בארכיון";
     public static string ArchivedOn      => Language == AppLanguage.English ? "Archived:"         : "בוארכב:";
     public static string CallAttempts(int n) => Language == AppLanguage.English

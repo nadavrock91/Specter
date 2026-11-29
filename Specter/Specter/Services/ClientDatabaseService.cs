@@ -79,6 +79,8 @@ public class ClientDatabaseService
                     conn.Execute("ALTER TABLE clients ADD COLUMN CategoryId INTEGER");
                 if (columns.Count > 0 && !columns.Any(c => c.Name == "CreatedAt"))
                     conn.Execute("ALTER TABLE clients ADD COLUMN CreatedAt TEXT NOT NULL DEFAULT '2000-01-01 00:00:00'");
+                if (columns.Count > 0 && !columns.Any(c => c.Name == "ArchiveOutcome"))
+                    conn.Execute("ALTER TABLE clients ADD COLUMN ArchiveOutcome TEXT NOT NULL DEFAULT ''");
                 conn.CreateTable<Client>();
             });
             _isInitialized = true;
@@ -136,7 +138,7 @@ public class ClientDatabaseService
             .ToListAsync();
     }
 
-    public async Task ArchiveClientAsync(int id, string username)
+    public async Task ArchiveClientAsync(int id, string username, string outcome)
     {
         var conn = await GetConnectionAsync();
         var client = await conn.Table<Client>()
@@ -146,6 +148,7 @@ public class ClientDatabaseService
         client.IsArchived = true;
         client.ArchivedAt = DateTime.UtcNow;
         client.ScheduledDate = null;
+        client.ArchiveOutcome = outcome;
         await conn.UpdateAsync(client);
     }
 
