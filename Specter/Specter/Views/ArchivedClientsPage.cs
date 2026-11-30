@@ -102,7 +102,18 @@ public class ArchivedClientsPage : ContentPage
                         },
                         new Label { Text = AppStrings.PrivacyMode ? AppStrings.Mask(client.Name) : client.Name, TextColor = Colors.White },
                         new Label { Text = AppStrings.PrivacyMode ? AppStrings.Mask(client.PhoneNumber) : client.PhoneNumber, TextColor = Color.FromArgb("#90CAF9") },
-                        new Label { Text = client.Notes, TextColor = Color.FromArgb("#CCCCCC") }
+                        new Label { Text = client.Notes, TextColor = Color.FromArgb("#CCCCCC") },
+                        new Label
+                        {
+                            Text = string.IsNullOrEmpty(client.ArchiveOutcome) ? "" : client.ArchiveOutcome,
+                            TextColor = client.ArchiveOutcome == AppStrings.ArchiveOutcomeSold
+                                ? Color.FromArgb("#4CAF50")
+                                : client.ArchiveOutcome == AppStrings.ArchiveOutcomeSoldByAnother
+                                    ? Color.FromArgb("#29B6F6")
+                                    : Color.FromArgb("#EF5350"),
+                            FontSize = 13,
+                            FontAttributes = FontAttributes.Bold
+                        }
                     }
                 }
             });
