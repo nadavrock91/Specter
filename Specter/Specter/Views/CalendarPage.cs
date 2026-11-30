@@ -226,8 +226,35 @@ public class CalendarPage : ContentPage
                 HeightRequest = 28,
                 BackgroundColor = Color.FromArgb("#424242"),
                 TextColor = Color.FromArgb("#AAAAAA"),
-                CornerRadius = 6,
-                HorizontalOptions = LayoutOptions.End
+                CornerRadius = 6
+            };
+
+            var postponeBtn = new Button
+            {
+                Text = AppStrings.Language == AppLanguage.English ? "Postpone" : "דחייה",
+                FontSize = 11,
+                HeightRequest = 28,
+                BackgroundColor = Color.FromArgb("#424242"),
+                TextColor = Color.FromArgb("#AAAAAA"),
+                CornerRadius = 6
+            };
+
+            var scheduledDateLabel = new Label
+            {
+                Text = "",
+                TextColor = Color.FromArgb("#90CAF9"),
+                FontSize = 12
+            };
+
+            var actionButtons = new HorizontalStackLayout
+            {
+                Spacing = 8,
+                HorizontalOptions = LayoutOptions.End,
+                Children =
+                {
+                    archiveBtn,
+                    postponeBtn
+                }
             };
 
             var clientFrame = new Frame
@@ -251,7 +278,8 @@ public class CalendarPage : ContentPage
                         new Label { Text = AppStrings.PrivacyMode ? AppStrings.Mask(client.PhoneNumber) : client.PhoneNumber, TextColor = Color.FromArgb("#90CAF9") },
                         new Label { Text = client.ClientNumber, TextColor = Color.FromArgb("#CCCCCC") },
                         new Label { Text = client.Notes, TextColor = Color.FromArgb("#CCCCCC") },
-                        archiveBtn
+                        scheduledDateLabel,
+                        actionButtons
                     }
                 }
             };
@@ -270,6 +298,91 @@ public class CalendarPage : ContentPage
                 list.Children.Remove(clientFrame);
                 if (list.Children.Count == 0)
                     await Navigation.PopAsync();
+            };
+
+            postponeBtn.Clicked += async (_, _) =>
+            {
+                string yes = AppStrings.Language == AppLanguage.English ? "Yes" : "כן";
+                string no = AppStrings.Language == AppLanguage.English ? "No" : "לא";
+                string? called = await DisplayActionSheet(
+                    AppStrings.Language == AppLanguage.English ? "Did you call?" : "התקשרת?",
+                    AppStrings.Cancel,
+                    null,
+                    yes,
+                    no);
+                if (called == null || called == AppStrings.Cancel) return;
+
+                if (called == yes)
+                {
+                    client.CallAttemptCount += 1;
+                    client.CallAttemptCount = await clientDb.LogCallAttemptAsync(client.Id, client.Username);
+                }
+
+                string pickDate = AppStrings.Language == AppLanguage.English ? "Pick date" : "בחר תאריך";
+                string? interval = await DisplayActionSheet(
+                    AppStrings.Language == AppLanguage.English ? "Postpone by" : "דחה ב",
+                    AppStrings.Cancel,
+                    null,
+                    "1 day",
+                    "3 days",
+                    "7 days",
+                    "30 days",
+                    pickDate);
+                if (interval == null || interval == AppStrings.Cancel) return;
+
+                DateTime? newDate = interval switch
+                {
+                    "1 day" => DateTime.Today.AddDays(1),
+                    "3 days" => DateTime.Today.AddDays(3),
+                    "7 days" => DateTime.Today.AddDays(7),
+                    "30 days" => DateTime.Today.AddDays(30),
+                    _ when interval == pickDate => await PickDateAsync(),
+                    _ => null
+                };
+                if (newDate == null) return;
+
+                client.ScheduledDate = newDate.Value.Date;
+                await clientDb.SaveClientAsync(client);
+                scheduledDateLabel.Text = newDate.Value.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture);
+
+                async Task<DateTime?> PickDateAsync()
+                {
+                    var completion = new TaskCompletionSource<DateTime?>();
+                    var datePicker = new DatePicker
+                    {
+                        MinimumDate = DateTime.Today,
+                        Date = DateTime.Today
+                    };
+                    var confirmButton = new Button
+                    {
+                        Text = AppStrings.Language == AppLanguage.English ? "Confirm" : "אישור"
+                    };
+                    var pickerPage = new ContentPage
+                    {
+                        Title = pickDate,
+                        BackgroundColor = Color.FromArgb("#1A1A2E"),
+                        Content = new VerticalStackLayout
+                        {
+                            Padding = new Thickness(16),
+                            Spacing = 12,
+                            Children =
+                            {
+                                datePicker,
+                                confirmButton
+                            }
+                        }
+                    };
+
+                    confirmButton.Clicked += async (_, _) =>
+                    {
+                        completion.TrySetResult(datePicker.Date);
+                        await Navigation.PopAsync();
+                    };
+                    pickerPage.Disappearing += (_, _) => completion.TrySetResult(null);
+
+                    await Navigation.PushAsync(pickerPage);
+                    return await completion.Task;
+                }
             };
 
             list.Children.Add(clientFrame);
