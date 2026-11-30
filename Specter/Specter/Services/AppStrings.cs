@@ -7,7 +7,8 @@ public enum AppLanguage { English, Hebrew }
 public static class AppStrings
 {
     public static AppLanguage Language { get; private set; } = AppLanguage.English;
-    public static bool PrivacyMode { get; private set; } = false;
+    public static bool PrivacyMode { get; private set; } =
+        Microsoft.Maui.Storage.Preferences.Get("privacy_mode", false);
     public static event Action? LanguageChanged;
 
     public static void Toggle()
@@ -19,6 +20,7 @@ public static class AppStrings
     public static void TogglePrivacy()
     {
         PrivacyMode = !PrivacyMode;
+        Microsoft.Maui.Storage.Preferences.Set("privacy_mode", PrivacyMode);
         LanguageChanged?.Invoke();
     }
 
