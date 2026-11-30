@@ -303,7 +303,8 @@ public class ClientsPage : ContentPage
                 null,
                 AppStrings.ArchiveOutcomeSold,
                 AppStrings.ArchiveOutcomeNotSold,
-                AppStrings.ArchiveOutcomeNotALead);
+                AppStrings.ArchiveOutcomeNotALead,
+                AppStrings.ArchiveOutcomeSoldByAnother);
             if (outcome == null || outcome == AppStrings.Cancel) return;
             await _clientDb.ArchiveClientAsync(client.Id, client.Username, outcome);
             await LoadClientsAsync();

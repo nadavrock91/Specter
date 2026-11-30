@@ -49,6 +49,8 @@ public static class AppStrings
     public static string ArchiveOutcomeSold      => Language == AppLanguage.English ? "✅ Sold"        : "✅ נמכר";
     public static string ArchiveOutcomeNotSold   => Language == AppLanguage.English ? "❌ Not Sold"    : "❌ לא נמכר";
     public static string ArchiveOutcomeNotALead  => Language == AppLanguage.English ? " Not a Lead"  : " לא ליד";
+    public static string ArchiveOutcomeSoldByAnother =>
+        Language == AppLanguage.English ? " Sold by Another" : " נמכר ע\"י אחר";
     public static string ArchivedClients => Language == AppLanguage.English ? "Archived Clients"  : "לקוחות בארכיון";
     public static string ArchivedOn      => Language == AppLanguage.English ? "Archived:"         : "בוארכב:";
     public static string CallAttempts(int n) => Language == AppLanguage.English

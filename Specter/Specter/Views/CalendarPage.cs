@@ -124,20 +124,21 @@ public class CalendarPage : ContentPage
     {
         _monthLabel.Text = _displayedMonth.ToString("MMMM yyyy", CultureInfo.CurrentCulture);
 
+        DateTime firstOfMonth = new(_displayedMonth.Year, _displayedMonth.Month, 1);
+        DateTime firstVisibleDate = firstOfMonth.AddDays(-(int)firstOfMonth.DayOfWeek);
+        DateTime lastVisibleDate = firstVisibleDate.AddDays(41);
+
         var conn = await _clientDb.GetConnectionAsync();
         var allScheduledClients = await conn.Table<Client>()
             .Where(c => c.Username == _username && c.ScheduledDate != null)
             .ToListAsync();
         var clients = allScheduledClients
-            .Where(c => c.ScheduledDate!.Value.Year == _displayedMonth.Year &&
-                        c.ScheduledDate.Value.Month == _displayedMonth.Month)
+            .Where(c => c.ScheduledDate!.Value.Date >= firstVisibleDate.Date &&
+                        c.ScheduledDate.Value.Date <= lastVisibleDate.Date)
             .ToList();
 
         while (_calendarGrid.Children.Count > 7)
             _calendarGrid.Children.RemoveAt(_calendarGrid.Children.Count - 1);
-
-        DateTime firstOfMonth = new(_displayedMonth.Year, _displayedMonth.Month, 1);
-        DateTime firstVisibleDate = firstOfMonth.AddDays(-(int)firstOfMonth.DayOfWeek);
 
         for (int index = 0; index < 42; index++)
         {
@@ -298,7 +299,8 @@ public class CalendarPage : ContentPage
                         null,
                         AppStrings.ArchiveOutcomeSold,
                         AppStrings.ArchiveOutcomeNotSold,
-                        AppStrings.ArchiveOutcomeNotALead);
+                        AppStrings.ArchiveOutcomeNotALead,
+                        AppStrings.ArchiveOutcomeSoldByAnother);
                     if (outcome == null || outcome == AppStrings.Cancel) return;
                     await clientDb.ArchiveClientAsync(client.Id, client.Username, outcome);
                     list.Children.Remove(clientFrame);
