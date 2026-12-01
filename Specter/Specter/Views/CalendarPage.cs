@@ -352,6 +352,9 @@ public class CalendarPage : ContentPage
                     client.ScheduledDate = newDate.Value.Date;
                     await clientDb.SaveClientAsync(client);
                     scheduledDateLabel.Text = newDate.Value.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture);
+                    list.Children.Remove(clientFrame);
+                    if (list.Children.Count == 0)
+                        await Navigation.PopAsync();
 
                     async Task<DateTime?> PickDateAsync()
                     {
