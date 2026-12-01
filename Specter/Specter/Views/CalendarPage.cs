@@ -359,7 +359,9 @@ public class CalendarPage : ContentPage
                         var datePicker = new DatePicker
                         {
                             MinimumDate = DateTime.Today,
-                            Date = DateTime.Today
+                            Date = DateTime.Today,
+                            TextColor = Colors.White,
+                            BackgroundColor = Color.FromArgb("#2A2A3E")
                         };
                         var confirmButton = new Button
                         {
