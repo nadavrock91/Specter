@@ -84,6 +84,8 @@ public class ClientDatabaseService
                 conn.CreateTable<Client>();
             });
             try { await _db.ExecuteAsync("ALTER TABLE clients ADD COLUMN LastCalledDate TEXT"); } catch { }
+            await _db.ExecuteAsync(
+                "UPDATE clients SET LastCalledDate = CreatedAt WHERE LastCalledDate IS NULL AND CreatedAt IS NOT NULL");
             _isInitialized = true;
         }
         finally
