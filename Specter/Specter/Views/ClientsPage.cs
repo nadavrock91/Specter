@@ -273,6 +273,20 @@ public class ClientsPage : ContentPage
             });
         }
 
+        if (client.LastCalledDate.HasValue)
+        {
+            int daysSince = (int)(DateTime.UtcNow - client.LastCalledDate.Value).TotalDays;
+            details.Children.Add(new Label
+            {
+                Text = AppStrings.DaysSinceCalledLabel(daysSince),
+                TextColor = daysSince == 0 ? Color.FromArgb("#4CAF50")
+                          : daysSince <= 1 ? Color.FromArgb("#FFD54F")
+                          : daysSince <= 3 ? Color.FromArgb("#FF7043")
+                          : Color.FromArgb("#888"),
+                FontSize = 12
+            });
+        }
+
         var frame = new Frame
         {
             BackgroundColor = Color.FromArgb("#2A2A3E"),

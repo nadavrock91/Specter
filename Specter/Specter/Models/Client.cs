@@ -19,6 +19,7 @@ public class Client
     public DateTime? ArchivedAt { get; set; } = null;
     public string ArchiveOutcome { get; set; } = "";
     public int CallAttemptCount { get; set; } = 0;
+    public DateTime? LastCalledDate { get; set; } = null;
     public int? CategoryId { get; set; } = null;
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
     public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;

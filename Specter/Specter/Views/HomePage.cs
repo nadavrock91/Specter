@@ -9,6 +9,11 @@ public class HomePage : ContentPage
     private readonly ClientDatabaseService _clientDb;
     private readonly Label _welcomeLabel;
     private readonly Label _comingSoonLabel;
+    private Label _lblLeadTotal = null!;
+    private Label _lblLeadToday = null!;
+    private Label _lblLead1d = null!;
+    private Label _lblLead3d = null!;
+    private Label _lblLead7dPlus = null!;
     private readonly Button _logoutButton;
     private readonly Button _clientsBtn;
     private readonly Button _langToggleBtn;
@@ -112,6 +117,12 @@ public class HomePage : ContentPage
         };
         _privacyBtn.Clicked += (_, _) => AppStrings.TogglePrivacy();
 
+        _lblLeadTotal = new Label { FontSize = 12, TextColor = Color.FromArgb("#90CAF9") };
+        _lblLeadToday = new Label { FontSize = 12, TextColor = Color.FromArgb("#4CAF50") };
+        _lblLead1d = new Label { FontSize = 12, TextColor = Color.FromArgb("#FFD54F") };
+        _lblLead3d = new Label { FontSize = 12, TextColor = Color.FromArgb("#FF7043") };
+        _lblLead7dPlus = new Label { FontSize = 12, TextColor = Color.FromArgb("#888888") };
+
         Content = new VerticalStackLayout
         {
             Padding = new Thickness(30),
@@ -121,6 +132,12 @@ public class HomePage : ContentPage
             {
                 _welcomeLabel,
                 _comingSoonLabel,
+                new HorizontalStackLayout
+                {
+                    Spacing = 12,
+                    Padding = new Thickness(0, 0, 0, 4),
+                    Children = { _lblLeadTotal, _lblLeadToday, _lblLead1d, _lblLead3d, _lblLead7dPlus }
+                },
                 _clientsBtn,
                 _calendarBtn,
                 _archivedBtn,
@@ -133,6 +150,28 @@ public class HomePage : ContentPage
 
         AppStrings.LanguageChanged += ApplyStrings;
         ApplyStrings();
+    }
+
+    private async Task RefreshLeadStatsAsync()
+    {
+        var username = _authService.CurrentUsername ?? "";
+        var clients = await _clientDb.GetActiveClientsAsync(username);
+        int total = clients.Count;
+        int today = 0, d1 = 0, d3 = 0, d7plus = 0;
+        foreach (var c in clients)
+        {
+            if (!c.LastCalledDate.HasValue) { d7plus++; continue; }
+            int days = (int)(DateTime.UtcNow - c.LastCalledDate.Value).TotalDays;
+            if (days == 0) today++;
+            else if (days == 1) d1++;
+            else if (days <= 3) d3++;
+            else d7plus++;
+        }
+        _lblLeadTotal.Text = AppStrings.Language == AppLanguage.English ? $" {total}" : $" {total}";
+        _lblLeadToday.Text = AppStrings.Language == AppLanguage.English ? $"today: {today}" : $"היום: {today}";
+        _lblLead1d.Text = AppStrings.Language == AppLanguage.English ? $"1d: {d1}" : $"1י: {d1}";
+        _lblLead3d.Text = AppStrings.Language == AppLanguage.English ? $"3d: {d3}" : $"3י: {d3}";
+        _lblLead7dPlus.Text = AppStrings.Language == AppLanguage.English ? $"7d+: {d7plus}" : $"7י+: {d7plus}";
     }
 
     private void ApplyStrings()
@@ -154,6 +193,7 @@ public class HomePage : ContentPage
         base.OnAppearing();
         _welcomeLabel.Text = AppStrings.Welcome(_authService.CurrentUsername ?? "");
         await _backup.AutoBackupAsync("login");
+        await RefreshLeadStatsAsync();
     }
 
     private async void OnLogoutClicked(object? sender, EventArgs e)

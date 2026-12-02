@@ -9,6 +9,11 @@ public class CalendarPage : ContentPage
     private readonly ClientDatabaseService _clientDb;
     private readonly string _username;
     private readonly Label _monthLabel;
+    private Label _lblLeadTotal = null!;
+    private Label _lblLeadToday = null!;
+    private Label _lblLead1d = null!;
+    private Label _lblLead3d = null!;
+    private Label _lblLead7dPlus = null!;
     private readonly Grid _calendarGrid;
     private DateTime _displayedMonth = new(DateTime.Today.Year, DateTime.Today.Month, 1);
 
@@ -86,6 +91,24 @@ public class CalendarPage : ContentPage
             }, column, 0);
         }
 
+        _lblLeadTotal = new Label { FontSize = 12, TextColor = Color.FromArgb("#90CAF9") };
+        _lblLeadToday = new Label { FontSize = 12, TextColor = Color.FromArgb("#4CAF50") };
+        _lblLead1d = new Label { FontSize = 12, TextColor = Color.FromArgb("#FFD54F") };
+        _lblLead3d = new Label { FontSize = 12, TextColor = Color.FromArgb("#FF7043") };
+        _lblLead7dPlus = new Label { FontSize = 12, TextColor = Color.FromArgb("#888888") };
+
+        var statsStrip = new HorizontalStackLayout
+        {
+            Spacing = 12,
+            Padding = new Thickness(0, 0, 0, 4),
+            Children = { _lblLeadTotal, _lblLeadToday, _lblLead1d, _lblLead3d, _lblLead7dPlus }
+        };
+        var calendarScroll = new ScrollView
+        {
+            Content = _calendarGrid,
+            Orientation = ScrollOrientation.Vertical
+        };
+
         Content = new Grid
         {
             Padding = new Thickness(16),
@@ -93,19 +116,39 @@ public class CalendarPage : ContentPage
             RowDefinitions =
             {
                 new RowDefinition(GridLength.Auto),
+                new RowDefinition(GridLength.Auto),
                 new RowDefinition(GridLength.Star)
             },
             Children =
             {
                 topBar,
-                new ScrollView
-                {
-                    Content = _calendarGrid,
-                    Orientation = ScrollOrientation.Vertical
-                }
+                statsStrip,
+                calendarScroll
             }
         };
-        Grid.SetRow((View)((Grid)Content).Children[1], 1);
+        Grid.SetRow(statsStrip, 1);
+        Grid.SetRow(calendarScroll, 2);
+    }
+
+    private async Task RefreshLeadStatsAsync()
+    {
+        var clients = await _clientDb.GetActiveClientsAsync(_username);
+        int total = clients.Count;
+        int today = 0, d1 = 0, d3 = 0, d7plus = 0;
+        foreach (var c in clients)
+        {
+            if (!c.LastCalledDate.HasValue) { d7plus++; continue; }
+            int days = (int)(DateTime.UtcNow - c.LastCalledDate.Value).TotalDays;
+            if (days == 0) today++;
+            else if (days == 1) d1++;
+            else if (days <= 3) d3++;
+            else d7plus++;
+        }
+        _lblLeadTotal.Text = AppStrings.Language == AppLanguage.English ? $" {total}" : $" {total}";
+        _lblLeadToday.Text = AppStrings.Language == AppLanguage.English ? $"today: {today}" : $"היום: {today}";
+        _lblLead1d.Text = AppStrings.Language == AppLanguage.English ? $"1d: {d1}" : $"1י: {d1}";
+        _lblLead3d.Text = AppStrings.Language == AppLanguage.English ? $"3d: {d3}" : $"3י: {d3}";
+        _lblLead7dPlus.Text = AppStrings.Language == AppLanguage.English ? $"7d+: {d7plus}" : $"7י+: {d7plus}";
     }
 
     protected override async void OnAppearing()
@@ -122,6 +165,7 @@ public class CalendarPage : ContentPage
 
     private async Task LoadMonthAsync()
     {
+        await RefreshLeadStatsAsync();
         _monthLabel.Text = _displayedMonth.ToString("MMMM yyyy", CultureInfo.CurrentCulture);
 
         DateTime firstOfMonth = new(_displayedMonth.Year, _displayedMonth.Month, 1);

@@ -83,6 +83,7 @@ public class ClientDatabaseService
                     conn.Execute("ALTER TABLE clients ADD COLUMN ArchiveOutcome TEXT NOT NULL DEFAULT ''");
                 conn.CreateTable<Client>();
             });
+            try { await _db.ExecuteAsync("ALTER TABLE clients ADD COLUMN LastCalledDate TEXT"); } catch { }
             _isInitialized = true;
         }
         finally
@@ -129,6 +130,14 @@ public class ClientDatabaseService
             .ToListAsync();
     }
 
+    public async Task<List<Client>> GetActiveClientsAsync(string username)
+    {
+        var conn = await GetConnectionAsync();
+        return await conn.Table<Client>()
+            .Where(c => c.Username == username && !c.IsArchived)
+            .ToListAsync();
+    }
+
     public async Task<List<Client>> GetArchivedClientsAsync(string username)
     {
         var conn = await GetConnectionAsync();
@@ -168,6 +177,7 @@ public class ClientDatabaseService
         {
             client.CreatedAt = DateTime.UtcNow;
             client.CallAttemptCount = 0;
+            client.LastCalledDate = DateTime.UtcNow;
             return await conn.InsertAsync(client);
         }
         // Editing a stale form must never overwrite a separately recorded attempt.
@@ -188,6 +198,7 @@ public class ClientDatabaseService
                 DateTime.UtcNow, clientId, username);
             if (changed != 1)
                 throw new InvalidOperationException("The client no longer exists.");
+            db.Execute("UPDATE clients SET LastCalledDate = ? WHERE Id = ?", DateTime.UtcNow, clientId);
             total = db.ExecuteScalar<int>("SELECT CallAttemptCount FROM clients WHERE Id = ?", clientId);
         });
         return total;

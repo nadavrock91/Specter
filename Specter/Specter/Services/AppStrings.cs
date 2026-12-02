@@ -55,6 +55,14 @@ public static class AppStrings
     public static string ArchivedOn      => Language == AppLanguage.English ? "Archived:"         : "בוארכב:";
     public static string CallAttempts(int n) => Language == AppLanguage.English
         ? $"Call attempts: {n}" : $"ניסיונות שיחה: {n}";
+    public static string DaysSinceCalledLabel(int days) =>
+        Language == AppLanguage.English
+            ? (days == 0 ? " today" : $" {days}d ago")
+            : (days == 0 ? " היום" : $" לפני {days}י");
+    public static string LeadStatStrip(int total, int today, int d1, int d3, int d7plus) =>
+        Language == AppLanguage.English
+            ? $" {total}  |  today: {today}  |  1d: {d1}  |  3d: {d3}  |  7d+: {d7plus}"
+            : $" {total}  |  היום: {today}  |  1י: {d1}  |  3י: {d3}  |  7י+: {d7plus}";
     public static string TitlePlaceholder   => Language == AppLanguage.English ? "Title"          : "כותרת";
     public static string NamePlaceholder    => Language == AppLanguage.English ? "Name"           : "שם";
     public static string PhonePlaceholder   => Language == AppLanguage.English ? "Phone number"   : "מספר טלפון";
