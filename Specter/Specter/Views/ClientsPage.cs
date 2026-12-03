@@ -320,7 +320,17 @@ public class ClientsPage : ContentPage
                 AppStrings.ArchiveOutcomeNotALead,
                 AppStrings.ArchiveOutcomeSoldByAnother);
             if (outcome == null || outcome == AppStrings.Cancel) return;
+            string? conducts = null;
+            if (outcome == AppStrings.ArchiveOutcomeSold)
+            {
+                conducts = await DisplayPromptAsync(
+                    AppStrings.SaleConductsEdit,
+                    AppStrings.SaleConductsPrompt,
+                    placeholder: AppStrings.SaleConductsPlaceholder);
+            }
             await _clientDb.ArchiveClientAsync(client.Id, client.Username, outcome);
+            if (conducts != null && conducts.Trim().Length > 0)
+                await _clientDb.UpdateSaleConductsAsync(client.Id, client.Username, conducts.Trim());
             await LoadClientsAsync();
         };
         // Category quick-assign button
@@ -378,6 +388,33 @@ public class ClientsPage : ContentPage
             HorizontalOptions = LayoutOptions.End,
             Children = { categoryBtn, archiveBtn }
         });
+        if (client.IsArchived && client.ArchiveOutcome == AppStrings.ArchiveOutcomeSold)
+        {
+            var editConductsBtn = new Button
+            {
+                Text = AppStrings.SaleConductsEdit,
+                FontSize = 11,
+                HeightRequest = 28,
+                BackgroundColor = Color.FromArgb("#2A2A3E"),
+                TextColor = Color.FromArgb("#4CAF50"),
+                CornerRadius = 6,
+                HorizontalOptions = LayoutOptions.End
+            };
+            editConductsBtn.Clicked += async (_, _) =>
+            {
+                string? conducts = await DisplayPromptAsync(
+                    AppStrings.SaleConductsEdit,
+                    AppStrings.SaleConductsPrompt,
+                    AppStrings.Save,
+                    AppStrings.Cancel,
+                    placeholder: AppStrings.SaleConductsPlaceholder,
+                    initialValue: client.SaleConducs);
+                if (conducts == null) return;
+                client.SaleConducs = conducts.Trim();
+                await _clientDb.UpdateSaleConductsAsync(client.Id, client.Username, client.SaleConducs);
+            };
+            details.Children.Add(editConductsBtn);
+        }
         return frame;
     }
 

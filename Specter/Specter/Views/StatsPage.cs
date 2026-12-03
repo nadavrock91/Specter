@@ -62,6 +62,80 @@ public class StatsPage : ContentPage
         AddStatRow(overallGrid, isEnglish ? "False negatives" : "שליליים שגויים", falseNegatives.ToString());
         _contentLayout.Children.Add(overallGrid);
 
+        var monthlyGroups = clients
+            .Where(client => client.ArchivedAt.HasValue)
+            .GroupBy(client => new
+            {
+                client.ArchivedAt!.Value.Year,
+                client.ArchivedAt.Value.Month
+            })
+            .OrderByDescending(group => group.Key.Year)
+            .ThenByDescending(group => group.Key.Month)
+            .ToList();
+
+        if (monthlyGroups.Count > 0)
+        {
+            _contentLayout.Children.Add(CreateSectionTitle(
+                isEnglish ? "Monthly Breakdown" : "פירוט חודשי"));
+
+            foreach (var monthGroup in monthlyGroups)
+            {
+                var monthClients = monthGroup.ToList();
+                int monthSold = monthClients.Count(IsSold);
+                int monthNotSold = monthClients.Count - monthSold;
+                string monthName = new DateTime(
+                    monthGroup.Key.Year,
+                    monthGroup.Key.Month,
+                    1).ToString("MMMM yyyy");
+
+                _contentLayout.Children.Add(new Label
+                {
+                    Text = monthName,
+                    FontSize = 16,
+                    FontAttributes = FontAttributes.Bold,
+                    TextColor = Color.FromArgb("#90CAF9")
+                });
+
+                var monthGrid = CreateStatsGrid();
+                AddStatRow(monthGrid, isEnglish ? "Sold" : "נמכר", monthSold.ToString());
+                AddStatRow(monthGrid, isEnglish ? "Not sold" : "לא נמכר", monthNotSold.ToString());
+                _contentLayout.Children.Add(monthGrid);
+
+                var conducts = monthClients
+                    .Where(client => IsSold(client) && !string.IsNullOrWhiteSpace(client.SaleConducs))
+                    .SelectMany(client => client.SaleConducs
+                        .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+                    .Where(conduct => conduct.Length > 0)
+                    .GroupBy(conduct => conduct, StringComparer.OrdinalIgnoreCase)
+                    .Select(group => new { Name = group.First(), Count = group.Count() })
+                    .OrderByDescending(item => item.Count)
+                    .ThenBy(item => item.Name, StringComparer.OrdinalIgnoreCase)
+                    .ToList();
+
+                if (conducts.Count > 0)
+                {
+                    _contentLayout.Children.Add(new Label
+                    {
+                        Text = AppStrings.SaleConductsLabel,
+                        FontSize = 14,
+                        FontAttributes = FontAttributes.Bold,
+                        TextColor = Color.FromArgb("#4CAF50"),
+                        Margin = new Thickness(0, 4, 0, 0)
+                    });
+                    foreach (var conduct in conducts)
+                    {
+                        _contentLayout.Children.Add(new Label
+                        {
+                            Text = $"{conduct.Name}: {conduct.Count}",
+                            FontSize = 13,
+                            TextColor = Colors.White,
+                            Margin = new Thickness(12, 0, 0, 0)
+                        });
+                    }
+                }
+            }
+        }
+
         _contentLayout.Children.Add(CreateSectionTitle(
             isEnglish ? "Per-Range Breakdown" : "פירוט לפי טווח"));
 
@@ -141,7 +215,7 @@ public class StatsPage : ContentPage
 
     private static bool IsPredictedSale(Client client) => client.ClosingChance >= 50;
 
-    private static bool IsSold(Client client) => client.ArchiveOutcome == "Sold";
+    private static bool IsSold(Client client) => client.ArchiveOutcome == AppStrings.ArchiveOutcomeSold;
 
     private static string Percent(int count, int total) =>
         total == 0 ? "0%" : $"{count * 100.0 / total:0.#}%";

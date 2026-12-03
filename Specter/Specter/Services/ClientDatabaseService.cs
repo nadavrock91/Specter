@@ -84,6 +84,7 @@ public class ClientDatabaseService
                 conn.CreateTable<Client>();
             });
             try { await _db.ExecuteAsync("ALTER TABLE clients ADD COLUMN LastCalledDate TEXT"); } catch { }
+            try { await _db.ExecuteAsync("ALTER TABLE clients ADD COLUMN SaleConducs TEXT NOT NULL DEFAULT ''"); } catch { }
             await _db.ExecuteAsync(
                 "UPDATE clients SET LastCalledDate = CreatedAt WHERE LastCalledDate IS NULL AND CreatedAt IS NOT NULL");
             _isInitialized = true;
@@ -161,6 +162,14 @@ public class ClientDatabaseService
         client.ScheduledDate = null;
         client.ArchiveOutcome = outcome;
         await conn.UpdateAsync(client);
+    }
+
+    public async Task UpdateSaleConductsAsync(int id, string username, string conducts)
+    {
+        var conn = await GetConnectionAsync();
+        await conn.ExecuteAsync(
+            "UPDATE clients SET SaleConducs = ? WHERE Id = ? AND Username = ?",
+            conducts, id, username);
     }
 
     public async Task<Client?> GetClientAsync(int id)

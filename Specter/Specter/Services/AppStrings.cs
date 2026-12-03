@@ -51,6 +51,16 @@ public static class AppStrings
     public static string ArchiveOutcomeNotALead  => Language == AppLanguage.English ? " Not a Lead"  : " לא ליד";
     public static string ArchiveOutcomeSoldByAnother =>
         Language == AppLanguage.English ? " Sold by Another" : " נמכר ע\"י אחר";
+    public static string SaleConductsPrompt =>
+        Language == AppLanguage.English
+            ? "What contributed to this sale? (separate multiple with comma)"
+            : "מה תרם למכירה? (הפרד עם פסיק)";
+    public static string SaleConductsPlaceholder =>
+        Language == AppLanguage.English ? "e.g. WhatsApp, follow-up call" : "לדוגמה: וואטסאפ, שיחת מעקב";
+    public static string SaleConductsEdit =>
+        Language == AppLanguage.English ? "Edit Sale Conducts" : "ערוך תורמי מכירה";
+    public static string SaleConductsLabel =>
+        Language == AppLanguage.English ? "Sale conducts:" : "תורמי מכירה:";
     public static string ArchivedClients => Language == AppLanguage.English ? "Archived Clients"  : "לקוחות בארכיון";
     public static string ArchivedOn      => Language == AppLanguage.English ? "Archived:"         : "בוארכב:";
     public static string CallAttempts(int n) => Language == AppLanguage.English

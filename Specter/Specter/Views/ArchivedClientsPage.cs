@@ -76,46 +76,88 @@ public class ArchivedClientsPage : ContentPage
 
         foreach (var client in clients)
         {
+            var cardContent = new VerticalStackLayout
+            {
+                Spacing = 5,
+                Children =
+                {
+                    new Label
+                    {
+                        Text = $"{AppStrings.ArchivedOn} {client.ArchivedAt?.ToString("dd/MM/yyyy")}",
+                        TextColor = Color.FromArgb("#888"),
+                        FontSize = 12
+                    },
+                    new Label
+                    {
+                        Text = client.Title,
+                        TextColor = Colors.White,
+                        FontSize = 16,
+                        FontAttributes = FontAttributes.Bold
+                    },
+                    new Label { Text = AppStrings.PrivacyMode ? AppStrings.Mask(client.Name) : client.Name, TextColor = Colors.White },
+                    new Label { Text = AppStrings.PrivacyMode ? AppStrings.Mask(client.PhoneNumber) : client.PhoneNumber, TextColor = Color.FromArgb("#90CAF9") },
+                    new Label { Text = client.Notes, TextColor = Color.FromArgb("#CCCCCC") },
+                    new Label
+                    {
+                        Text = string.IsNullOrEmpty(client.ArchiveOutcome) ? "" : client.ArchiveOutcome,
+                        TextColor = client.ArchiveOutcome == AppStrings.ArchiveOutcomeSold
+                            ? Color.FromArgb("#4CAF50")
+                            : client.ArchiveOutcome == AppStrings.ArchiveOutcomeSoldByAnother
+                                ? Color.FromArgb("#29B6F6")
+                                : Color.FromArgb("#EF5350"),
+                        FontSize = 13,
+                        FontAttributes = FontAttributes.Bold
+                    }
+                }
+            };
+
+            if (client.ArchiveOutcome == AppStrings.ArchiveOutcomeSold)
+            {
+                var conductsLabel = new Label
+                {
+                    Text = string.IsNullOrWhiteSpace(client.SaleConducs)
+                        ? ""
+                        : $"{AppStrings.SaleConductsLabel} {client.SaleConducs}",
+                    TextColor = Color.FromArgb("#CCCCCC"),
+                    FontSize = 12
+                };
+                var editConductsBtn = new Button
+                {
+                    Text = AppStrings.SaleConductsEdit,
+                    FontSize = 11,
+                    HeightRequest = 30,
+                    BackgroundColor = Color.FromArgb("#424242"),
+                    TextColor = Color.FromArgb("#4CAF50"),
+                    CornerRadius = 6,
+                    HorizontalOptions = LayoutOptions.End
+                };
+                editConductsBtn.Clicked += async (_, _) =>
+                {
+                    string? conducts = await DisplayPromptAsync(
+                        AppStrings.SaleConductsEdit,
+                        AppStrings.SaleConductsPrompt,
+                        AppStrings.Save,
+                        AppStrings.Cancel,
+                        placeholder: AppStrings.SaleConductsPlaceholder,
+                        initialValue: client.SaleConducs);
+                    if (conducts == null) return;
+                    client.SaleConducs = conducts.Trim();
+                    await _clientDb.UpdateSaleConductsAsync(client.Id, client.Username, client.SaleConducs);
+                    conductsLabel.Text = string.IsNullOrWhiteSpace(client.SaleConducs)
+                        ? ""
+                        : $"{AppStrings.SaleConductsLabel} {client.SaleConducs}";
+                };
+                cardContent.Children.Add(conductsLabel);
+                cardContent.Children.Add(editConductsBtn);
+            }
+
             _listLayout.Children.Add(new Frame
             {
                 BackgroundColor = Color.FromArgb("#2A2A3E"),
                 CornerRadius = 8,
                 Padding = new Thickness(12),
                 HasShadow = false,
-                Content = new VerticalStackLayout
-                {
-                    Spacing = 5,
-                    Children =
-                    {
-                        new Label
-                        {
-                            Text = $"{AppStrings.ArchivedOn} {client.ArchivedAt?.ToString("dd/MM/yyyy")}",
-                            TextColor = Color.FromArgb("#888"),
-                            FontSize = 12
-                        },
-                        new Label
-                        {
-                            Text = client.Title,
-                            TextColor = Colors.White,
-                            FontSize = 16,
-                            FontAttributes = FontAttributes.Bold
-                        },
-                        new Label { Text = AppStrings.PrivacyMode ? AppStrings.Mask(client.Name) : client.Name, TextColor = Colors.White },
-                        new Label { Text = AppStrings.PrivacyMode ? AppStrings.Mask(client.PhoneNumber) : client.PhoneNumber, TextColor = Color.FromArgb("#90CAF9") },
-                        new Label { Text = client.Notes, TextColor = Color.FromArgb("#CCCCCC") },
-                        new Label
-                        {
-                            Text = string.IsNullOrEmpty(client.ArchiveOutcome) ? "" : client.ArchiveOutcome,
-                            TextColor = client.ArchiveOutcome == AppStrings.ArchiveOutcomeSold
-                                ? Color.FromArgb("#4CAF50")
-                                : client.ArchiveOutcome == AppStrings.ArchiveOutcomeSoldByAnother
-                                    ? Color.FromArgb("#29B6F6")
-                                    : Color.FromArgb("#EF5350"),
-                            FontSize = 13,
-                            FontAttributes = FontAttributes.Bold
-                        }
-                    }
-                }
+                Content = cardContent
             });
         }
     }

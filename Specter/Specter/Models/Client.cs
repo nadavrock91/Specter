@@ -18,6 +18,7 @@ public class Client
     public bool IsArchived { get; set; } = false;
     public DateTime? ArchivedAt { get; set; } = null;
     public string ArchiveOutcome { get; set; } = "";
+    public string SaleConducs { get; set; } = "";
     public int CallAttemptCount { get; set; } = 0;
     public DateTime? LastCalledDate { get; set; } = null;
     public int? CategoryId { get; set; } = null;
