@@ -133,13 +133,10 @@ public class ArchivedClientsPage : ContentPage
                 };
                 editConductsBtn.Clicked += async (_, _) =>
                 {
-                    string? conducts = await DisplayPromptAsync(
-                        AppStrings.SaleConductsEdit,
-                        AppStrings.SaleConductsPrompt,
-                        AppStrings.Save,
-                        AppStrings.Cancel,
-                        placeholder: AppStrings.SaleConductsPlaceholder,
-                        initialValue: client.SaleConducs);
+                    var promptPage = new ConductsPromptPage(client.SaleConducs);
+                    await Navigation.PushAsync(promptPage);
+                    await promptPage.WaitForResultAsync();
+                    string? conducts = promptPage.Result;
                     if (conducts == null) return;
                     client.SaleConducs = conducts.Trim();
                     await _clientDb.UpdateSaleConductsAsync(client.Id, client.Username, client.SaleConducs);

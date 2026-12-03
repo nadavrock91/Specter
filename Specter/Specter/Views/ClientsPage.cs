@@ -323,10 +323,10 @@ public class ClientsPage : ContentPage
             string? conducts = null;
             if (outcome == AppStrings.ArchiveOutcomeSold)
             {
-                conducts = await DisplayPromptAsync(
-                    AppStrings.SaleConductsEdit,
-                    AppStrings.SaleConductsPrompt,
-                    placeholder: AppStrings.SaleConductsPlaceholder);
+                var promptPage = new ConductsPromptPage("");
+                await Navigation.PushAsync(promptPage);
+                await promptPage.WaitForResultAsync();
+                conducts = promptPage.Result;
             }
             await _clientDb.ArchiveClientAsync(client.Id, client.Username, outcome);
             if (conducts != null && conducts.Trim().Length > 0)
