@@ -117,11 +117,80 @@ public class HomePage : ContentPage
         };
         _privacyBtn.Clicked += (_, _) => AppStrings.TogglePrivacy();
 
-        _lblLeadTotal = new Label { FontSize = 12, TextColor = Color.FromArgb("#90CAF9") };
-        _lblLeadToday = new Label { FontSize = 12, TextColor = Color.FromArgb("#4CAF50") };
-        _lblLead1d = new Label { FontSize = 12, TextColor = Color.FromArgb("#FFD54F") };
-        _lblLead3d = new Label { FontSize = 12, TextColor = Color.FromArgb("#FF7043") };
-        _lblLead7dPlus = new Label { FontSize = 12, TextColor = Color.FromArgb("#888888") };
+        _lblLeadTotal = new Label
+        {
+            Text = "0 Calls",
+            FontSize = 24,
+            FontAttributes = FontAttributes.Bold,
+            TextColor = Colors.White,
+            HorizontalTextAlignment = TextAlignment.Center,
+            HorizontalOptions = LayoutOptions.Center
+        };
+        _lblLeadToday = CreateLeadNumberLabel();
+        _lblLead1d = CreateLeadNumberLabel();
+        _lblLead3d = CreateLeadNumberLabel();
+        _lblLead7dPlus = CreateLeadNumberLabel();
+
+        static Label CreateLeadNumberLabel() => new()
+        {
+            Text = "0",
+            FontSize = 22,
+            FontAttributes = FontAttributes.Bold,
+            TextColor = Colors.White,
+            HorizontalTextAlignment = TextAlignment.Center
+        };
+
+        static VerticalStackLayout CreateLeadBucket(
+            Label numberLabel,
+            string caption,
+            string color) => new()
+        {
+            WidthRequest = 80,
+            Spacing = 6,
+            HorizontalOptions = LayoutOptions.Center,
+            Children =
+            {
+                numberLabel,
+                new BoxView
+                {
+                    WidthRequest = 60,
+                    HeightRequest = 50,
+                    CornerRadius = 4,
+                    Color = Color.FromArgb(color),
+                    HorizontalOptions = LayoutOptions.Center
+                },
+                new Label
+                {
+                    Text = caption,
+                    FontSize = 12,
+                    TextColor = Color.FromArgb("#CCCCCC"),
+                    HorizontalTextAlignment = TextAlignment.Center
+                }
+            }
+        };
+
+        var leadStatsSection = new VerticalStackLayout
+        {
+            Spacing = 12,
+            Padding = new Thickness(0, 8, 0, 12),
+            HorizontalOptions = LayoutOptions.Center,
+            Children =
+            {
+                _lblLeadTotal,
+                new HorizontalStackLayout
+                {
+                    Spacing = 24,
+                    HorizontalOptions = LayoutOptions.Center,
+                    Children =
+                    {
+                        CreateLeadBucket(_lblLeadToday, "Today", "#4CAF50"),
+                        CreateLeadBucket(_lblLead1d, "1d", "#FFD54F"),
+                        CreateLeadBucket(_lblLead3d, "3d", "#FF5252"),
+                        CreateLeadBucket(_lblLead7dPlus, "7d+", "#9E9E9E")
+                    }
+                }
+            }
+        };
 
         Content = new VerticalStackLayout
         {
@@ -132,12 +201,7 @@ public class HomePage : ContentPage
             {
                 _welcomeLabel,
                 _comingSoonLabel,
-                new HorizontalStackLayout
-                {
-                    Spacing = 12,
-                    Padding = new Thickness(0, 0, 0, 4),
-                    Children = { _lblLeadTotal, _lblLeadToday, _lblLead1d, _lblLead3d, _lblLead7dPlus }
-                },
+                leadStatsSection,
                 _clientsBtn,
                 _calendarBtn,
                 _archivedBtn,
@@ -167,11 +231,11 @@ public class HomePage : ContentPage
             else if (days <= 3) d3++;
             else d7plus++;
         }
-        _lblLeadTotal.Text = AppStrings.Language == AppLanguage.English ? $" {total}" : $" {total}";
-        _lblLeadToday.Text = AppStrings.Language == AppLanguage.English ? $"today: {today}" : $"היום: {today}";
-        _lblLead1d.Text = AppStrings.Language == AppLanguage.English ? $"1d: {d1}" : $"1י: {d1}";
-        _lblLead3d.Text = AppStrings.Language == AppLanguage.English ? $"3d: {d3}" : $"3י: {d3}";
-        _lblLead7dPlus.Text = AppStrings.Language == AppLanguage.English ? $"7d+: {d7plus}" : $"7י+: {d7plus}";
+        _lblLeadTotal.Text = $"{total} Calls";
+        _lblLeadToday.Text = today.ToString();
+        _lblLead1d.Text = d1.ToString();
+        _lblLead3d.Text = d3.ToString();
+        _lblLead7dPlus.Text = d7plus.ToString();
     }
 
     private void ApplyStrings()
