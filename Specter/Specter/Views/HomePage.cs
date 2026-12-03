@@ -14,6 +14,10 @@ public class HomePage : ContentPage
     private Label _lblLead1d = null!;
     private Label _lblLead3d = null!;
     private Label _lblLead7dPlus = null!;
+    private BoxView _barLeadToday = null!;
+    private BoxView _barLead1d = null!;
+    private BoxView _barLead3d = null!;
+    private BoxView _barLead7dPlus = null!;
     private readonly Button _logoutButton;
     private readonly Button _clientsBtn;
     private readonly Button _langToggleBtn;
@@ -122,7 +126,7 @@ public class HomePage : ContentPage
             Text = "0 Calls",
             FontSize = 24,
             FontAttributes = FontAttributes.Bold,
-            TextColor = Colors.White,
+            TextColor = Color.FromArgb("#212121"),
             HorizontalTextAlignment = TextAlignment.Center,
             HorizontalOptions = LayoutOptions.Center
         };
@@ -136,14 +140,30 @@ public class HomePage : ContentPage
             Text = "0",
             FontSize = 22,
             FontAttributes = FontAttributes.Bold,
-            TextColor = Colors.White,
-            HorizontalTextAlignment = TextAlignment.Center
+            TextColor = Color.FromArgb("#212121"),
+            HorizontalTextAlignment = TextAlignment.Center,
+            HorizontalOptions = LayoutOptions.Fill
         };
+
+        static BoxView CreateLeadBar(string color) => new()
+        {
+            WidthRequest = 60,
+            HeightRequest = 50,
+            CornerRadius = 4,
+            Color = Color.FromArgb(color),
+            HorizontalOptions = LayoutOptions.Center,
+            VerticalOptions = LayoutOptions.End
+        };
+
+        _barLeadToday = CreateLeadBar("#4CAF50");
+        _barLead1d = CreateLeadBar("#FFD54F");
+        _barLead3d = CreateLeadBar("#FF5252");
+        _barLead7dPlus = CreateLeadBar("#9E9E9E");
 
         static VerticalStackLayout CreateLeadBucket(
             Label numberLabel,
             string caption,
-            string color) => new()
+            BoxView colorBlock) => new()
         {
             WidthRequest = 80,
             Spacing = 6,
@@ -151,19 +171,17 @@ public class HomePage : ContentPage
             Children =
             {
                 numberLabel,
-                new BoxView
+                new Grid
                 {
-                    WidthRequest = 60,
-                    HeightRequest = 50,
-                    CornerRadius = 4,
-                    Color = Color.FromArgb(color),
-                    HorizontalOptions = LayoutOptions.Center
+                    HeightRequest = 60,
+                    HorizontalOptions = LayoutOptions.Center,
+                    Children = { colorBlock }
                 },
                 new Label
                 {
                     Text = caption,
                     FontSize = 12,
-                    TextColor = Color.FromArgb("#CCCCCC"),
+                    TextColor = Color.FromArgb("#666666"),
                     HorizontalTextAlignment = TextAlignment.Center
                 }
             }
@@ -183,10 +201,10 @@ public class HomePage : ContentPage
                     HorizontalOptions = LayoutOptions.Center,
                     Children =
                     {
-                        CreateLeadBucket(_lblLeadToday, "Today", "#4CAF50"),
-                        CreateLeadBucket(_lblLead1d, "1d", "#FFD54F"),
-                        CreateLeadBucket(_lblLead3d, "3d", "#FF5252"),
-                        CreateLeadBucket(_lblLead7dPlus, "7d+", "#9E9E9E")
+                        CreateLeadBucket(_lblLeadToday, "Today", _barLeadToday),
+                        CreateLeadBucket(_lblLead1d, "1d", _barLead1d),
+                        CreateLeadBucket(_lblLead3d, "3d", _barLead3d),
+                        CreateLeadBucket(_lblLead7dPlus, "7d+", _barLead7dPlus)
                     }
                 }
             }
@@ -236,6 +254,12 @@ public class HomePage : ContentPage
         _lblLead1d.Text = d1.ToString();
         _lblLead3d.Text = d3.ToString();
         _lblLead7dPlus.Text = d7plus.ToString();
+
+        int max = Math.Max(1, Math.Max(Math.Max(today, d1), Math.Max(d3, d7plus)));
+        _barLeadToday.HeightRequest = Math.Max(8, (int)(today / (double)max * 60));
+        _barLead1d.HeightRequest = Math.Max(8, (int)(d1 / (double)max * 60));
+        _barLead3d.HeightRequest = Math.Max(8, (int)(d3 / (double)max * 60));
+        _barLead7dPlus.HeightRequest = Math.Max(8, (int)(d7plus / (double)max * 60));
     }
 
     private void ApplyStrings()
