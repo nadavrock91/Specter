@@ -311,26 +311,7 @@ public class ClientsPage : ContentPage
         };
         archiveBtn.Clicked += async (_, _) =>
         {
-            string? outcome = await DisplayActionSheet(
-                AppStrings.Archive,
-                AppStrings.Cancel,
-                null,
-                AppStrings.ArchiveOutcomeSold,
-                AppStrings.ArchiveOutcomeNotSold,
-                AppStrings.ArchiveOutcomeNotALead,
-                AppStrings.ArchiveOutcomeSoldByAnother);
-            if (outcome == null || outcome == AppStrings.Cancel) return;
-            string? conducts = null;
-            if (outcome == AppStrings.ArchiveOutcomeSold)
-            {
-                var promptPage = new ConductsPromptPage("");
-                await Navigation.PushAsync(promptPage);
-                await promptPage.WaitForResultAsync();
-                conducts = promptPage.Result;
-            }
-            await _clientDb.ArchiveClientAsync(client.Id, client.Username, outcome);
-            if (conducts != null && conducts.Trim().Length > 0)
-                await _clientDb.UpdateSaleConductsAsync(client.Id, client.Username, conducts.Trim());
+            if (!await ArchiveFlow.RunAsync(this, _clientDb, client)) return;
             await LoadClientsAsync();
         };
         // Category quick-assign button
