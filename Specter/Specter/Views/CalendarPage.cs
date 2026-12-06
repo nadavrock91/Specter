@@ -361,7 +361,7 @@ public class CalendarPage : ContentPage
                         client.CallAttemptCount = await clientDb.LogCallAttemptAsync(client.Id, client.Username);
                     }
 
-                    string pickDate = AppStrings.Language == AppLanguage.English ? "Pick date" : "בחר תאריך";
+                    string pickDate = AppStrings.PickDate;
                     string? interval = await DisplayActionSheet(
                         AppStrings.Language == AppLanguage.English ? "Postpone by" : "דחה ב",
                         AppStrings.Cancel,
@@ -379,7 +379,7 @@ public class CalendarPage : ContentPage
                         "3 days" => DateTime.Today.AddDays(3),
                         "7 days" => DateTime.Today.AddDays(7),
                         "30 days" => DateTime.Today.AddDays(30),
-                        _ when interval == pickDate => await PickDateAsync(),
+                        _ when interval == pickDate => await FollowUpDatePickerPage.PickAsync(Navigation, pickDate),
                         _ => null
                     };
                     if (newDate == null) return;
@@ -390,47 +390,6 @@ public class CalendarPage : ContentPage
                     list.Children.Remove(clientFrame);
                     if (list.Children.Count == 0)
                         await Navigation.PopAsync();
-
-                    async Task<DateTime?> PickDateAsync()
-                    {
-                        var completion = new TaskCompletionSource<DateTime?>();
-                        var datePicker = new DatePicker
-                        {
-                            MinimumDate = DateTime.Today,
-                            Date = DateTime.Today,
-                            TextColor = Colors.White,
-                            BackgroundColor = Color.FromArgb("#2A2A3E")
-                        };
-                        var confirmButton = new Button
-                        {
-                            Text = AppStrings.Language == AppLanguage.English ? "Confirm" : "אישור"
-                        };
-                        var pickerPage = new ContentPage
-                        {
-                            Title = pickDate,
-                            BackgroundColor = Color.FromArgb("#1A1A2E"),
-                            Content = new VerticalStackLayout
-                            {
-                                Padding = new Thickness(16),
-                                Spacing = 12,
-                                Children =
-                                {
-                                    datePicker,
-                                    confirmButton
-                                }
-                            }
-                        };
-
-                        confirmButton.Clicked += async (_, _) =>
-                        {
-                            completion.TrySetResult(datePicker.Date);
-                            await Navigation.PopAsync();
-                        };
-                        pickerPage.Disappearing += (_, _) => completion.TrySetResult(null);
-
-                        await Navigation.PushAsync(pickerPage);
-                        return await completion.Task;
-                    }
                 };
 
                 list.Children.Add(clientFrame);

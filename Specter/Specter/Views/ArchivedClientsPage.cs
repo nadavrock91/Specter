@@ -51,11 +51,21 @@ public class ArchivedClientsPage : ContentPage
     protected override async void OnAppearing()
     {
         base.OnAppearing();
+        await LoadClientsAsync();
+    }
+
+    private async Task LoadClientsAsync()
+    {
         _clients = await _clientDb.GetArchivedClientsAsync(_username);
-        RenderList(_clients);
+        ApplySearchFilter();
     }
 
     private void OnSearchChanged(object? sender, TextChangedEventArgs e)
+    {
+        ApplySearchFilter();
+    }
+
+    private void ApplySearchFilter()
     {
         string query = _searchEntry.Text?.Trim() ?? "";
         if (query.Length == 0)
@@ -147,6 +157,36 @@ public class ArchivedClientsPage : ContentPage
                 cardContent.Children.Add(conductsLabel);
                 cardContent.Children.Add(editConductsBtn);
             }
+
+            var restoreButton = new Button
+            {
+                Text = AppStrings.Restore,
+                FontSize = 11,
+                HeightRequest = 30,
+                BackgroundColor = Color.FromArgb("#1565C0"),
+                TextColor = Colors.White,
+                CornerRadius = 6,
+                HorizontalOptions = LayoutOptions.End
+            };
+            restoreButton.Clicked += async (_, _) =>
+            {
+                DateTime? followUpDate = await FollowUpDatePickerPage.PickAsync(
+                    Navigation,
+                    AppStrings.RestoreFollowUpDate);
+                if (followUpDate == null) return;
+
+                restoreButton.IsEnabled = false;
+                try
+                {
+                    await _clientDb.RestoreClientAsync(client.Id, _username, followUpDate.Value);
+                    await LoadClientsAsync();
+                }
+                finally
+                {
+                    restoreButton.IsEnabled = true;
+                }
+            };
+            cardContent.Children.Add(restoreButton);
 
             _listLayout.Children.Add(new Frame
             {

@@ -164,6 +164,14 @@ public class ClientDatabaseService
         await conn.UpdateAsync(client);
     }
 
+    public async Task RestoreClientAsync(int id, string username, DateTime scheduledDate)
+    {
+        var conn = await GetConnectionAsync();
+        await conn.ExecuteAsync(
+            "UPDATE clients SET IsArchived = 0, ArchivedAt = NULL, ArchiveOutcome = '', ScheduledDate = ?, SaleConducs = '', UpdatedAt = ? WHERE Id = ? AND Username = ?",
+            scheduledDate.Date, DateTime.UtcNow, id, username);
+    }
+
     public async Task UpdateSaleConductsAsync(int id, string username, string conducts)
     {
         var conn = await GetConnectionAsync();

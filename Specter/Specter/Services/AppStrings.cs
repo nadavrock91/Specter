@@ -63,6 +63,12 @@ public static class AppStrings
         Language == AppLanguage.English ? "Sale conducts:" : "תורמי מכירה:";
     public static string ArchivedClients => Language == AppLanguage.English ? "Archived Clients"  : "לקוחות בארכיון";
     public static string ArchivedOn      => Language == AppLanguage.English ? "Archived:"         : "בוארכב:";
+    public static string Restore         => Language == AppLanguage.English ? "Restore"           : "שחזר";
+    public static string RestoreFollowUpDate => Language == AppLanguage.English
+        ? "Choose a new follow-up date"
+        : "בחר תאריך מעקב חדש";
+    public static string PickDate        => Language == AppLanguage.English ? "Pick date"         : "בחר תאריך";
+    public static string Confirm         => Language == AppLanguage.English ? "Confirm"           : "אישור";
     public static string CallAttempts(int n) => Language == AppLanguage.English
         ? $"Call attempts: {n}" : $"ניסיונות שיחה: {n}";
     public static string DaysSinceCalledLabel(int days) =>
