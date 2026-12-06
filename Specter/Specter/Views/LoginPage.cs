@@ -215,14 +215,9 @@ public class LoginPage : ContentPage
 
     private void ConfigureContextActions()
     {
-#if WINDOWS
         HandlerChanged += (_, _) => ConfigureWindowsContextMenu();
-#elif ANDROID
-        HandlerChanged += (_, _) => ConfigureAndroidLongPress();
-#endif
     }
 
-#if WINDOWS
     private void ConfigureWindowsContextMenu()
     {
         if (Handler?.PlatformView is not Microsoft.UI.Xaml.FrameworkElement nativeView)
@@ -245,52 +240,9 @@ public class LoginPage : ContentPage
         menu.Items.Add(manualBackupItem);
         nativeView.ContextFlyout = menu;
     }
-#elif ANDROID
-    private Android.Views.View? _androidLongPressView;
-
-    private void ConfigureAndroidLongPress()
-    {
-        if (_androidLongPressView != null ||
-            Handler?.PlatformView is not Android.Views.View nativeView)
-        {
-            return;
-        }
-
-        _androidLongPressView = nativeView;
-        nativeView.LongClickable = true;
-        nativeView.LongClick += OnAndroidLongClick;
-    }
-
-    private async void OnAndroidLongClick(object? sender, Android.Views.View.LongClickEventArgs e)
-    {
-        e.Handled = true;
-        await ShowContextMenuAsync();
-    }
-
-    private async Task ShowContextMenuAsync()
-    {
-        string? action = await DisplayActionSheet(
-            "Options",
-            "Cancel",
-            null,
-            "Open Data Folder",
-            "Manual Backup");
-
-        switch (action)
-        {
-            case "Open Data Folder":
-                OpenDataFolder();
-                break;
-            case "Manual Backup":
-                await ManualBackupAsync();
-                break;
-        }
-    }
-#endif
 
     private void OpenDataFolder()
     {
-#if WINDOWS
         try
         {
             string folder = FileSystem.AppDataDirectory;
@@ -300,9 +252,6 @@ public class LoginPage : ContentPage
         {
             DisplayAlert("Error", ex.Message, "OK");
         }
-#else
-        DisplayAlert("Info", $"Data folder:\n{FileSystem.AppDataDirectory}", "OK");
-#endif
     }
 
     private async Task ManualBackupAsync()

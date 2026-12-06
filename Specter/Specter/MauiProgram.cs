@@ -1,8 +1,5 @@
 ﻿using Microsoft.Extensions.Logging;
 
-using Microsoft.Maui.Handlers;
-using Microsoft.UI.Windowing;
-
 using CommunityToolkit.Maui;
 using Specter.Services;
 using Specter.Views;
@@ -20,7 +17,6 @@ namespace Specter
                 .ConfigureFonts(fonts =>
                 {
                     fonts.AddFont("OpenSans-Regular.ttf", "OpenSansRegular");
-                    fonts.AddFont("OpenSans-Semibold.ttf", "OpenSansSemibold");
                 });
 
             Microsoft.Maui.Handlers.WindowHandler.Mapper.AppendToMapping(nameof(IWindow), (handler, view) =>
