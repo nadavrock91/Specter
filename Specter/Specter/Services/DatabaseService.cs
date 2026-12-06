@@ -51,6 +51,12 @@ public class DatabaseService
 
     public async Task CloseConnectionAndClearPasswordAsync()
     {
+        await CloseConnectionAsync();
+        _dbPassword = null;
+    }
+
+    public async Task CloseConnectionAsync()
+    {
         if (_db != null)
         {
             await _db.CloseAsync();
@@ -58,7 +64,6 @@ public class DatabaseService
         }
 
         _isInitialized = false;
-        _dbPassword = null;
     }
 
     public async Task<ISQLiteAsyncConnection> GetConnectionAsync()

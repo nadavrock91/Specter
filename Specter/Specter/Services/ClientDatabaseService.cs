@@ -22,13 +22,18 @@ public class ClientDatabaseService
 
     public async Task CloseAndClearAsync()
     {
+        await CloseConnectionAsync();
+        _dbPassword = null;
+    }
+
+    public async Task CloseConnectionAsync()
+    {
         if (_db != null)
         {
             await _db.CloseAsync();
             _db = null;
         }
         _isInitialized = false;
-        _dbPassword = null;
     }
 
     public async Task<SQLiteAsyncConnection> GetConnectionAsync()
