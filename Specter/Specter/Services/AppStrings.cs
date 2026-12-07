@@ -6,14 +6,35 @@ public enum AppLanguage { English, Hebrew }
 
 public static class AppStrings
 {
+    private const string LanguagePreferenceKey = "app_language";
+    private const string ArchiveOutcomeSoldEnglish = "✅ Sold";
+    private const string ArchiveOutcomeSoldHebrew = "✅ נמכר";
+    private const string ArchiveOutcomeNotSoldEnglish = "❌ Not Sold";
+    private const string ArchiveOutcomeNotSoldHebrew = "❌ לא נמכר";
+    private const string ArchiveOutcomeNotALeadEnglish = " Not a Lead";
+    private const string ArchiveOutcomeNotALeadHebrew = " לא ליד";
+    private const string ArchiveOutcomeSoldByAnotherEnglish = " Sold by Another";
+    private const string ArchiveOutcomeSoldByAnotherHebrew = " נמכר ע\"י אחר";
+
     public static AppLanguage Language { get; private set; } = AppLanguage.English;
     public static bool PrivacyMode { get; private set; } =
         Microsoft.Maui.Storage.Preferences.Get("privacy_mode", false);
     public static event Action? LanguageChanged;
 
+    public static void Initialize()
+    {
+        string savedLanguage = Microsoft.Maui.Storage.Preferences.Get(
+            LanguagePreferenceKey,
+            AppLanguage.English.ToString());
+        Language = Enum.TryParse(savedLanguage, ignoreCase: true, out AppLanguage language)
+            ? language
+            : AppLanguage.English;
+    }
+
     public static void Toggle()
     {
         Language = Language == AppLanguage.English ? AppLanguage.Hebrew : AppLanguage.English;
+        Microsoft.Maui.Storage.Preferences.Set(LanguagePreferenceKey, Language.ToString());
         LanguageChanged?.Invoke();
     }
 
@@ -39,6 +60,36 @@ public static class AppStrings
     public static string ToggleLang      => Language == AppLanguage.English ? " עברית"          : " English";
     public static string PrivacyOn       => Language == AppLanguage.English ? " Privacy ON"       : " פרטיות פועל";
     public static string PrivacyOff      => Language == AppLanguage.English ? " Privacy OFF"      : " פרטיות כבוי";
+    public static string StatsTitle      => Language == AppLanguage.English ? "Stats"             : "סטטיסטיקות";
+    public static string CallsTotal(int total) => Language == AppLanguage.English
+        ? $"{total} Calls" : $"{total} שיחות";
+    public static string Today           => Language == AppLanguage.English ? "Today"             : "היום";
+    public static string OneDay          => Language == AppLanguage.English ? "1d"                : "1י";
+    public static string ThreeDays       => Language == AppLanguage.English ? "3d"                : "3י";
+    public static string SevenDaysPlus   => Language == AppLanguage.English ? "7d+"               : "7י+";
+
+    // ── LoginPage ─────────────────────────────────────────────────────────
+    public static string Login           => Language == AppLanguage.English ? "Login"             : "כניסה";
+    public static string Username        => Language == AppLanguage.English ? "Username"          : "שם משתמש";
+    public static string Password        => Language == AppLanguage.English ? "Password"          : "סיסמה";
+    public static string Register        => Language == AppLanguage.English ? "Register"          : "הרשמה";
+    public static string RememberMe      => Language == AppLanguage.English ? "Remember me"       : "זכור אותי";
+    public static string CreateTestUser  => Language == AppLanguage.English ? "⚡ Dev: Create Test User" : "⚡ פיתוח: צור משתמש בדיקה";
+    public static string OpenDataFolder  => Language == AppLanguage.English ? "Open Data Folder"  : "פתח תיקיית נתונים";
+    public static string ManualBackup    => Language == AppLanguage.English ? "Manual Backup"     : "גיבוי ידני";
+    public static string BackupComplete  => Language == AppLanguage.English ? "Backup Complete"   : "הגיבוי הושלם";
+    public static string BackupFailed    => Language == AppLanguage.English ? "Backup Failed"     : "הגיבוי נכשל";
+    public static string InvalidLogin    => Language == AppLanguage.English
+        ? "Invalid username or password." : "שם המשתמש או הסיסמה שגויים.";
+    public static string RegistrationLoginFailed => Language == AppLanguage.English
+        ? "Registration succeeded, but login failed." : "ההרשמה הצליחה, אך הכניסה נכשלה.";
+    public static string SessionRestoreFailed(string exceptionMessage) => Language == AppLanguage.English
+        ? $"Could not restore the saved session: {exceptionMessage}"
+        : $"לא ניתן לשחזר את ההפעלה השמורה: {exceptionMessage}";
+    public static string DevRegisterFailed(string error) => Language == AppLanguage.English
+        ? $"DEV register failed: {error}" : $"הרשמת הפיתוח נכשלה: {error}";
+    public static string DevLoginFailed => Language == AppLanguage.English
+        ? "DEV login failed after register" : "כניסת הפיתוח נכשלה לאחר ההרשמה";
 
     // ── ClientsPage ───────────────────────────────────────────────────────
     public static string ClientsTitle    => Language == AppLanguage.English ? "Clients"           : "לקוחות";
@@ -46,11 +97,15 @@ public static class AppStrings
     public static string AddBtn          => Language == AppLanguage.English ? "＋ Add"            : "＋ הוסף";
     public static string NoClients       => Language == AppLanguage.English ? "No clients yet."   : "אין לקוחות עדיין.";
     public static string Archive         => Language == AppLanguage.English ? "Archive"           : "ארכיון";
-    public static string ArchiveOutcomeSold      => Language == AppLanguage.English ? "✅ Sold"        : "✅ נמכר";
-    public static string ArchiveOutcomeNotSold   => Language == AppLanguage.English ? "❌ Not Sold"    : "❌ לא נמכר";
-    public static string ArchiveOutcomeNotALead  => Language == AppLanguage.English ? " Not a Lead"  : " לא ליד";
+    public static string ArchiveOutcomeSold      => Language == AppLanguage.English ? ArchiveOutcomeSoldEnglish : ArchiveOutcomeSoldHebrew;
+    public static string ArchiveOutcomeNotSold   => Language == AppLanguage.English ? ArchiveOutcomeNotSoldEnglish : ArchiveOutcomeNotSoldHebrew;
+    public static string ArchiveOutcomeNotALead  => Language == AppLanguage.English ? ArchiveOutcomeNotALeadEnglish : ArchiveOutcomeNotALeadHebrew;
     public static string ArchiveOutcomeSoldByAnother =>
-        Language == AppLanguage.English ? " Sold by Another" : " נמכר ע\"י אחר";
+        Language == AppLanguage.English ? ArchiveOutcomeSoldByAnotherEnglish : ArchiveOutcomeSoldByAnotherHebrew;
+    public static bool IsSoldArchiveOutcome(string? outcome) =>
+        outcome is ArchiveOutcomeSoldEnglish or ArchiveOutcomeSoldHebrew;
+    public static bool IsSoldByAnotherArchiveOutcome(string? outcome) =>
+        outcome is ArchiveOutcomeSoldByAnotherEnglish or ArchiveOutcomeSoldByAnotherHebrew;
     public static string SaleConductsPrompt =>
         Language == AppLanguage.English
             ? "What contributed to this sale? (separate multiple with comma)"
@@ -69,6 +124,24 @@ public static class AppStrings
         : "בחר תאריך מעקב חדש";
     public static string PickDate        => Language == AppLanguage.English ? "Pick date"         : "בחר תאריך";
     public static string Confirm         => Language == AppLanguage.English ? "Confirm"           : "אישור";
+    public static string CalendarTitle   => Language == AppLanguage.English ? "Calendar"          : "לוח שנה";
+    public static IReadOnlyList<string> DayHeaders => Language == AppLanguage.English
+        ? ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]
+        : ["א׳", "ב׳", "ג׳", "ד׳", "ה׳", "ו׳", "ש׳"];
+    public static string LeadTotal(int total) => $" {total}";
+    public static string LeadToday(int count) => Language == AppLanguage.English ? $"today: {count}" : $"היום: {count}";
+    public static string LeadOneDay(int count) => Language == AppLanguage.English ? $"1d: {count}" : $"1י: {count}";
+    public static string LeadThreeDays(int count) => Language == AppLanguage.English ? $"3d: {count}" : $"3י: {count}";
+    public static string LeadSevenDaysPlus(int count) => Language == AppLanguage.English ? $"7d+: {count}" : $"7י+: {count}";
+    public static string Postpone        => Language == AppLanguage.English ? "Postpone"           : "דחייה";
+    public static string Yes             => Language == AppLanguage.English ? "Yes"                : "כן";
+    public static string No              => Language == AppLanguage.English ? "No"                 : "לא";
+    public static string DidYouCall      => Language == AppLanguage.English ? "Did you call?"      : "התקשרת?";
+    public static string PostponeBy      => Language == AppLanguage.English ? "Postpone by"        : "דחה ב";
+    public static string PostponeOneDay  => Language == AppLanguage.English ? "1 day"              : "יום אחד";
+    public static string PostponeThreeDays => Language == AppLanguage.English ? "3 days"           : "3 ימים";
+    public static string PostponeSevenDays => Language == AppLanguage.English ? "7 days"           : "7 ימים";
+    public static string PostponeThirtyDays => Language == AppLanguage.English ? "30 days"         : "30 ימים";
     public static string CallAttempts(int n) => Language == AppLanguage.English
         ? $"Call attempts: {n}" : $"ניסיונות שיחה: {n}";
     public static string DaysSinceCalledLabel(int days) =>
@@ -127,4 +200,64 @@ public static class AppStrings
         ? "Client numbers do not match. Please try again." : "מספרי הלקוח אינם תואמים. נסה שוב.";
     public static string ClientNumLengthError => Language == AppLanguage.English
         ? "Client number must be exactly 10 digits." : "מספר הלקוח חייב להיות בדיוק 10 ספרות.";
+    public static string CouldNotLogCall(string exceptionMessage) => Language == AppLanguage.English
+        ? $"Could not log the call attempt: {exceptionMessage}"
+        : $"לא ניתן לרשום את ניסיון השיחה: {exceptionMessage}";
+
+    // ── StatsPage ─────────────────────────────────────────────────────────
+    public static string OverallStats => Language == AppLanguage.English ? "Overall Stats" : "סטטיסטיקה כללית";
+    public static string TotalArchivedLeads => Language == AppLanguage.English ? "Total archived leads" : "סך הלידים בארכיון";
+    public static string TotalSold => Language == AppLanguage.English ? "Total sold" : "סך המכירות";
+    public static string Accuracy => Language == AppLanguage.English ? "Accuracy" : "דיוק";
+    public static string TruePositives => Language == AppLanguage.English ? "True positives" : "חיוביים אמיתיים";
+    public static string FalsePositives => Language == AppLanguage.English ? "False positives" : "חיוביים שגויים";
+    public static string TrueNegatives => Language == AppLanguage.English ? "True negatives" : "שליליים אמיתיים";
+    public static string FalseNegatives => Language == AppLanguage.English ? "False negatives" : "שליליים שגויים";
+    public static string MonthlyBreakdown => Language == AppLanguage.English ? "Monthly Breakdown" : "פירוט חודשי";
+    public static string Sold => Language == AppLanguage.English ? "Sold" : "נמכר";
+    public static string NotSold => Language == AppLanguage.English ? "Not sold" : "לא נמכר";
+    public static string PerRangeBreakdown => Language == AppLanguage.English ? "Per-Range Breakdown" : "פירוט לפי טווח";
+    public static string RangeStats(int count, int sold, string soldPercent, string accuracy) =>
+        Language == AppLanguage.English
+            ? $"Count: {count}  |  Sold: {sold} ({soldPercent})  |  Accuracy: {accuracy}"
+            : $"כמות: {count}  |  נמכרו: {sold} ({soldPercent})  |  דיוק: {accuracy}";
+
+    // ── Auth and backup services ──────────────────────────────────────────
+    public static string UsernameTooShort => Language == AppLanguage.English ? "Username must be at least 3 characters." : "שם המשתמש חייב להכיל לפחות 3 תווים.";
+    public static string PasswordTooShort => Language == AppLanguage.English ? "Password must be at least 4 characters." : "הסיסמה חייבת להכיל לפחות 4 תווים.";
+    public static string DatabasePasswordMismatch => Language == AppLanguage.English ? "This database already exists and cannot be opened with that password." : "מסד הנתונים כבר קיים ולא ניתן לפתוח אותו באמצעות סיסמה זו.";
+    public static string UsernameExists => Language == AppLanguage.English ? "Username already exists." : "שם המשתמש כבר קיים.";
+    public static string BackupDatabasesFailed(string message) => Language == AppLanguage.English ? $"Failed to backup databases:\n{message}" : $"גיבוי מסדי הנתונים נכשל:\n{message}";
+    public static string ManualBackupSuccess(string backupSet, string location) => Language == AppLanguage.English
+        ? $"Databases backed up successfully!\n\nBackup set: {backupSet}\nLocation: {location}\n\n🔒 Both database files remain encrypted with your login password."
+        : $"מסדי הנתונים גובו בהצלחה!\n\nערכת גיבוי: {backupSet}\nמיקום: {location}\n\n🔒 שני קובצי מסד הנתונים נשארים מוצפנים באמצעות סיסמת הכניסה שלך.";
+    public static string RestoredFiles(bool includesLeads) => Language == AppLanguage.English
+        ? (includesLeads ? "the account and lead databases" : "the account database; the current lead database was left unchanged")
+        : (includesLeads ? "מסדי הנתונים של החשבון והלידים" : "מסד הנתונים של החשבון; מסד נתוני הלידים הנוכחי נשאר ללא שינוי");
+    public static string RestoreSuccess(string files, string source) => Language == AppLanguage.English
+        ? $"Backup restored successfully: {files}.\n\nSource: {source}\n\n⚠️ RESTART THE APP to use the restored data."
+        : $"הגיבוי שוחזר בהצלחה: {files}.\n\nמקור: {source}\n\n⚠️ יש להפעיל מחדש את היישום כדי להשתמש בנתונים ששוחזרו.";
+    public static string RestoreFailed(string exceptionMessage) => Language == AppLanguage.English ? $"Restore failed:\n{exceptionMessage}" : $"השחזור נכשל:\n{exceptionMessage}";
+    public static string RestoreAndRollbackFailed(string restoreError, string rollbackError) => Language == AppLanguage.English
+        ? $"Restore failed: {restoreError}\nRollback also failed: {rollbackError}"
+        : $"השחזור נכשל: {restoreError}\nגם החזרה לאחור נכשלה: {rollbackError}";
+    public static string NoDatabaseFiles => Language == AppLanguage.English ? "No database files found" : "לא נמצאו קובצי מסד נתונים";
+    public static string DatabasesDeleted => Language == AppLanguage.English ? "Account and lead databases deleted.\n\n⚠️ RESTART THE APP before restoring a backup." : "מסדי הנתונים של החשבון והלידים נמחקו.\n\n⚠️ יש להפעיל מחדש את היישום לפני שחזור גיבוי.";
+    public static string DeleteDatabasesFailed(string exceptionMessage) => Language == AppLanguage.English ? $"Failed to delete databases:\n{exceptionMessage}" : $"מחיקת מסדי הנתונים נכשלה:\n{exceptionMessage}";
+    public static string NoAccountDatabase => Language == AppLanguage.English ? "No account database to backup" : "אין מסד נתוני חשבון לגיבוי";
+    public static string NoLeadDatabase => Language == AppLanguage.English ? "No lead database to backup" : "אין מסד נתוני לידים לגיבוי";
+    public static string BackupCreated(string folderName) => Language == AppLanguage.English ? $"Backup created: {folderName}" : $"הגיבוי נוצר: {folderName}";
+    public static string BackupCreationFailed(string exceptionMessage) => Language == AppLanguage.English ? $"Backup failed: {exceptionMessage}" : $"הגיבוי נכשל: {exceptionMessage}";
+    public static string BackupMissingAccount => Language == AppLanguage.English ? "Backup set does not contain the account database" : "ערכת הגיבוי אינה מכילה את מסד הנתונים של החשבון";
+    public static string BackupMissingLeads => Language == AppLanguage.English ? "Backup set is incomplete and does not contain the lead database" : "ערכת הגיבוי אינה מלאה ואינה מכילה את מסד נתוני הלידים";
+    public static string BackupNotFound => Language == AppLanguage.English ? "Backup file or set not found" : "קובץ או ערכת הגיבוי לא נמצאו";
+    public static string OnlyDatabaseBackups => Language == AppLanguage.English ? "Only database backup files can be restored" : "ניתן לשחזר רק קובצי גיבוי של מסד נתונים";
+    public static string BackupReason(string reason) => reason switch
+    {
+        "auto" => Language == AppLanguage.English ? "Automatic" : "אוטומטי",
+        "login" => Login,
+        "logout" => Logout,
+        "manual" => Language == AppLanguage.English ? "Manual" : "ידני",
+        _ => Language == AppLanguage.English ? "Unknown" : "לא ידוע"
+    };
 }

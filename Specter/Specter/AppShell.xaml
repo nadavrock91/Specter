@@ -7,17 +7,20 @@
     Title="Specter">
 
     <ShellContent
-        Title="Login"
+        x:Name="LoginShellContent"
+        Title=""
         ContentTemplate="{DataTemplate views:LoginPage}"
         Route="login" />
 
     <ShellContent
-        Title="Home"
+        x:Name="HomeShellContent"
+        Title=""
         ContentTemplate="{DataTemplate views:HomePage}"
         Route="home" />
 
     <ShellContent
-        Title="Clients"
+        x:Name="ClientsShellContent"
+        Title=""
         ContentTemplate="{DataTemplate views:ClientsPage}"
         Route="clients" />
 

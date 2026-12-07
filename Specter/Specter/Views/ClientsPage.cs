@@ -3,13 +3,14 @@ using Specter.Services;
 
 namespace Specter.Views;
 
-public class ClientsPage : ContentPage
+public class ClientsPage : LocalizedContentPage
 {
     private readonly AuthService _auth;
     private readonly ClientDatabaseService _clientDb;
     private VerticalStackLayout _listLayout = null!;
     private HorizontalStackLayout _filterRow = null!;
     private Entry _searchEntry = null!;
+    private Button _addButton = null!;
     private List<Client> _clients = new();
     private List<ClientCategory> _categories = new();
     private int? _activeCategoryFilter = null; // null means "All"
@@ -23,7 +24,6 @@ public class ClientsPage : ContentPage
         Title = AppStrings.ClientsTitle;
         BackgroundColor = Color.FromArgb("#1A1A2E");
         BuildUI();
-        AppStrings.LanguageChanged += ApplyStrings;
     }
 
     private void BuildUI()
@@ -38,7 +38,7 @@ public class ClientsPage : ContentPage
         };
         _searchEntry.TextChanged += OnSearchChanged;
 
-        var addButton = new Button
+        _addButton = new Button
         {
             Text = AppStrings.AddBtn,
             BackgroundColor = Color.FromArgb("#1565C0"),
@@ -46,7 +46,7 @@ public class ClientsPage : ContentPage
             WidthRequest = 80,
             HeightRequest = 48
         };
-        addButton.Clicked += async (_, _) => await OnAddClientAsync();
+        _addButton.Clicked += async (_, _) => await OnAddClientAsync();
 
         var topRow = new HorizontalStackLayout
         {
@@ -54,7 +54,7 @@ public class ClientsPage : ContentPage
             Children =
             {
                 _searchEntry,
-                addButton
+                _addButton
             }
         };
 
@@ -369,7 +369,7 @@ public class ClientsPage : ContentPage
             HorizontalOptions = LayoutOptions.End,
             Children = { categoryBtn, archiveBtn }
         });
-        if (client.IsArchived && client.ArchiveOutcome == AppStrings.ArchiveOutcomeSold)
+        if (client.IsArchived && AppStrings.IsSoldArchiveOutcome(client.ArchiveOutcome))
         {
             var editConductsBtn = new Button
             {
@@ -571,7 +571,8 @@ public class ClientsPage : ContentPage
             scheduledDatePicker.Date = DateTime.Today;
 
         var dateOffsetRow = new HorizontalStackLayout { Spacing = 8 };
-        var offsets = new[] { ("Today", 0), ("+1", 1), ("+2", 2), ("+3", 3), ("+7", 7), ("+14", 14), ("+30", 30) };
+        var offsets = new[] { (AppStrings.Today, 0), ("+1", 1), ("+2", 2), ("+3", 3), ("+7", 7), ("+14", 14), ("+30", 30) };
+        var dateOffsetButtons = new List<Button>();
         foreach (var (label, days) in offsets)
         {
             var btn = new Button
@@ -588,6 +589,7 @@ public class ClientsPage : ContentPage
             };
             int d = days;
             btn.Clicked += (_, _) => scheduledDatePicker.Date = DateTime.Today.AddDays(d);
+            dateOffsetButtons.Add(btn);
             dateOffsetRow.Children.Add(btn);
         }
 
@@ -630,16 +632,19 @@ public class ClientsPage : ContentPage
             }
         };
 
+        Label? attemptLabel = null;
+        Button? logAttemptBtn = null;
+        Button? deleteBtn = null;
         if (!isNew)
         {
-            var attemptLabel = new Label
+            attemptLabel = new Label
             {
                 Text = AppStrings.CallAttempts(client.CallAttemptCount),
                 TextColor = Color.FromArgb("#90CAF9"),
                 FontSize = 16,
                 FontAttributes = FontAttributes.Bold
             };
-            var logAttemptBtn = new Button
+            logAttemptBtn = new Button
             {
                 Text = AppStrings.LogCallBtn,
                 BackgroundColor = Color.FromArgb("#1565C0"),
@@ -662,7 +667,7 @@ public class ClientsPage : ContentPage
                 }
                 catch (Exception ex)
                 {
-                    await DisplayAlert(AppStrings.Error, $"Could not log the call attempt: {ex.Message}", AppStrings.Ok);
+                    await DisplayAlert(AppStrings.Error, AppStrings.CouldNotLogCall(ex.Message), AppStrings.Ok);
                 }
                 finally
                 {
@@ -672,7 +677,7 @@ public class ClientsPage : ContentPage
                 }
             };
 
-            var deleteBtn = new Button
+            deleteBtn = new Button
             {
                 Text = AppStrings.DeleteClient,
                 BackgroundColor = Color.FromArgb("#B71C1C"),
@@ -695,7 +700,7 @@ public class ClientsPage : ContentPage
             };
         }
 
-        var formPage = new ContentPage
+        var formPage = new ClientFormPage
         {
             Title = isNew ? AppStrings.AddClientTitle : AppStrings.EditClientTitle,
             BackgroundColor = Color.FromArgb("#1A1A2E"),
@@ -708,6 +713,30 @@ public class ClientsPage : ContentPage
                     Children = { layout }
                 }
             }
+        };
+        formPage.Localize = () =>
+        {
+            formPage.Title = isNew ? AppStrings.AddClientTitle : AppStrings.EditClientTitle;
+            titleEntry.Placeholder = AppStrings.TitlePlaceholder;
+            nameEntry.Placeholder = AppStrings.NamePlaceholder;
+            phoneEntry.Placeholder = AppStrings.PhonePlaceholder;
+            clientNumEntry.Placeholder = AppStrings.ClientNumPlaceholder;
+            categoryLabel.Text = AppStrings.CategoryLabel;
+            if (categoryPicker.Items.Count > 0)
+                categoryPicker.Items[0] = AppStrings.NoCategoryOption;
+            addCategoryBtn.Text = AppStrings.AddCategory;
+            notesEditor.Placeholder = AppStrings.NotesPlaceholder;
+            copyTitleToNotesBtn.Text = AppStrings.CopyTitleToNotes;
+            closingLabel.Text = AppStrings.ClosingChanceLabel;
+            scheduledDateLabel.Text = AppStrings.ScheduledDate;
+            dateOffsetButtons[0].Text = AppStrings.Today;
+            saveBtn.Text = isNew ? AppStrings.AddClientTitle : AppStrings.Save;
+            if (attemptLabel != null)
+                attemptLabel.Text = AppStrings.CallAttempts(client.CallAttemptCount);
+            if (logAttemptBtn != null)
+                logAttemptBtn.Text = AppStrings.LogCallBtn;
+            if (deleteBtn != null)
+                deleteBtn.Text = AppStrings.DeleteClient;
         };
 
         saveBtn.Clicked += async (_, _) =>
@@ -792,9 +821,19 @@ public class ClientsPage : ContentPage
             _isOpeningForm = false;
         }
     }
-    private void ApplyStrings()
+    protected override void ApplyLocalizedStrings()
     {
         Title = AppStrings.ClientsTitle;
-        MainThread.BeginInvokeOnMainThread(async () => await LoadClientsAsync());
+        _searchEntry.Placeholder = AppStrings.SearchPlaceholder;
+        _addButton.Text = AppStrings.AddBtn;
+        RebuildFilterChips();
+        ApplyFilter();
+    }
+
+    private sealed class ClientFormPage : LocalizedContentPage
+    {
+        public Action? Localize { get; set; }
+
+        protected override void ApplyLocalizedStrings() => Localize?.Invoke();
     }
 }

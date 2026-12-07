@@ -2,7 +2,7 @@ using Specter.Services;
 
 namespace Specter.Views;
 
-public class LoginPage : ContentPage
+public class LoginPage : LocalizedContentPage
 {
     private readonly AuthService _auth;
     private readonly BackupService _backup;
@@ -11,15 +11,18 @@ public class LoginPage : ContentPage
     private CheckBox _rememberCheckBox = null!;
     private Label _errorLabel = null!;
     private Button _btnTestDev = null!;
+    private Button _loginButton = null!;
+    private Button _registerButton = null!;
+    private Label _rememberLabel = null!;
     private bool _isRestoring;
 
     public LoginPage(AuthService authService, BackupService backup)
     {
         _auth = authService;
         _backup = backup;
-        Title = "Login";
         BackgroundColor = Color.FromArgb("#1A1A2E");
         BuildUI();
+        ApplyLocalizedStrings();
         ConfigureContextActions();
     }
 
@@ -27,14 +30,14 @@ public class LoginPage : ContentPage
     {
         _usernameEntry = new Entry
         {
-            Placeholder = "Username",
+            Placeholder = AppStrings.Username,
             TextColor = Colors.White,
             PlaceholderColor = Colors.Gray
         };
 
         _passwordEntry = new Entry
         {
-            Placeholder = "Password",
+            Placeholder = AppStrings.Password,
             IsPassword = true,
             TextColor = Colors.White,
             PlaceholderColor = Colors.Gray
@@ -47,11 +50,17 @@ public class LoginPage : ContentPage
             IsVisible = false
         };
 
-        var loginButton = new Button { Text = "Login" };
-        loginButton.Clicked += OnLoginClicked;
+        _loginButton = new Button { Text = AppStrings.Login };
+        _loginButton.Clicked += OnLoginClicked;
 
-        var registerButton = new Button { Text = "Register" };
-        registerButton.Clicked += OnRegisterClicked;
+        _registerButton = new Button { Text = AppStrings.Register };
+        _registerButton.Clicked += OnRegisterClicked;
+        _rememberLabel = new Label
+        {
+            Text = AppStrings.RememberMe,
+            TextColor = Colors.White,
+            VerticalTextAlignment = TextAlignment.Center
+        };
 
         var stack = new VerticalStackLayout
         {
@@ -76,24 +85,19 @@ public class LoginPage : ContentPage
                     Children =
                     {
                         _rememberCheckBox,
-                        new Label
-                        {
-                            Text = "Remember me",
-                            TextColor = Colors.White,
-                            VerticalTextAlignment = TextAlignment.Center
-                        }
+                        _rememberLabel
                     }
                 },
                 _errorLabel,
-                loginButton,
-                registerButton
+                _loginButton,
+                _registerButton
             }
         };
 
 #if DEBUG
         _btnTestDev = new Button
         {
-            Text = "⚡ Dev: Create Test User",
+            Text = AppStrings.CreateTestUser,
             BackgroundColor = Color.FromArgb("#424242"),
             TextColor = Colors.White,
             CornerRadius = 8,
@@ -134,7 +138,7 @@ public class LoginPage : ContentPage
         }
         catch (Exception ex)
         {
-            ShowError($"Could not restore the saved session: {ex.Message}");
+            ShowError(AppStrings.SessionRestoreFailed(ex.Message));
         }
         finally
         {
@@ -150,7 +154,7 @@ public class LoginPage : ContentPage
                     _usernameEntry.Text ?? "",
                     _passwordEntry.Text ?? ""))
             {
-                ShowError("Invalid username or password.");
+                ShowError(AppStrings.InvalidLogin);
                 return false;
             }
 
@@ -174,7 +178,7 @@ public class LoginPage : ContentPage
 
             if (!await _auth.LoginAsync(username, password))
             {
-                ShowError("Registration succeeded, but login failed.");
+                ShowError(AppStrings.RegistrationLoginFailed);
                 return false;
             }
 
@@ -226,13 +230,13 @@ public class LoginPage : ContentPage
         var menu = new Microsoft.UI.Xaml.Controls.MenuFlyout();
         var openDataFolderItem = new Microsoft.UI.Xaml.Controls.MenuFlyoutItem
         {
-            Text = "Open Data Folder"
+            Text = AppStrings.OpenDataFolder
         };
         openDataFolderItem.Click += (_, _) => OpenDataFolder();
 
         var manualBackupItem = new Microsoft.UI.Xaml.Controls.MenuFlyoutItem
         {
-            Text = "Manual Backup"
+            Text = AppStrings.ManualBackup
         };
         manualBackupItem.Click += async (_, _) => await ManualBackupAsync();
 
@@ -250,7 +254,7 @@ public class LoginPage : ContentPage
         }
         catch (Exception ex)
         {
-            DisplayAlert("Error", ex.Message, "OK");
+            DisplayAlert(AppStrings.Error, ex.Message, AppStrings.Ok);
         }
     }
 
@@ -258,8 +262,8 @@ public class LoginPage : ContentPage
     {
         var result = await _backup.ManualBackupAsync();
         await DisplayAlert(
-            result.success ? "Backup Complete" : "Backup Failed",
-            result.message, "OK");
+            result.success ? AppStrings.BackupComplete : AppStrings.BackupFailed,
+            result.message, AppStrings.Ok);
     }
 
 #if DEBUG
@@ -274,14 +278,14 @@ public class LoginPage : ContentPage
         bool registered = await _auth.RegisterAsync(username, password);
         if (!registered)
         {
-            _errorLabel.Text = "DEV register failed: " + _auth.LastRegisterError;
+            _errorLabel.Text = AppStrings.DevRegisterFailed(_auth.LastRegisterError);
             _errorLabel.IsVisible = true;
             return;
         }
 
         if (!await _auth.LoginAsync(username, password))
         {
-            _errorLabel.Text = "DEV login failed after register";
+            _errorLabel.Text = AppStrings.DevLoginFailed;
             _errorLabel.IsVisible = true;
             return;
         }
@@ -289,4 +293,18 @@ public class LoginPage : ContentPage
         await Shell.Current.GoToAsync("//home");
     }
 #endif
+
+    protected override void ApplyLocalizedStrings()
+    {
+        Title = AppStrings.Login;
+        _usernameEntry.Placeholder = AppStrings.Username;
+        _passwordEntry.Placeholder = AppStrings.Password;
+        _loginButton.Text = AppStrings.Login;
+        _registerButton.Text = AppStrings.Register;
+        _rememberLabel.Text = AppStrings.RememberMe;
+#if DEBUG
+        _btnTestDev.Text = AppStrings.CreateTestUser;
+#endif
+        ConfigureWindowsContextMenu();
+    }
 }

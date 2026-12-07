@@ -2,7 +2,7 @@ using Specter.Services;
 
 namespace Specter.Views;
 
-public class HomePage : ContentPage
+public class HomePage : LocalizedContentPage
 {
     private readonly AuthService _authService;
     private readonly BackupService _backup;
@@ -14,6 +14,11 @@ public class HomePage : ContentPage
     private Label _lblLead1d = null!;
     private Label _lblLead3d = null!;
     private Label _lblLead7dPlus = null!;
+    private Label _lblLeadTodayCaption = null!;
+    private Label _lblLead1dCaption = null!;
+    private Label _lblLead3dCaption = null!;
+    private Label _lblLead7dPlusCaption = null!;
+    private int _leadTotal;
     private BoxView _barLeadToday = null!;
     private BoxView _barLead1d = null!;
     private BoxView _barLead3d = null!;
@@ -123,7 +128,7 @@ public class HomePage : ContentPage
 
         _lblLeadTotal = new Label
         {
-            Text = "0 Calls",
+            Text = AppStrings.CallsTotal(0),
             FontSize = 24,
             FontAttributes = FontAttributes.Bold,
             TextColor = Color.FromArgb("#212121"),
@@ -162,7 +167,7 @@ public class HomePage : ContentPage
 
         static VerticalStackLayout CreateLeadBucket(
             Label numberLabel,
-            string caption,
+            Label captionLabel,
             BoxView colorBlock) => new()
         {
             WidthRequest = 80,
@@ -177,15 +182,21 @@ public class HomePage : ContentPage
                     HorizontalOptions = LayoutOptions.Center,
                     Children = { colorBlock }
                 },
-                new Label
-                {
-                    Text = caption,
-                    FontSize = 12,
-                    TextColor = Color.FromArgb("#666666"),
-                    HorizontalTextAlignment = TextAlignment.Center
-                }
+                captionLabel
             }
         };
+
+        static Label CreateCaptionLabel() => new()
+        {
+            FontSize = 12,
+            TextColor = Color.FromArgb("#666666"),
+            HorizontalTextAlignment = TextAlignment.Center
+        };
+
+        _lblLeadTodayCaption = CreateCaptionLabel();
+        _lblLead1dCaption = CreateCaptionLabel();
+        _lblLead3dCaption = CreateCaptionLabel();
+        _lblLead7dPlusCaption = CreateCaptionLabel();
 
         var leadStatsSection = new VerticalStackLayout
         {
@@ -201,10 +212,10 @@ public class HomePage : ContentPage
                     HorizontalOptions = LayoutOptions.Center,
                     Children =
                     {
-                        CreateLeadBucket(_lblLeadToday, "Today", _barLeadToday),
-                        CreateLeadBucket(_lblLead1d, "1d", _barLead1d),
-                        CreateLeadBucket(_lblLead3d, "3d", _barLead3d),
-                        CreateLeadBucket(_lblLead7dPlus, "7d+", _barLead7dPlus)
+                        CreateLeadBucket(_lblLeadToday, _lblLeadTodayCaption, _barLeadToday),
+                        CreateLeadBucket(_lblLead1d, _lblLead1dCaption, _barLead1d),
+                        CreateLeadBucket(_lblLead3d, _lblLead3dCaption, _barLead3d),
+                        CreateLeadBucket(_lblLead7dPlus, _lblLead7dPlusCaption, _barLead7dPlus)
                     }
                 }
             }
@@ -230,8 +241,7 @@ public class HomePage : ContentPage
             }
         };
 
-        AppStrings.LanguageChanged += ApplyStrings;
-        ApplyStrings();
+        ApplyLocalizedStrings();
     }
 
     private async Task RefreshLeadStatsAsync()
@@ -239,6 +249,7 @@ public class HomePage : ContentPage
         var username = _authService.CurrentUsername ?? "";
         var clients = await _clientDb.GetActiveClientsAsync(username);
         int total = clients.Count;
+        _leadTotal = total;
         int today = 0, d1 = 0, d3 = 0, d7plus = 0;
         foreach (var c in clients)
         {
@@ -249,7 +260,7 @@ public class HomePage : ContentPage
             else if (days <= 3) d3++;
             else d7plus++;
         }
-        _lblLeadTotal.Text = $"{total} Calls";
+        _lblLeadTotal.Text = AppStrings.CallsTotal(total);
         _lblLeadToday.Text = today.ToString();
         _lblLead1d.Text = d1.ToString();
         _lblLead3d.Text = d3.ToString();
@@ -262,7 +273,7 @@ public class HomePage : ContentPage
         _barLead7dPlus.HeightRequest = Math.Max(8, (int)(d7plus / (double)max * 60));
     }
 
-    private void ApplyStrings()
+    protected override void ApplyLocalizedStrings()
     {
         Title = AppStrings.HomeTitle;
         _welcomeLabel.Text = AppStrings.Welcome(_authService.CurrentUsername ?? "");
@@ -271,15 +282,19 @@ public class HomePage : ContentPage
         _clientsBtn.Text = AppStrings.ClientsBtn;
         _calendarBtn.Text = AppStrings.CalendarBtn;
         _archivedBtn.Text = AppStrings.ArchivedBtn;
-        _statsBtn.Text = AppStrings.Language == AppLanguage.English ? "Stats" : "סטטיסטיקות";
+        _statsBtn.Text = AppStrings.StatsTitle;
         _langToggleBtn.Text = AppStrings.ToggleLang;
         _privacyBtn.Text = AppStrings.PrivacyMode ? AppStrings.PrivacyOn : AppStrings.PrivacyOff;
+        _lblLeadTodayCaption.Text = AppStrings.Today;
+        _lblLead1dCaption.Text = AppStrings.OneDay;
+        _lblLead3dCaption.Text = AppStrings.ThreeDays;
+        _lblLead7dPlusCaption.Text = AppStrings.SevenDaysPlus;
+        _lblLeadTotal.Text = AppStrings.CallsTotal(_leadTotal);
     }
 
     protected override async void OnAppearing()
     {
         base.OnAppearing();
-        _welcomeLabel.Text = AppStrings.Welcome(_authService.CurrentUsername ?? "");
         await _backup.AutoBackupAsync("login");
         await RefreshLeadStatsAsync();
     }

@@ -6,6 +6,7 @@ namespace Specter
     {
         public App()
         {
+            Services.AppStrings.Initialize();
             InitializeComponent();
         }
 

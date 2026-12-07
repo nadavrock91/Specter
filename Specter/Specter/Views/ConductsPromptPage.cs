@@ -2,9 +2,12 @@ using Specter.Services;
 
 namespace Specter.Views;
 
-public class ConductsPromptPage : ContentPage
+public class ConductsPromptPage : LocalizedContentPage
 {
     private readonly Entry _entry;
+    private readonly Label _promptLabel;
+    private readonly Button _okButton;
+    private readonly Button _cancelButton;
     private readonly TaskCompletionSource<string?> _resultSource = new();
 
     public string? Result { get; private set; }
@@ -23,7 +26,7 @@ public class ConductsPromptPage : ContentPage
             PlaceholderColor = Color.FromArgb("#888")
         };
 
-        var okButton = new Button
+        _okButton = new Button
         {
             Text = AppStrings.Ok,
             BackgroundColor = Color.FromArgb("#1565C0"),
@@ -31,7 +34,7 @@ public class ConductsPromptPage : ContentPage
             CornerRadius = 8,
             HorizontalOptions = LayoutOptions.FillAndExpand
         };
-        var cancelButton = new Button
+        _cancelButton = new Button
         {
             Text = AppStrings.Cancel,
             BackgroundColor = Color.FromArgb("#424242"),
@@ -40,8 +43,14 @@ public class ConductsPromptPage : ContentPage
             HorizontalOptions = LayoutOptions.FillAndExpand
         };
 
-        okButton.Clicked += async (_, _) => await CompleteAsync(_entry.Text);
-        cancelButton.Clicked += async (_, _) => await CompleteAsync(null);
+        _okButton.Clicked += async (_, _) => await CompleteAsync(_entry.Text);
+        _cancelButton.Clicked += async (_, _) => await CompleteAsync(null);
+        _promptLabel = new Label
+        {
+            Text = AppStrings.SaleConductsPrompt,
+            TextColor = Colors.White,
+            FontSize = 16
+        };
 
         Content = new VerticalStackLayout
         {
@@ -49,17 +58,12 @@ public class ConductsPromptPage : ContentPage
             Spacing = 16,
             Children =
             {
-                new Label
-                {
-                    Text = AppStrings.SaleConductsPrompt,
-                    TextColor = Colors.White,
-                    FontSize = 16
-                },
+                _promptLabel,
                 _entry,
                 new HorizontalStackLayout
                 {
                     Spacing = 12,
-                    Children = { okButton, cancelButton }
+                    Children = { _okButton, _cancelButton }
                 }
             }
         };
@@ -72,5 +76,14 @@ public class ConductsPromptPage : ContentPage
         Result = result;
         await Navigation.PopAsync();
         _resultSource.TrySetResult(result);
+    }
+
+    protected override void ApplyLocalizedStrings()
+    {
+        Title = AppStrings.SaleConductsEdit;
+        _entry.Placeholder = AppStrings.SaleConductsPlaceholder;
+        _promptLabel.Text = AppStrings.SaleConductsPrompt;
+        _okButton.Text = AppStrings.Ok;
+        _cancelButton.Text = AppStrings.Cancel;
     }
 }

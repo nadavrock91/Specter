@@ -44,14 +44,12 @@ public class BackupService
     {
         var result = await CreateBackupSetAsync("manual");
         if (!result.success)
-            return (false, $"Failed to backup databases:\n{result.message}", null);
+            return (false, AppStrings.BackupDatabasesFailed(result.message), null);
 
         await CleanupOldBackupsAsync(BackupFolder);
 
-        string message = $"Databases backed up successfully!\n\n" +
-                         $"Backup set: {Path.GetFileName(result.backupPath)}\n" +
-                         $"Location: {BackupFolder}\n\n" +
-                         $"🔒 Both database files remain encrypted with your login password.";
+        string message = AppStrings.ManualBackupSuccess(
+            Path.GetFileName(result.backupPath), BackupFolder);
 
         return (true, message, result.backupPath);
     }
@@ -106,13 +104,9 @@ public class BackupService
                 DeleteIfExists(previousAccount);
                 DeleteIfExists(previousClients);
 
-                string restoredFiles = restoreClients
-                    ? "the account and lead databases"
-                    : "the account database; the current lead database was left unchanged";
-                return (true,
-                    $"Backup restored successfully: {restoredFiles}.\n\n" +
-                    $"Source: {Path.GetFileName(sourcePath)}\n\n" +
-                    "⚠️ RESTART THE APP to use the restored data.");
+                string restoredFiles = AppStrings.RestoredFiles(restoreClients);
+                return (true, AppStrings.RestoreSuccess(
+                    restoredFiles, Path.GetFileName(sourcePath)));
             }
             catch (Exception ex)
             {
@@ -133,12 +127,11 @@ public class BackupService
                 }
                 catch (Exception rollbackException)
                 {
-                    return (false,
-                        $"Restore failed: {ex.Message}\n" +
-                        $"Rollback also failed: {rollbackException.Message}");
+                    return (false, AppStrings.RestoreAndRollbackFailed(
+                        ex.Message, rollbackException.Message));
                 }
 
-                return (false, $"Restore failed:\n{ex.Message}");
+                return (false, AppStrings.RestoreFailed(ex.Message));
             }
             finally
             {
@@ -148,7 +141,7 @@ public class BackupService
         }
         catch (Exception ex)
         {
-            return (false, $"Restore failed:\n{ex.Message}");
+            return (false, AppStrings.RestoreFailed(ex.Message));
         }
         finally
         {
@@ -167,17 +160,17 @@ public class BackupService
             bool accountExists = File.Exists(AccountDatabasePath);
             bool clientsExist = File.Exists(ClientDatabasePath);
             if (!accountExists && !clientsExist)
-                return (false, "No database files found");
+                return (false, AppStrings.NoDatabaseFiles);
 
             await CloseDatabaseConnectionsAsync();
             DeleteDatabaseAndSidecars(AccountDatabasePath);
             DeleteDatabaseAndSidecars(ClientDatabasePath);
 
-            return (true, "Account and lead databases deleted.\n\n⚠️ RESTART THE APP before restoring a backup.");
+            return (true, AppStrings.DatabasesDeleted);
         }
         catch (Exception ex)
         {
-            return (false, $"Failed to delete databases:\n{ex.Message}");
+            return (false, AppStrings.DeleteDatabasesFailed(ex.Message));
         }
         finally
         {
@@ -343,12 +336,12 @@ public class BackupService
         try
         {
             if (!File.Exists(AccountDatabasePath))
-                return (false, "No account database to backup", null);
+                return (false, AppStrings.NoAccountDatabase, null);
 
             if (!File.Exists(ClientDatabasePath))
             {
                 if (!_clientDb.HasPassword)
-                    return (false, "No lead database to backup", null);
+                    return (false, AppStrings.NoLeadDatabase, null);
 
                 await _clientDb.GetConnectionAsync();
             }
@@ -356,7 +349,7 @@ public class BackupService
             await CloseDatabaseConnectionsAsync();
 
             if (!File.Exists(ClientDatabasePath))
-                return (false, "No lead database to backup", null);
+                return (false, AppStrings.NoLeadDatabase, null);
 
             string normalizedReason = NormalizeReason(reason);
             int iteration = GetNextIteration(normalizedReason);
@@ -372,11 +365,11 @@ public class BackupService
             Directory.Move(stagingPath, backupPath);
             stagingPath = null;
 
-            return (true, $"Backup created: {folderName}", backupPath);
+            return (true, AppStrings.BackupCreated(folderName), backupPath);
         }
         catch (Exception ex)
         {
-            return (false, $"Backup failed: {ex.Message}", null);
+            return (false, AppStrings.BackupCreationFailed(ex.Message), null);
         }
         finally
         {
@@ -403,18 +396,18 @@ public class BackupService
             string accountPath = Path.Combine(sourcePath, AccountDatabaseFileName);
             string clientPath = Path.Combine(sourcePath, ClientDatabaseFileName);
             if (!File.Exists(accountPath))
-                return (false, "Backup set does not contain the account database", null, null);
+                return (false, AppStrings.BackupMissingAccount, null, null);
             if (!File.Exists(clientPath))
-                return (false, "Backup set is incomplete and does not contain the lead database", null, null);
+                return (false, AppStrings.BackupMissingLeads, null, null);
 
             return (true, "", accountPath, clientPath);
         }
 
         if (!File.Exists(sourcePath))
-            return (false, "Backup file or set not found", null, null);
+            return (false, AppStrings.BackupNotFound, null, null);
 
         if (!sourcePath.EndsWith(".db", StringComparison.OrdinalIgnoreCase))
-            return (false, "Only database backup files can be restored", null, null);
+            return (false, AppStrings.OnlyDatabaseBackups, null, null);
 
         string? siblingClients = null;
         if (string.Equals(Path.GetFileName(sourcePath), AccountDatabaseFileName, StringComparison.OrdinalIgnoreCase))
@@ -541,14 +534,7 @@ public class BackupFileInfo
         }
     }
 
-    public string ReasonDisplay => Reason switch
-    {
-        "auto" => "Automatic",
-        "login" => "Login",
-        "logout" => "Logout",
-        "manual" => "Manual",
-        _ => "Unknown"
-    };
+    public string ReasonDisplay => AppStrings.BackupReason(Reason);
 
     public bool IsDbFile => IsBackupSet || FilePath.EndsWith(".db", StringComparison.OrdinalIgnoreCase);
     public bool IsJsonFile => FilePath.EndsWith(".json", StringComparison.OrdinalIgnoreCase);

@@ -31,13 +31,13 @@ public class AuthService
 
         if (string.IsNullOrWhiteSpace(username) || username.Length < 3)
         {
-            _lastRegisterError = "Username must be at least 3 characters.";
+            _lastRegisterError = AppStrings.UsernameTooShort;
             return false;
         }
 
         if (string.IsNullOrWhiteSpace(password) || password.Length < 4)
         {
-            _lastRegisterError = "Password must be at least 4 characters.";
+            _lastRegisterError = AppStrings.PasswordTooShort;
             return false;
         }
 
@@ -48,7 +48,7 @@ public class AuthService
             !await _db.TryOpenWithPasswordAsync(password))
         {
             _lastRegisterError =
-                "This database already exists and cannot be opened with that password.";
+                AppStrings.DatabasePasswordMismatch;
             return false;
         }
 
@@ -62,7 +62,7 @@ public class AuthService
 
         if (existing != null)
         {
-            _lastRegisterError = "Username already exists.";
+            _lastRegisterError = AppStrings.UsernameExists;
             return false;
         }
 

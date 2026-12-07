@@ -3,7 +3,7 @@ using Specter.Services;
 
 namespace Specter.Views;
 
-public class ArchivedClientsPage : ContentPage
+public class ArchivedClientsPage : LocalizedContentPage
 {
     private readonly ClientDatabaseService _clientDb;
     private readonly string _username;
@@ -44,8 +44,6 @@ public class ArchivedClientsPage : ContentPage
         contentGrid.Add(new ScrollView { Content = _listLayout }, 0, 1);
         Content = contentGrid;
 
-        AppStrings.LanguageChanged += () =>
-            MainThread.BeginInvokeOnMainThread(() => RenderList(_clients));
     }
 
     protected override async void OnAppearing()
@@ -110,9 +108,9 @@ public class ArchivedClientsPage : ContentPage
                     new Label
                     {
                         Text = string.IsNullOrEmpty(client.ArchiveOutcome) ? "" : client.ArchiveOutcome,
-                        TextColor = client.ArchiveOutcome == AppStrings.ArchiveOutcomeSold
+                TextColor = AppStrings.IsSoldArchiveOutcome(client.ArchiveOutcome)
                             ? Color.FromArgb("#4CAF50")
-                            : client.ArchiveOutcome == AppStrings.ArchiveOutcomeSoldByAnother
+                    : AppStrings.IsSoldByAnotherArchiveOutcome(client.ArchiveOutcome)
                                 ? Color.FromArgb("#29B6F6")
                                 : Color.FromArgb("#EF5350"),
                         FontSize = 13,
@@ -121,7 +119,7 @@ public class ArchivedClientsPage : ContentPage
                 }
             };
 
-            if (client.ArchiveOutcome == AppStrings.ArchiveOutcomeSold)
+            if (AppStrings.IsSoldArchiveOutcome(client.ArchiveOutcome))
             {
                 var conductsLabel = new Label
                 {
@@ -172,7 +170,7 @@ public class ArchivedClientsPage : ContentPage
             {
                 DateTime? followUpDate = await FollowUpDatePickerPage.PickAsync(
                     Navigation,
-                    AppStrings.RestoreFollowUpDate);
+                    () => AppStrings.RestoreFollowUpDate);
                 if (followUpDate == null) return;
 
                 restoreButton.IsEnabled = false;
@@ -197,5 +195,12 @@ public class ArchivedClientsPage : ContentPage
                 Content = cardContent
             });
         }
+    }
+
+    protected override void ApplyLocalizedStrings()
+    {
+        Title = AppStrings.ArchivedClients;
+        _searchEntry.Placeholder = AppStrings.SearchPlaceholder;
+        RenderList(_clients);
     }
 }

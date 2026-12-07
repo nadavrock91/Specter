@@ -3,11 +3,12 @@ using Specter.Services;
 
 namespace Specter.Views;
 
-public class StatsPage : ContentPage
+public class StatsPage : LocalizedContentPage
 {
     private readonly ClientDatabaseService _clientDb;
     private readonly string _username;
     private readonly VerticalStackLayout _contentLayout;
+    private List<Client>? _clients;
 
     public StatsPage(ClientDatabaseService clientDb, string username)
     {
@@ -25,20 +26,21 @@ public class StatsPage : ContentPage
         {
             Content = _contentLayout
         };
+        Title = AppStrings.StatsTitle;
     }
 
     protected override async void OnAppearing()
     {
         base.OnAppearing();
         var archivedClients = await _clientDb.GetArchivedClientsAsync(_username);
-        RenderStats(archivedClients.Where(client =>
-            !string.IsNullOrEmpty(client.ArchiveOutcome)).ToList());
+        _clients = archivedClients.Where(client =>
+            !string.IsNullOrEmpty(client.ArchiveOutcome)).ToList();
+        RenderStats(_clients);
     }
 
     private void RenderStats(List<Client> clients)
     {
-        bool isEnglish = AppStrings.Language == AppLanguage.English;
-        Title = isEnglish ? "Stats" : "סטטיסטיקות";
+        Title = AppStrings.StatsTitle;
         _contentLayout.Children.Clear();
 
         int total = clients.Count;
@@ -50,16 +52,16 @@ public class StatsPage : ContentPage
         int correctPredictions = truePositives + trueNegatives;
 
         _contentLayout.Children.Add(CreateSectionTitle(
-            isEnglish ? "Overall Stats" : "סטטיסטיקה כללית"));
+            AppStrings.OverallStats));
 
         var overallGrid = CreateStatsGrid();
-        AddStatRow(overallGrid, isEnglish ? "Total archived leads" : "סך הלידים בארכיון", total.ToString());
-        AddStatRow(overallGrid, isEnglish ? "Total sold" : "סך המכירות", $"{sold} ({Percent(sold, total)})");
-        AddStatRow(overallGrid, isEnglish ? "Accuracy" : "דיוק", Percent(correctPredictions, total));
-        AddStatRow(overallGrid, isEnglish ? "True positives" : "חיוביים אמיתיים", truePositives.ToString());
-        AddStatRow(overallGrid, isEnglish ? "False positives" : "חיוביים שגויים", falsePositives.ToString());
-        AddStatRow(overallGrid, isEnglish ? "True negatives" : "שליליים אמיתיים", trueNegatives.ToString());
-        AddStatRow(overallGrid, isEnglish ? "False negatives" : "שליליים שגויים", falseNegatives.ToString());
+        AddStatRow(overallGrid, AppStrings.TotalArchivedLeads, total.ToString());
+        AddStatRow(overallGrid, AppStrings.TotalSold, $"{sold} ({Percent(sold, total)})");
+        AddStatRow(overallGrid, AppStrings.Accuracy, Percent(correctPredictions, total));
+        AddStatRow(overallGrid, AppStrings.TruePositives, truePositives.ToString());
+        AddStatRow(overallGrid, AppStrings.FalsePositives, falsePositives.ToString());
+        AddStatRow(overallGrid, AppStrings.TrueNegatives, trueNegatives.ToString());
+        AddStatRow(overallGrid, AppStrings.FalseNegatives, falseNegatives.ToString());
         _contentLayout.Children.Add(overallGrid);
 
         var monthlyGroups = clients
@@ -76,7 +78,7 @@ public class StatsPage : ContentPage
         if (monthlyGroups.Count > 0)
         {
             _contentLayout.Children.Add(CreateSectionTitle(
-                isEnglish ? "Monthly Breakdown" : "פירוט חודשי"));
+                AppStrings.MonthlyBreakdown));
 
             foreach (var monthGroup in monthlyGroups)
             {
@@ -86,7 +88,9 @@ public class StatsPage : ContentPage
                 string monthName = new DateTime(
                     monthGroup.Key.Year,
                     monthGroup.Key.Month,
-                    1).ToString("MMMM yyyy");
+                    1).ToString("MMMM yyyy", AppStrings.Language == AppLanguage.English
+                        ? System.Globalization.CultureInfo.GetCultureInfo("en-US")
+                        : System.Globalization.CultureInfo.GetCultureInfo("he-IL"));
 
                 _contentLayout.Children.Add(new Label
                 {
@@ -97,8 +101,8 @@ public class StatsPage : ContentPage
                 });
 
                 var monthGrid = CreateStatsGrid();
-                AddStatRow(monthGrid, isEnglish ? "Sold" : "נמכר", monthSold.ToString());
-                AddStatRow(monthGrid, isEnglish ? "Not sold" : "לא נמכר", monthNotSold.ToString());
+                AddStatRow(monthGrid, AppStrings.Sold, monthSold.ToString());
+                AddStatRow(monthGrid, AppStrings.NotSold, monthNotSold.ToString());
                 _contentLayout.Children.Add(monthGrid);
 
                 var conducts = monthClients
@@ -137,7 +141,7 @@ public class StatsPage : ContentPage
         }
 
         _contentLayout.Children.Add(CreateSectionTitle(
-            isEnglish ? "Per-Range Breakdown" : "פירוט לפי טווח"));
+            AppStrings.PerRangeBreakdown));
 
         var rangeGrid = CreateStatsGrid();
         var ranges = new (int Minimum, int Maximum)[]
@@ -165,9 +169,11 @@ public class StatsPage : ContentPage
             int rangeCorrect = clientsInRange.Count(client =>
                 IsPredictedSale(client) == IsSold(client));
             string rangeLabel = $"{range.Minimum}–{range.Maximum}%";
-            string rangeValue = isEnglish
-                ? $"Count: {clientsInRange.Count}  |  Sold: {rangeSold} ({Percent(rangeSold, clientsInRange.Count)})  |  Accuracy: {Percent(rangeCorrect, clientsInRange.Count)}"
-                : $"כמות: {clientsInRange.Count}  |  נמכרו: {rangeSold} ({Percent(rangeSold, clientsInRange.Count)})  |  דיוק: {Percent(rangeCorrect, clientsInRange.Count)}";
+            string rangeValue = AppStrings.RangeStats(
+                clientsInRange.Count,
+                rangeSold,
+                Percent(rangeSold, clientsInRange.Count),
+                Percent(rangeCorrect, clientsInRange.Count));
             AddStatRow(rangeGrid, rangeLabel, rangeValue);
         }
 
@@ -215,7 +221,14 @@ public class StatsPage : ContentPage
 
     private static bool IsPredictedSale(Client client) => client.ClosingChance >= 50;
 
-    private static bool IsSold(Client client) => client.ArchiveOutcome == AppStrings.ArchiveOutcomeSold;
+    private static bool IsSold(Client client) => AppStrings.IsSoldArchiveOutcome(client.ArchiveOutcome);
+
+    protected override void ApplyLocalizedStrings()
+    {
+        Title = AppStrings.StatsTitle;
+        if (_clients != null)
+            RenderStats(_clients);
+    }
 
     private static string Percent(int count, int total) =>
         total == 0 ? "0%" : $"{count * 100.0 / total:0.#}%";

@@ -4,7 +4,7 @@ using Specter.Services;
 
 namespace Specter.Views;
 
-public class CalendarPage : ContentPage
+public class CalendarPage : LocalizedContentPage
 {
     private readonly ClientDatabaseService _clientDb;
     private readonly string _username;
@@ -15,6 +15,12 @@ public class CalendarPage : ContentPage
     private Label _lblLead3d = null!;
     private Label _lblLead7dPlus = null!;
     private readonly Grid _calendarGrid;
+    private readonly List<Label> _dayHeaderLabels = new();
+    private int _leadTotal;
+    private int _leadToday;
+    private int _leadOneDay;
+    private int _leadThreeDays;
+    private int _leadSevenDaysPlus;
     private DateTime _displayedMonth = new(DateTime.Today.Year, DateTime.Today.Month, 1);
 
     public CalendarPage(ClientDatabaseService clientDb, string username)
@@ -22,7 +28,7 @@ public class CalendarPage : ContentPage
         _clientDb = clientDb;
         _username = username;
 
-        Title = "Calendar";
+        Title = AppStrings.CalendarTitle;
         BackgroundColor = Color.FromArgb("#1A1A2E");
 
         var previousButton = new Button
@@ -78,17 +84,17 @@ public class CalendarPage : ContentPage
         for (int row = 0; row < 6; row++)
             _calendarGrid.RowDefinitions.Add(new RowDefinition(GridLength.Star));
 
-        string[] dayHeaders = { "Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat" };
-        for (int column = 0; column < dayHeaders.Length; column++)
+        for (int column = 0; column < 7; column++)
         {
-            _calendarGrid.Add(new Label
+            var dayHeader = new Label
             {
-                Text = dayHeaders[column],
                 TextColor = Colors.White,
                 FontSize = 12,
                 HorizontalTextAlignment = TextAlignment.Center,
                 Padding = new Thickness(0, 4)
-            }, column, 0);
+            };
+            _dayHeaderLabels.Add(dayHeader);
+            _calendarGrid.Add(dayHeader, column, 0);
         }
 
         _lblLeadTotal = new Label { FontSize = 12, TextColor = Color.FromArgb("#90CAF9") };
@@ -128,6 +134,7 @@ public class CalendarPage : ContentPage
         };
         Grid.SetRow(statsStrip, 1);
         Grid.SetRow(calendarScroll, 2);
+        ApplyLocalizedStrings();
     }
 
     private async Task RefreshLeadStatsAsync()
@@ -144,11 +151,12 @@ public class CalendarPage : ContentPage
             else if (days <= 3) d3++;
             else d7plus++;
         }
-        _lblLeadTotal.Text = AppStrings.Language == AppLanguage.English ? $" {total}" : $" {total}";
-        _lblLeadToday.Text = AppStrings.Language == AppLanguage.English ? $"today: {today}" : $"היום: {today}";
-        _lblLead1d.Text = AppStrings.Language == AppLanguage.English ? $"1d: {d1}" : $"1י: {d1}";
-        _lblLead3d.Text = AppStrings.Language == AppLanguage.English ? $"3d: {d3}" : $"3י: {d3}";
-        _lblLead7dPlus.Text = AppStrings.Language == AppLanguage.English ? $"7d+: {d7plus}" : $"7י+: {d7plus}";
+        _leadTotal = total;
+        _leadToday = today;
+        _leadOneDay = d1;
+        _leadThreeDays = d3;
+        _leadSevenDaysPlus = d7plus;
+        ApplyLeadStatsStrings();
     }
 
     protected override async void OnAppearing()
@@ -166,7 +174,10 @@ public class CalendarPage : ContentPage
     private async Task LoadMonthAsync()
     {
         await RefreshLeadStatsAsync();
-        _monthLabel.Text = _displayedMonth.ToString("MMMM yyyy", CultureInfo.CurrentCulture);
+        _monthLabel.Text = _displayedMonth.ToString("MMMM yyyy",
+            AppStrings.Language == AppLanguage.English
+                ? CultureInfo.GetCultureInfo("en-US")
+                : CultureInfo.GetCultureInfo("he-IL"));
 
         DateTime firstOfMonth = new(_displayedMonth.Year, _displayedMonth.Month, 1);
         DateTime firstVisibleDate = firstOfMonth.AddDays(-(int)firstOfMonth.DayOfWeek);
@@ -258,8 +269,34 @@ public class CalendarPage : ContentPage
         ClientDatabaseService clientDb)
         => new ClientsForDatePage(date, clients, clientDb);
 
-    private sealed class ClientsForDatePage : ContentPage
+    protected override void ApplyLocalizedStrings()
     {
+        Title = AppStrings.CalendarTitle;
+        var headers = AppStrings.DayHeaders;
+        for (int index = 0; index < _dayHeaderLabels.Count; index++)
+            _dayHeaderLabels[index].Text = headers[index];
+
+        _monthLabel.Text = _displayedMonth.ToString("MMMM yyyy",
+            AppStrings.Language == AppLanguage.English
+                ? CultureInfo.GetCultureInfo("en-US")
+                : CultureInfo.GetCultureInfo("he-IL"));
+        ApplyLeadStatsStrings();
+    }
+
+    private void ApplyLeadStatsStrings()
+    {
+        _lblLeadTotal.Text = AppStrings.LeadTotal(_leadTotal);
+        _lblLeadToday.Text = AppStrings.LeadToday(_leadToday);
+        _lblLead1d.Text = AppStrings.LeadOneDay(_leadOneDay);
+        _lblLead3d.Text = AppStrings.LeadThreeDays(_leadThreeDays);
+        _lblLead7dPlus.Text = AppStrings.LeadSevenDaysPlus(_leadSevenDaysPlus);
+    }
+
+    private sealed class ClientsForDatePage : LocalizedContentPage
+    {
+        private readonly List<Button> _archiveButtons = new();
+        private readonly List<Button> _postponeButtons = new();
+
         public ClientsForDatePage(DateTime date, List<Client> clients, ClientDatabaseService clientDb)
         {
             var list = new VerticalStackLayout
@@ -279,16 +316,18 @@ public class CalendarPage : ContentPage
                     TextColor = Color.FromArgb("#AAAAAA"),
                     CornerRadius = 6
                 };
+                _archiveButtons.Add(archiveBtn);
 
                 var postponeBtn = new Button
                 {
-                    Text = AppStrings.Language == AppLanguage.English ? "Postpone" : "דחייה",
+                    Text = AppStrings.Postpone,
                     FontSize = 11,
                     HeightRequest = 28,
                     BackgroundColor = Color.FromArgb("#424242"),
                     TextColor = Color.FromArgb("#AAAAAA"),
                     CornerRadius = 6
                 };
+                _postponeButtons.Add(postponeBtn);
 
                 var scheduledDateLabel = new Label
                 {
@@ -345,10 +384,10 @@ public class CalendarPage : ContentPage
 
                 postponeBtn.Clicked += async (_, _) =>
                 {
-                    string yes = AppStrings.Language == AppLanguage.English ? "Yes" : "כן";
-                    string no = AppStrings.Language == AppLanguage.English ? "No" : "לא";
+                    string yes = AppStrings.Yes;
+                    string no = AppStrings.No;
                     string? called = await DisplayActionSheet(
-                        AppStrings.Language == AppLanguage.English ? "Did you call?" : "התקשרת?",
+                        AppStrings.DidYouCall,
                         AppStrings.Cancel,
                         null,
                         yes,
@@ -362,24 +401,28 @@ public class CalendarPage : ContentPage
                     }
 
                     string pickDate = AppStrings.PickDate;
+                    string oneDay = AppStrings.PostponeOneDay;
+                    string threeDays = AppStrings.PostponeThreeDays;
+                    string sevenDays = AppStrings.PostponeSevenDays;
+                    string thirtyDays = AppStrings.PostponeThirtyDays;
                     string? interval = await DisplayActionSheet(
-                        AppStrings.Language == AppLanguage.English ? "Postpone by" : "דחה ב",
+                        AppStrings.PostponeBy,
                         AppStrings.Cancel,
                         null,
-                        "1 day",
-                        "3 days",
-                        "7 days",
-                        "30 days",
+                        oneDay,
+                        threeDays,
+                        sevenDays,
+                        thirtyDays,
                         pickDate);
                     if (interval == null || interval == AppStrings.Cancel) return;
 
                     DateTime? newDate = interval switch
                     {
-                        "1 day" => DateTime.Today.AddDays(1),
-                        "3 days" => DateTime.Today.AddDays(3),
-                        "7 days" => DateTime.Today.AddDays(7),
-                        "30 days" => DateTime.Today.AddDays(30),
-                        _ when interval == pickDate => await FollowUpDatePickerPage.PickAsync(Navigation, pickDate),
+                        _ when interval == oneDay => DateTime.Today.AddDays(1),
+                        _ when interval == threeDays => DateTime.Today.AddDays(3),
+                        _ when interval == sevenDays => DateTime.Today.AddDays(7),
+                        _ when interval == thirtyDays => DateTime.Today.AddDays(30),
+                        _ when interval == pickDate => await FollowUpDatePickerPage.PickAsync(Navigation, () => AppStrings.PickDate),
                         _ => null
                     };
                     if (newDate == null) return;
@@ -398,6 +441,14 @@ public class CalendarPage : ContentPage
             Title = date.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture);
             BackgroundColor = Color.FromArgb("#1A1A2E");
             Content = new ScrollView { Content = list };
+        }
+
+        protected override void ApplyLocalizedStrings()
+        {
+            foreach (var button in _archiveButtons)
+                button.Text = AppStrings.Archive;
+            foreach (var button in _postponeButtons)
+                button.Text = AppStrings.Postpone;
         }
     }
 }
