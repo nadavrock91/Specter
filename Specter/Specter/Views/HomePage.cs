@@ -221,23 +221,27 @@ public class HomePage : LocalizedContentPage
             }
         };
 
-        Content = new VerticalStackLayout
+        Content = new ScrollView
         {
-            Padding = new Thickness(30),
-            Spacing = 20,
-            VerticalOptions = LayoutOptions.Center,
-            Children =
+            Orientation = ScrollOrientation.Vertical,
+            Content = new VerticalStackLayout
             {
-                _welcomeLabel,
-                _comingSoonLabel,
-                leadStatsSection,
-                _clientsBtn,
-                _calendarBtn,
-                _archivedBtn,
-                _statsBtn,
-                _logoutButton,
-                _langToggleBtn,
-                _privacyBtn
+                Padding = new Thickness(30),
+                Spacing = 20,
+                VerticalOptions = LayoutOptions.Center,
+                Children =
+                {
+                    _welcomeLabel,
+                    _comingSoonLabel,
+                    leadStatsSection,
+                    _clientsBtn,
+                    _calendarBtn,
+                    _archivedBtn,
+                    _statsBtn,
+                    _logoutButton,
+                    _langToggleBtn,
+                    _privacyBtn
+                }
             }
         };
 
