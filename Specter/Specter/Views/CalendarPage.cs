@@ -400,31 +400,9 @@ public class CalendarPage : LocalizedContentPage
                         client.CallAttemptCount = await clientDb.LogCallAttemptAsync(client.Id, client.Username);
                     }
 
-                    string pickDate = AppStrings.PickDate;
-                    string oneDay = AppStrings.PostponeOneDay;
-                    string threeDays = AppStrings.PostponeThreeDays;
-                    string sevenDays = AppStrings.PostponeSevenDays;
-                    string thirtyDays = AppStrings.PostponeThirtyDays;
-                    string? interval = await DisplayActionSheet(
-                        AppStrings.PostponeBy,
-                        AppStrings.Cancel,
-                        null,
-                        oneDay,
-                        threeDays,
-                        sevenDays,
-                        thirtyDays,
-                        pickDate);
-                    if (interval == null || interval == AppStrings.Cancel) return;
-
-                    DateTime? newDate = interval switch
-                    {
-                        _ when interval == oneDay => DateTime.Today.AddDays(1),
-                        _ when interval == threeDays => DateTime.Today.AddDays(3),
-                        _ when interval == sevenDays => DateTime.Today.AddDays(7),
-                        _ when interval == thirtyDays => DateTime.Today.AddDays(30),
-                        _ when interval == pickDate => await FollowUpDatePickerPage.PickAsync(Navigation, () => AppStrings.PickDate),
-                        _ => null
-                    };
+                    DateTime? newDate = await FollowUpDatePickerPage.PickAsync(
+                        Navigation,
+                        () => AppStrings.PickDate);
                     if (newDate == null) return;
 
                     client.ScheduledDate = newDate.Value.Date;

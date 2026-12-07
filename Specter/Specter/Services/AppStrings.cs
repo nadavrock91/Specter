@@ -137,11 +137,10 @@ public static class AppStrings
     public static string Yes             => Language == AppLanguage.English ? "Yes"                : "כן";
     public static string No              => Language == AppLanguage.English ? "No"                 : "לא";
     public static string DidYouCall      => Language == AppLanguage.English ? "Did you call?"      : "התקשרת?";
-    public static string PostponeBy      => Language == AppLanguage.English ? "Postpone by"        : "דחה ב";
-    public static string PostponeOneDay  => Language == AppLanguage.English ? "1 day"              : "יום אחד";
-    public static string PostponeThreeDays => Language == AppLanguage.English ? "3 days"           : "3 ימים";
-    public static string PostponeSevenDays => Language == AppLanguage.English ? "7 days"           : "7 ימים";
-    public static string PostponeThirtyDays => Language == AppLanguage.English ? "30 days"         : "30 ימים";
+    public static string Tomorrow        => Language == AppLanguage.English ? "Tomorrow"           : "מחר";
+    public static string InThreeDays     => Language == AppLanguage.English ? "In 3 days"          : "בעוד 3 ימים";
+    public static string NextWeek        => Language == AppLanguage.English ? "Next week"          : "בשבוע הבא";
+    public static string InThirtyDays    => Language == AppLanguage.English ? "In 30 days"         : "בעוד 30 יום";
     public static string CallAttempts(int n) => Language == AppLanguage.English
         ? $"Call attempts: {n}" : $"ניסיונות שיחה: {n}";
     public static string DaysSinceCalledLabel(int days) =>
