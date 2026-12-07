@@ -38,14 +38,10 @@ public sealed class FollowUpDatePickerPage : LocalizedContentPage
         _nextWeekButton = CreatePresetButton();
         _thirtyDaysButton = CreatePresetButton();
 
-        _tomorrowButton.Clicked += async (_, _) =>
-            await CompleteAsync(DateTime.Today.AddDays(1));
-        _threeDaysButton.Clicked += async (_, _) =>
-            await CompleteAsync(DateTime.Today.AddDays(3));
-        _nextWeekButton.Clicked += async (_, _) =>
-            await CompleteAsync(DateTime.Today.AddDays(7));
-        _thirtyDaysButton.Clicked += async (_, _) =>
-            await CompleteAsync(DateTime.Today.AddDays(30));
+        _tomorrowButton.Clicked += (_, _) => AddDaysToSelectedDate(1);
+        _threeDaysButton.Clicked += (_, _) => AddDaysToSelectedDate(3);
+        _nextWeekButton.Clicked += (_, _) => AddDaysToSelectedDate(7);
+        _thirtyDaysButton.Clicked += (_, _) => AddDaysToSelectedDate(30);
 
         var presetGrid = new Grid
         {
@@ -103,13 +99,16 @@ public sealed class FollowUpDatePickerPage : LocalizedContentPage
         await Navigation.PopAsync();
     }
 
+    private void AddDaysToSelectedDate(int days) =>
+        _datePicker.Date = _datePicker.Date.AddDays(days);
+
     protected override void ApplyLocalizedStrings()
     {
         Title = _titleFactory();
         _confirmButton.Text = AppStrings.Confirm;
-        _tomorrowButton.Text = AppStrings.Tomorrow;
-        _threeDaysButton.Text = AppStrings.InThreeDays;
-        _nextWeekButton.Text = AppStrings.NextWeek;
-        _thirtyDaysButton.Text = AppStrings.InThirtyDays;
+        _tomorrowButton.Text = AppStrings.AddOneDay;
+        _threeDaysButton.Text = AppStrings.AddThreeDays;
+        _nextWeekButton.Text = AppStrings.AddSevenDays;
+        _thirtyDaysButton.Text = AppStrings.AddThirtyDays;
     }
 }
