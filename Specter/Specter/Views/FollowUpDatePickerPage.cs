@@ -11,6 +11,10 @@ public sealed class FollowUpDatePickerPage : LocalizedContentPage
     private readonly Button _threeDaysButton;
     private readonly Button _nextWeekButton;
     private readonly Button _thirtyDaysButton;
+    private readonly Button _minusOneDayButton;
+    private readonly Button _minusThreeDaysButton;
+    private readonly Button _minusSevenDaysButton;
+    private readonly Button _minusThirtyDaysButton;
     private readonly TaskCompletionSource<DateTime?> _resultSource = new();
 
     private FollowUpDatePickerPage(Func<string> titleFactory)
@@ -37,27 +41,45 @@ public sealed class FollowUpDatePickerPage : LocalizedContentPage
         _threeDaysButton = CreatePresetButton();
         _nextWeekButton = CreatePresetButton();
         _thirtyDaysButton = CreatePresetButton();
+        _minusOneDayButton = CreatePresetButton();
+        _minusThreeDaysButton = CreatePresetButton();
+        _minusSevenDaysButton = CreatePresetButton();
+        _minusThirtyDaysButton = CreatePresetButton();
 
         _tomorrowButton.Clicked += (_, _) => AddDaysToSelectedDate(1);
         _threeDaysButton.Clicked += (_, _) => AddDaysToSelectedDate(3);
         _nextWeekButton.Clicked += (_, _) => AddDaysToSelectedDate(7);
         _thirtyDaysButton.Clicked += (_, _) => AddDaysToSelectedDate(30);
+        _minusOneDayButton.Clicked += (_, _) => AddDaysToSelectedDate(-1);
+        _minusThreeDaysButton.Clicked += (_, _) => AddDaysToSelectedDate(-3);
+        _minusSevenDaysButton.Clicked += (_, _) => AddDaysToSelectedDate(-7);
+        _minusThirtyDaysButton.Clicked += (_, _) => AddDaysToSelectedDate(-30);
 
         var presetGrid = new Grid
         {
             ColumnSpacing = 8,
+            RowSpacing = 8,
             ColumnDefinitions =
             {
                 new ColumnDefinition(GridLength.Star),
                 new ColumnDefinition(GridLength.Star),
                 new ColumnDefinition(GridLength.Star),
                 new ColumnDefinition(GridLength.Star)
+            },
+            RowDefinitions =
+            {
+                new RowDefinition(GridLength.Auto),
+                new RowDefinition(GridLength.Auto)
             }
         };
         presetGrid.Add(_tomorrowButton, 0, 0);
         presetGrid.Add(_threeDaysButton, 1, 0);
         presetGrid.Add(_nextWeekButton, 2, 0);
         presetGrid.Add(_thirtyDaysButton, 3, 0);
+        presetGrid.Add(_minusOneDayButton, 0, 1);
+        presetGrid.Add(_minusThreeDaysButton, 1, 1);
+        presetGrid.Add(_minusSevenDaysButton, 2, 1);
+        presetGrid.Add(_minusThirtyDaysButton, 3, 1);
 
         Content = new ScrollView
         {
@@ -99,8 +121,13 @@ public sealed class FollowUpDatePickerPage : LocalizedContentPage
         await Navigation.PopAsync();
     }
 
-    private void AddDaysToSelectedDate(int days) =>
-        _datePicker.Date = _datePicker.Date.AddDays(days);
+    private void AddDaysToSelectedDate(int days)
+    {
+        DateTime adjustedDate = _datePicker.Date.AddDays(days);
+        _datePicker.Date = adjustedDate < _datePicker.MinimumDate
+            ? _datePicker.MinimumDate
+            : adjustedDate;
+    }
 
     protected override void ApplyLocalizedStrings()
     {
@@ -110,5 +137,9 @@ public sealed class FollowUpDatePickerPage : LocalizedContentPage
         _threeDaysButton.Text = AppStrings.AddThreeDays;
         _nextWeekButton.Text = AppStrings.AddSevenDays;
         _thirtyDaysButton.Text = AppStrings.AddThirtyDays;
+        _minusOneDayButton.Text = AppStrings.SubtractOneDay;
+        _minusThreeDaysButton.Text = AppStrings.SubtractThreeDays;
+        _minusSevenDaysButton.Text = AppStrings.SubtractSevenDays;
+        _minusThirtyDaysButton.Text = AppStrings.SubtractThirtyDays;
     }
 }

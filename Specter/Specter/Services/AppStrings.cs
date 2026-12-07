@@ -141,6 +141,10 @@ public static class AppStrings
     public static string AddThreeDays    => Language == AppLanguage.English ? "+3 days"            : "+3 ימים";
     public static string AddSevenDays    => Language == AppLanguage.English ? "+7 days"            : "+7 ימים";
     public static string AddThirtyDays   => Language == AppLanguage.English ? "+30 days"           : "+30 ימים";
+    public static string SubtractOneDay  => Language == AppLanguage.English ? "-1 day"             : "-יום אחד";
+    public static string SubtractThreeDays => Language == AppLanguage.English ? "-3 days"          : "-3 ימים";
+    public static string SubtractSevenDays => Language == AppLanguage.English ? "-7 days"          : "-7 ימים";
+    public static string SubtractThirtyDays => Language == AppLanguage.English ? "-30 days"        : "-30 ימים";
     public static string CallAttempts(int n) => Language == AppLanguage.English
         ? $"Call attempts: {n}" : $"ניסיונות שיחה: {n}";
     public static string DaysSinceCalledLabel(int days) =>
