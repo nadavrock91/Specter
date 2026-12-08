@@ -84,33 +84,19 @@ public class ExpiredClientsPage : LocalizedContentPage
                 ? Math.Max(0, (DateTime.Today - client.ScheduledDate.Value.Date).Days)
                 : 0;
 
-            var restoreButton = new Button
+            var postponeButton = new Button
             {
-                Text = AppStrings.Restore,
+                Text = AppStrings.Postpone,
                 FontSize = 11,
                 HeightRequest = 30,
                 BackgroundColor = Color.FromArgb("#1565C0"),
                 TextColor = Colors.White,
                 CornerRadius = 6
             };
-            restoreButton.Clicked += async (_, _) =>
+            postponeButton.Clicked += async (_, _) =>
             {
-                DateTime? followUpDate = await FollowUpDatePickerPage.PickAsync(
-                    Navigation,
-                    () => AppStrings.RestoreFollowUpDate);
-                if (followUpDate == null) return;
-
-                restoreButton.IsEnabled = false;
-                try
-                {
-                    await _clientDb.RestoreExpiredClientAsync(
-                        client.Id, _username, followUpDate.Value);
-                    await LoadClientsAsync();
-                }
-                finally
-                {
-                    restoreButton.IsEnabled = true;
-                }
+                if (!await PostponeFlow.RunAsync(this, _clientDb, client)) return;
+                await LoadClientsAsync();
             };
 
             var archiveButton = new Button
@@ -187,7 +173,7 @@ public class ExpiredClientsPage : LocalizedContentPage
                     {
                         Spacing = 8,
                         HorizontalOptions = LayoutOptions.End,
-                        Children = { restoreButton, archiveButton }
+                        Children = { postponeButton, archiveButton }
                     }
                 }
             };

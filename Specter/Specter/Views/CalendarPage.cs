@@ -431,29 +431,7 @@ public class CalendarPage : LocalizedContentPage
 
                     postponeBtn.Clicked += async (_, _) =>
                     {
-                        string yes = AppStrings.Yes;
-                        string no = AppStrings.No;
-                        string? called = await DisplayActionSheet(
-                            AppStrings.DidYouCall,
-                            AppStrings.Cancel,
-                            null,
-                            yes,
-                            no);
-                        if (called == null || called == AppStrings.Cancel) return;
-
-                        if (called == yes)
-                        {
-                            client.CallAttemptCount += 1;
-                            client.CallAttemptCount = await _clientDb.LogCallAttemptAsync(client.Id, client.Username);
-                        }
-
-                        DateTime? newDate = await FollowUpDatePickerPage.PickAsync(
-                            Navigation,
-                            () => AppStrings.PickDate);
-                        if (newDate == null) return;
-
-                        client.ScheduledDate = newDate.Value.Date;
-                        await _clientDb.SaveClientAsync(client);
+                        if (!await PostponeFlow.RunAsync(this, _clientDb, client)) return;
                         await ReloadClientsAsync(runExpiryCheck: false);
                         if (_list.Children.Count == 0)
                             await Navigation.PopAsync();
