@@ -21,6 +21,7 @@ public class CalendarPage : LocalizedContentPage
     private int _leadOneDay;
     private int _leadThreeDays;
     private int _leadSevenDaysPlus;
+    private int _monthLoadVersion;
     private DateTime _displayedMonth = new(DateTime.Today.Year, DateTime.Today.Month, 1);
 
     public CalendarPage(ClientDatabaseService clientDb, string username)
@@ -173,14 +174,18 @@ public class CalendarPage : LocalizedContentPage
 
     private async Task LoadMonthAsync()
     {
+        int loadVersion = ++_monthLoadVersion;
+        ClearMonthCells();
+
         await _clientDb.ExpireOverdueLeadsAsync(_username);
         await RefreshLeadStatsAsync();
-        _monthLabel.Text = _displayedMonth.ToString("MMMM yyyy",
+        DateTime monthToLoad = _displayedMonth;
+        _monthLabel.Text = monthToLoad.ToString("MMMM yyyy",
             AppStrings.Language == AppLanguage.English
                 ? CultureInfo.GetCultureInfo("en-US")
                 : CultureInfo.GetCultureInfo("he-IL"));
 
-        DateTime firstOfMonth = new(_displayedMonth.Year, _displayedMonth.Month, 1);
+        DateTime firstOfMonth = new(monthToLoad.Year, monthToLoad.Month, 1);
         DateTime firstVisibleDate = firstOfMonth.AddDays(-(int)firstOfMonth.DayOfWeek);
         DateTime lastVisibleDate = firstVisibleDate.AddDays(41);
 
@@ -188,8 +193,8 @@ public class CalendarPage : LocalizedContentPage
             _username, firstVisibleDate, lastVisibleDate);
         var clients = allScheduledClients;
 
-        while (_calendarGrid.Children.Count > 7)
-            _calendarGrid.Children.RemoveAt(_calendarGrid.Children.Count - 1);
+        if (loadVersion != _monthLoadVersion)
+            return;
 
         for (int index = 0; index < 42; index++)
         {
@@ -207,7 +212,7 @@ public class CalendarPage : LocalizedContentPage
                     new Label
                     {
                         Text = date.Day.ToString(CultureInfo.InvariantCulture),
-                        TextColor = date.Month == _displayedMonth.Month
+                        TextColor = date.Month == monthToLoad.Month
                             ? Colors.White
                             : Color.FromArgb("#555555"),
                         FontSize = 12,
@@ -261,6 +266,12 @@ public class CalendarPage : LocalizedContentPage
         }
     }
 
+    private void ClearMonthCells()
+    {
+        while (_calendarGrid.Children.Count > _dayHeaderLabels.Count)
+            _calendarGrid.Children.RemoveAt(_calendarGrid.Children.Count - 1);
+    }
+
     private ContentPage BuildClientsForDatePage(DateTime date, string username,
         ClientDatabaseService clientDb)
         => new ClientsForDatePage(date, username, clientDb);
@@ -296,7 +307,7 @@ public class CalendarPage : LocalizedContentPage
         private readonly string _username;
         private readonly ClientDatabaseService _clientDb;
         private readonly VerticalStackLayout _list;
-        private bool _hasLoaded;
+        private readonly SemaphoreSlim _reloadLock = new(1, 1);
 
         public ClientsForDatePage(
             DateTime date,
@@ -320,134 +331,140 @@ public class CalendarPage : LocalizedContentPage
         protected override async void OnAppearing()
         {
             base.OnAppearing();
-            if (_hasLoaded)
-                return;
-
-            _hasLoaded = true;
-            await LoadClientsAsync();
+            await ReloadClientsAsync(runExpiryCheck: true);
         }
 
-        private async Task LoadClientsAsync()
+        private async Task ReloadClientsAsync(bool runExpiryCheck)
         {
-            var scheduled = await _clientDb.GetActiveScheduledClientsAsync(
-                _username, _date, _date);
-            var clients = scheduled
-                .OrderBy(c => c.Name)
-                .ToList();
-
-            _archiveButtons.Clear();
-            _postponeButtons.Clear();
-            _list.Children.Clear();
-
-            foreach (var client in clients)
+            await _reloadLock.WaitAsync();
+            try
             {
-                var archiveBtn = new Button
-                {
-                    Text = AppStrings.Archive,
-                    FontSize = 11,
-                    HeightRequest = 28,
-                    BackgroundColor = Color.FromArgb("#424242"),
-                    TextColor = Color.FromArgb("#AAAAAA"),
-                    CornerRadius = 6
-                };
-                _archiveButtons.Add(archiveBtn);
+                if (runExpiryCheck)
+                    await _clientDb.ExpireOverdueLeadsAsync(_username);
 
-                var postponeBtn = new Button
-                {
-                    Text = AppStrings.Postpone,
-                    FontSize = 11,
-                    HeightRequest = 28,
-                    BackgroundColor = Color.FromArgb("#424242"),
-                    TextColor = Color.FromArgb("#AAAAAA"),
-                    CornerRadius = 6
-                };
-                _postponeButtons.Add(postponeBtn);
+                var scheduled = await _clientDb.GetActiveScheduledClientsAsync(
+                    _username, _date, _date);
+                var clients = scheduled
+                    .OrderBy(c => c.Name)
+                    .ToList();
 
-                var scheduledDateLabel = new Label
-                {
-                    Text = "",
-                    TextColor = Color.FromArgb("#90CAF9"),
-                    FontSize = 12
-                };
+                _archiveButtons.Clear();
+                _postponeButtons.Clear();
+                _list.Children.Clear();
 
-                var actionButtons = new HorizontalStackLayout
+                foreach (var client in clients)
                 {
-                    Spacing = 8,
-                    HorizontalOptions = LayoutOptions.End,
-                    Children =
+                    var archiveBtn = new Button
                     {
-                        archiveBtn,
-                        postponeBtn
-                    }
-                };
+                        Text = AppStrings.Archive,
+                        FontSize = 11,
+                        HeightRequest = 28,
+                        BackgroundColor = Color.FromArgb("#424242"),
+                        TextColor = Color.FromArgb("#AAAAAA"),
+                        CornerRadius = 6
+                    };
+                    _archiveButtons.Add(archiveBtn);
 
-                var clientFrame = new Frame
-                {
-                    BackgroundColor = Color.FromArgb("#2A2A3E"),
-                    CornerRadius = 8,
-                    Padding = new Thickness(12),
-                    HasShadow = false,
-                    Content = new VerticalStackLayout
+                    var postponeBtn = new Button
                     {
-                        Spacing = 5,
+                        Text = AppStrings.Postpone,
+                        FontSize = 11,
+                        HeightRequest = 28,
+                        BackgroundColor = Color.FromArgb("#424242"),
+                        TextColor = Color.FromArgb("#AAAAAA"),
+                        CornerRadius = 6
+                    };
+                    _postponeButtons.Add(postponeBtn);
+
+                    var scheduledDateLabel = new Label
+                    {
+                        Text = "",
+                        TextColor = Color.FromArgb("#90CAF9"),
+                        FontSize = 12
+                    };
+
+                    var actionButtons = new HorizontalStackLayout
+                    {
+                        Spacing = 8,
+                        HorizontalOptions = LayoutOptions.End,
                         Children =
                         {
-                            new Label
-                            {
-                                Text = $"{client.ClosingChance}% - {client.Title}",
-                                TextColor = Colors.White,
-                                FontSize = 16,
-                                FontAttributes = FontAttributes.Bold
-                            },
-                            new Label { Text = AppStrings.PrivacyMode ? AppStrings.Mask(client.PhoneNumber) : client.PhoneNumber, TextColor = Color.FromArgb("#90CAF9") },
-                            new Label { Text = client.ClientNumber, TextColor = Color.FromArgb("#CCCCCC") },
-                            new Label { Text = client.Notes, TextColor = Color.FromArgb("#CCCCCC") },
-                            scheduledDateLabel,
-                            actionButtons
+                            archiveBtn,
+                            postponeBtn
                         }
-                    }
-                };
+                    };
 
-                archiveBtn.Clicked += async (_, _) =>
-                {
-                    if (!await ArchiveFlow.RunAsync(this, _clientDb, client)) return;
-                    _list.Children.Remove(clientFrame);
-                    if (_list.Children.Count == 0)
-                        await Navigation.PopAsync();
-                };
-
-                postponeBtn.Clicked += async (_, _) =>
-                {
-                    string yes = AppStrings.Yes;
-                    string no = AppStrings.No;
-                    string? called = await DisplayActionSheet(
-                        AppStrings.DidYouCall,
-                        AppStrings.Cancel,
-                        null,
-                        yes,
-                        no);
-                    if (called == null || called == AppStrings.Cancel) return;
-
-                    if (called == yes)
+                    var clientFrame = new Frame
                     {
-                        client.CallAttemptCount += 1;
-                        client.CallAttemptCount = await _clientDb.LogCallAttemptAsync(client.Id, client.Username);
-                    }
+                        BackgroundColor = Color.FromArgb("#2A2A3E"),
+                        CornerRadius = 8,
+                        Padding = new Thickness(12),
+                        HasShadow = false,
+                        Content = new VerticalStackLayout
+                        {
+                            Spacing = 5,
+                            Children =
+                            {
+                                new Label
+                                {
+                                    Text = $"{client.ClosingChance}% - {client.Title}",
+                                    TextColor = Colors.White,
+                                    FontSize = 16,
+                                    FontAttributes = FontAttributes.Bold
+                                },
+                                new Label { Text = AppStrings.PrivacyMode ? AppStrings.Mask(client.PhoneNumber) : client.PhoneNumber, TextColor = Color.FromArgb("#90CAF9") },
+                                new Label { Text = client.ClientNumber, TextColor = Color.FromArgb("#CCCCCC") },
+                                new Label { Text = client.Notes, TextColor = Color.FromArgb("#CCCCCC") },
+                                scheduledDateLabel,
+                                actionButtons
+                            }
+                        }
+                    };
 
-                    DateTime? newDate = await FollowUpDatePickerPage.PickAsync(
-                        Navigation,
-                        () => AppStrings.PickDate);
-                    if (newDate == null) return;
+                    archiveBtn.Clicked += async (_, _) =>
+                    {
+                        if (!await ArchiveFlow.RunAsync(this, _clientDb, client)) return;
+                        await ReloadClientsAsync(runExpiryCheck: false);
+                        if (_list.Children.Count == 0)
+                            await Navigation.PopAsync();
+                    };
 
-                    client.ScheduledDate = newDate.Value.Date;
-                    await _clientDb.SaveClientAsync(client);
-                    scheduledDateLabel.Text = newDate.Value.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture);
-                    _list.Children.Remove(clientFrame);
-                    if (_list.Children.Count == 0)
-                        await Navigation.PopAsync();
-                };
+                    postponeBtn.Clicked += async (_, _) =>
+                    {
+                        string yes = AppStrings.Yes;
+                        string no = AppStrings.No;
+                        string? called = await DisplayActionSheet(
+                            AppStrings.DidYouCall,
+                            AppStrings.Cancel,
+                            null,
+                            yes,
+                            no);
+                        if (called == null || called == AppStrings.Cancel) return;
 
-                _list.Children.Add(clientFrame);
+                        if (called == yes)
+                        {
+                            client.CallAttemptCount += 1;
+                            client.CallAttemptCount = await _clientDb.LogCallAttemptAsync(client.Id, client.Username);
+                        }
+
+                        DateTime? newDate = await FollowUpDatePickerPage.PickAsync(
+                            Navigation,
+                            () => AppStrings.PickDate);
+                        if (newDate == null) return;
+
+                        client.ScheduledDate = newDate.Value.Date;
+                        await _clientDb.SaveClientAsync(client);
+                        await ReloadClientsAsync(runExpiryCheck: false);
+                        if (_list.Children.Count == 0)
+                            await Navigation.PopAsync();
+                    };
+
+                    _list.Children.Add(clientFrame);
+                }
+            }
+            finally
+            {
+                _reloadLock.Release();
             }
         }
 
