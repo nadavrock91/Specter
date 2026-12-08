@@ -17,6 +17,8 @@ public class Client
     public int ClosingChance { get; set; } = 50;
     public bool IsArchived { get; set; } = false;
     public DateTime? ArchivedAt { get; set; } = null;
+    public bool IsExpired { get; set; } = false;
+    public DateTime? ExpiredAt { get; set; } = null;
     public string ArchiveOutcome { get; set; } = "";
     public string SaleConducs { get; set; } = "";
     public int CallAttemptCount { get; set; } = 0;

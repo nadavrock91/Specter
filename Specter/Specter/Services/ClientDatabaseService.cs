@@ -77,6 +77,10 @@ public class ClientDatabaseService
                     conn.Execute("ALTER TABLE clients ADD COLUMN IsArchived INTEGER NOT NULL DEFAULT 0");
                 if (columns.Count > 0 && !columns.Any(c => c.Name == "ArchivedAt"))
                     conn.Execute("ALTER TABLE clients ADD COLUMN ArchivedAt TEXT");
+                if (columns.Count > 0 && !columns.Any(c => c.Name == "IsExpired"))
+                    conn.Execute("ALTER TABLE clients ADD COLUMN IsExpired INTEGER NOT NULL DEFAULT 0");
+                if (columns.Count > 0 && !columns.Any(c => c.Name == "ExpiredAt"))
+                    conn.Execute("ALTER TABLE clients ADD COLUMN ExpiredAt TEXT");
                 // Category table
                 conn.CreateTable<ClientCategory>();
                 // Category FK migration on clients
@@ -133,7 +137,7 @@ public class ClientDatabaseService
     {
         var conn = await GetConnectionAsync();
         return await conn.Table<Client>()
-            .Where(c => c.Username == username && !c.IsArchived)
+            .Where(c => c.Username == username && !c.IsArchived && !c.IsExpired)
             .OrderByDescending(c => c.CreatedAt)
             .ToListAsync();
     }
@@ -142,7 +146,7 @@ public class ClientDatabaseService
     {
         var conn = await GetConnectionAsync();
         return await conn.Table<Client>()
-            .Where(c => c.Username == username && !c.IsArchived)
+            .Where(c => c.Username == username && !c.IsArchived && !c.IsExpired)
             .ToListAsync();
     }
 
@@ -155,6 +159,7 @@ public class ClientDatabaseService
         var scheduled = await conn.Table<Client>()
             .Where(c => c.Username == username &&
                         !c.IsArchived &&
+                        !c.IsExpired &&
                         c.ScheduledDate != null)
             .ToListAsync();
 
@@ -173,6 +178,53 @@ public class ClientDatabaseService
             .ToListAsync();
     }
 
+    public async Task<List<Client>> GetExpiredClientsAsync(string username)
+    {
+        var conn = await GetConnectionAsync();
+        return await conn.Table<Client>()
+            .Where(c => c.Username == username &&
+                        !c.IsArchived &&
+                        c.IsExpired)
+            .OrderByDescending(c => c.ExpiredAt)
+            .ToListAsync();
+    }
+
+    public async Task<int> ExpireOverdueLeadsAsync(
+        string username,
+        DateTime? today = null)
+    {
+        var preference = CalendarLeadExpiryService.GetPreference();
+        if (!preference.ExpireOverdueLeads)
+            return 0;
+
+        var conn = await GetConnectionAsync();
+        var candidates = await conn.Table<Client>()
+            .Where(c => c.Username == username &&
+                        !c.IsArchived &&
+                        !c.IsExpired &&
+                        c.ScheduledDate != null)
+            .ToListAsync();
+        var toExpire = candidates
+            .Where(c => CalendarLeadExpiryService.IsPastCutoff(
+                c.ScheduledDate!.Value, preference, today))
+            .ToList();
+        if (toExpire.Count == 0)
+            return 0;
+
+        DateTime expiredAt = DateTime.UtcNow;
+        await conn.RunInTransactionAsync(db =>
+        {
+            foreach (var client in toExpire)
+            {
+                client.IsExpired = true;
+                client.ExpiredAt = expiredAt;
+                client.UpdatedAt = expiredAt;
+                db.Update(client);
+            }
+        });
+        return toExpire.Count;
+    }
+
     public async Task ArchiveClientAsync(int id, string username, string outcome)
     {
         var conn = await GetConnectionAsync();
@@ -182,6 +234,8 @@ public class ClientDatabaseService
         if (client == null) return;
         client.IsArchived = true;
         client.ArchivedAt = DateTime.UtcNow;
+        client.IsExpired = false;
+        client.ExpiredAt = null;
         client.ScheduledDate = null;
         client.ArchiveOutcome = outcome;
         await conn.UpdateAsync(client);
@@ -191,7 +245,18 @@ public class ClientDatabaseService
     {
         var conn = await GetConnectionAsync();
         await conn.ExecuteAsync(
-            "UPDATE clients SET IsArchived = 0, ArchivedAt = NULL, ArchiveOutcome = '', ScheduledDate = ?, SaleConducs = '', UpdatedAt = ? WHERE Id = ? AND Username = ?",
+            "UPDATE clients SET IsArchived = 0, ArchivedAt = NULL, IsExpired = 0, ExpiredAt = NULL, ArchiveOutcome = '', ScheduledDate = ?, SaleConducs = '', UpdatedAt = ? WHERE Id = ? AND Username = ?",
+            scheduledDate.Date, DateTime.UtcNow, id, username);
+    }
+
+    public async Task RestoreExpiredClientAsync(
+        int id,
+        string username,
+        DateTime scheduledDate)
+    {
+        var conn = await GetConnectionAsync();
+        await conn.ExecuteAsync(
+            "UPDATE clients SET IsExpired = 0, ExpiredAt = NULL, ScheduledDate = ?, UpdatedAt = ? WHERE Id = ? AND Username = ? AND IsArchived = 0",
             scheduledDate.Date, DateTime.UtcNow, id, username);
     }
 
@@ -258,7 +323,7 @@ public class ClientDatabaseService
         var conn = await GetConnectionAsync();
         query = query.ToLowerInvariant();
         var all = await conn.Table<Client>()
-            .Where(c => c.Username == username && !c.IsArchived)
+            .Where(c => c.Username == username && !c.IsArchived && !c.IsExpired)
             .ToListAsync();
         return all.Where(c =>
             c.Name.ToLowerInvariant().Contains(query) ||

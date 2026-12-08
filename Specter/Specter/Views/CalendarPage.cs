@@ -173,6 +173,7 @@ public class CalendarPage : LocalizedContentPage
 
     private async Task LoadMonthAsync()
     {
+        await _clientDb.ExpireOverdueLeadsAsync(_username);
         await RefreshLeadStatsAsync();
         _monthLabel.Text = _displayedMonth.ToString("MMMM yyyy",
             AppStrings.Language == AppLanguage.English
@@ -185,10 +186,7 @@ public class CalendarPage : LocalizedContentPage
 
         var allScheduledClients = await _clientDb.GetActiveScheduledClientsAsync(
             _username, firstVisibleDate, lastVisibleDate);
-        var visibilityPreference = CalendarLeadVisibilityService.GetPreference();
-        var clients = CalendarLeadVisibilityService
-            .FilterForCalendar(allScheduledClients, visibilityPreference)
-            .ToList();
+        var clients = allScheduledClients;
 
         while (_calendarGrid.Children.Count > 7)
             _calendarGrid.Children.RemoveAt(_calendarGrid.Children.Count - 1);
@@ -333,9 +331,7 @@ public class CalendarPage : LocalizedContentPage
         {
             var scheduled = await _clientDb.GetActiveScheduledClientsAsync(
                 _username, _date, _date);
-            var visibilityPreference = CalendarLeadVisibilityService.GetPreference();
-            var clients = CalendarLeadVisibilityService
-                .FilterForCalendar(scheduled, visibilityPreference)
+            var clients = scheduled
                 .OrderBy(c => c.Name)
                 .ToList();
 

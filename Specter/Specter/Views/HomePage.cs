@@ -28,6 +28,7 @@ public class HomePage : LocalizedContentPage
     private readonly Button _langToggleBtn;
     private Button _calendarBtn = null!;
     private Button _archivedBtn = null!;
+    private Button _expiredBtn = null!;
     private Button _statsBtn = null!;
     private Button _privacyBtn = null!;
     private Label _calendarExpiryLabel = null!;
@@ -95,6 +96,18 @@ public class HomePage : LocalizedContentPage
             await Navigation.PushAsync(
                 new ArchivedClientsPage(_clientDb, _authService.CurrentUsername));
 
+        _expiredBtn = new Button
+        {
+            BackgroundColor = Color.FromArgb("#6D4C41"),
+            TextColor = Colors.White,
+            CornerRadius = 8,
+            HeightRequest = 48,
+            Margin = new Thickness(0, 0, 0, 8)
+        };
+        _expiredBtn.Clicked += async (_, _) =>
+            await Navigation.PushAsync(
+                new ExpiredClientsPage(_clientDb, _authService.CurrentUsername));
+
         _statsBtn = new Button
         {
             BackgroundColor = Color.FromArgb("#1565C0"),
@@ -130,8 +143,8 @@ public class HomePage : LocalizedContentPage
         };
         _privacyBtn.Clicked += (_, _) => AppStrings.TogglePrivacy();
 
-        var calendarVisibilityPreference =
-            CalendarLeadVisibilityService.GetPreference();
+        var calendarExpiryPreference =
+            CalendarLeadExpiryService.GetPreference();
         _calendarExpiryLabel = new Label
         {
             FontSize = 14,
@@ -146,20 +159,20 @@ public class HomePage : LocalizedContentPage
         };
         _calendarExpiryDaysEntry = new Entry
         {
-            Text = calendarVisibilityPreference.Days.ToString(),
+            Text = calendarExpiryPreference.Days.ToString(),
             Keyboard = Keyboard.Numeric,
             TextColor = Colors.White,
             BackgroundColor = Color.FromArgb("#2A2A3E"),
             HorizontalTextAlignment = TextAlignment.End,
             WidthRequest = 90,
-            IsEnabled = calendarVisibilityPreference.HideOldLeads
+            IsEnabled = calendarExpiryPreference.ExpireOverdueLeads
         };
         _calendarExpiryDaysEntry.Completed += OnCalendarExpiryDaysCommitted;
         _calendarExpiryDaysEntry.Unfocused += OnCalendarExpiryDaysCommitted;
 
         _calendarExpirySwitch = new Switch
         {
-            IsToggled = calendarVisibilityPreference.HideOldLeads,
+            IsToggled = calendarExpiryPreference.ExpireOverdueLeads,
             VerticalOptions = LayoutOptions.Center
         };
         _calendarExpirySwitch.Toggled += OnCalendarExpiryToggled;
@@ -313,6 +326,7 @@ public class HomePage : LocalizedContentPage
                     _clientsBtn,
                     _calendarBtn,
                     _archivedBtn,
+                    _expiredBtn,
                     _statsBtn,
                     _logoutButton,
                     _langToggleBtn,
@@ -363,10 +377,11 @@ public class HomePage : LocalizedContentPage
         _clientsBtn.Text = AppStrings.ClientsBtn;
         _calendarBtn.Text = AppStrings.CalendarBtn;
         _archivedBtn.Text = AppStrings.ArchivedBtn;
+        _expiredBtn.Text = AppStrings.ExpiredBtn;
         _statsBtn.Text = AppStrings.StatsTitle;
         _langToggleBtn.Text = AppStrings.ToggleLang;
         _privacyBtn.Text = AppStrings.PrivacyMode ? AppStrings.PrivacyOn : AppStrings.PrivacyOff;
-        _calendarExpiryLabel.Text = AppStrings.HideOldCalendarLeads;
+        _calendarExpiryLabel.Text = AppStrings.ExpireOverdueCalendarLeads;
         UpdateCalendarExpiryStatus();
         _lblLeadTodayCaption.Text = AppStrings.Today;
         _lblLead1dCaption.Text = AppStrings.OneDay;
@@ -377,7 +392,7 @@ public class HomePage : LocalizedContentPage
 
     private void OnCalendarExpiryToggled(object? sender, ToggledEventArgs e)
     {
-        CalendarLeadVisibilityService.SetEnabled(e.Value);
+        CalendarLeadExpiryService.SetEnabled(e.Value);
         _calendarExpiryDaysEntry.IsEnabled = e.Value;
         UpdateCalendarExpiryStatus();
     }
@@ -386,16 +401,16 @@ public class HomePage : LocalizedContentPage
     {
         int days = int.TryParse(_calendarExpiryDaysEntry.Text, out int parsedDays)
             ? Math.Clamp(parsedDays, 0, 36500)
-            : CalendarLeadVisibilityPreference.Default.Days;
-        CalendarLeadVisibilityService.SetDays(days);
+            : CalendarLeadExpiryPreference.Default.Days;
+        CalendarLeadExpiryService.SetDays(days);
         _calendarExpiryDaysEntry.Text = days.ToString();
         UpdateCalendarExpiryStatus();
     }
 
     private void UpdateCalendarExpiryStatus()
     {
-        var preference = CalendarLeadVisibilityService.GetPreference();
-        _calendarExpiryStatusLabel.Text = preference.HideOldLeads
+        var preference = CalendarLeadExpiryService.GetPreference();
+        _calendarExpiryStatusLabel.Text = preference.ExpireOverdueLeads
             ? AppStrings.CalendarLeadExpiryOn(preference.Days)
             : AppStrings.CalendarLeadExpiryOff;
     }
@@ -403,6 +418,8 @@ public class HomePage : LocalizedContentPage
     protected override async void OnAppearing()
     {
         base.OnAppearing();
+        await _clientDb.ExpireOverdueLeadsAsync(
+            _authService.CurrentUsername ?? "");
         await _backup.AutoBackupAsync("login");
         await RefreshLeadStatsAsync();
     }

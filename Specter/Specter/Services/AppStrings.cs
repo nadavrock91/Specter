@@ -21,15 +21,31 @@ public static class AppStrings
         Microsoft.Maui.Storage.Preferences.Get("privacy_mode", false);
     public static event Action? LanguageChanged;
 
-    public static string HideOldCalendarLeads => Language == AppLanguage.English
-        ? "Hide calendar leads older than N days"
-        : "הסתר לידים בלוח השנה שגילם מעל N ימים";
+    public static string ExpireOverdueCalendarLeads => Language == AppLanguage.English
+        ? "Move leads to Expired after N days overdue"
+        : "העבר לידים לפגי תוקף לאחר N ימי איחור";
     public static string CalendarLeadExpiryOff => Language == AppLanguage.English
         ? "Off"
         : "כבוי";
     public static string CalendarLeadExpiryOn(int days) => Language == AppLanguage.English
         ? $"Days: {days}"
         : $"ימים: {days}";
+
+    public static string ExpiredBtn => Language == AppLanguage.English
+        ? " Expired"
+        : " פגי תוקף";
+    public static string ExpiredClients => Language == AppLanguage.English
+        ? "Expired Leads"
+        : "לידים שפג תוקפם";
+    public static string ExpiredOn(string date) => Language == AppLanguage.English
+        ? $"Expired: {date}"
+        : $"פג תוקף: {date}";
+    public static string OriginalScheduledDate(string date) => Language == AppLanguage.English
+        ? $"Original scheduled date: {date}"
+        : $"תאריך מתוכנן מקורי: {date}";
+    public static string DaysOverdue(int days) => Language == AppLanguage.English
+        ? $"{days} days overdue"
+        : $"איחור של {days} ימים";
 
     public static void Initialize()
     {
