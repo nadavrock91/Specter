@@ -30,6 +30,10 @@ public class HomePage : LocalizedContentPage
     private Button _archivedBtn = null!;
     private Button _statsBtn = null!;
     private Button _privacyBtn = null!;
+    private Label _calendarExpiryLabel = null!;
+    private Label _calendarExpiryStatusLabel = null!;
+    private Switch _calendarExpirySwitch = null!;
+    private Entry _calendarExpiryDaysEntry = null!;
 
     public HomePage(
         AuthService authService,
@@ -125,6 +129,78 @@ public class HomePage : LocalizedContentPage
             Margin = new Thickness(0, 4, 0, 0)
         };
         _privacyBtn.Clicked += (_, _) => AppStrings.TogglePrivacy();
+
+        var calendarVisibilityPreference =
+            CalendarLeadVisibilityService.GetPreference();
+        _calendarExpiryLabel = new Label
+        {
+            FontSize = 14,
+            TextColor = Colors.White,
+            VerticalTextAlignment = TextAlignment.Center
+        };
+        _calendarExpiryStatusLabel = new Label
+        {
+            FontSize = 12,
+            TextColor = Color.FromArgb("#AAAAAA"),
+            VerticalTextAlignment = TextAlignment.Center
+        };
+        _calendarExpiryDaysEntry = new Entry
+        {
+            Text = calendarVisibilityPreference.Days.ToString(),
+            Keyboard = Keyboard.Numeric,
+            TextColor = Colors.White,
+            BackgroundColor = Color.FromArgb("#2A2A3E"),
+            HorizontalTextAlignment = TextAlignment.End,
+            WidthRequest = 90,
+            IsEnabled = calendarVisibilityPreference.HideOldLeads
+        };
+        _calendarExpiryDaysEntry.Completed += OnCalendarExpiryDaysCommitted;
+        _calendarExpiryDaysEntry.Unfocused += OnCalendarExpiryDaysCommitted;
+
+        _calendarExpirySwitch = new Switch
+        {
+            IsToggled = calendarVisibilityPreference.HideOldLeads,
+            VerticalOptions = LayoutOptions.Center
+        };
+        _calendarExpirySwitch.Toggled += OnCalendarExpiryToggled;
+
+        var calendarExpiryHeader = new Grid
+        {
+            ColumnDefinitions =
+            {
+                new ColumnDefinition(GridLength.Star),
+                new ColumnDefinition(GridLength.Auto)
+            }
+        };
+        calendarExpiryHeader.Add(_calendarExpiryLabel, 0, 0);
+        calendarExpiryHeader.Add(_calendarExpirySwitch, 1, 0);
+
+        var calendarExpirySection = new Frame
+        {
+            BackgroundColor = Color.FromArgb("#24243A"),
+            BorderColor = Color.FromArgb("#424242"),
+            CornerRadius = 8,
+            Padding = new Thickness(12),
+            HasShadow = false,
+            Content = new VerticalStackLayout
+            {
+                Spacing = 8,
+                Children =
+                {
+                    calendarExpiryHeader,
+                    new HorizontalStackLayout
+                    {
+                        Spacing = 8,
+                        HorizontalOptions = LayoutOptions.End,
+                        Children =
+                        {
+                            _calendarExpiryStatusLabel,
+                            _calendarExpiryDaysEntry
+                        }
+                    }
+                }
+            }
+        };
 
         _lblLeadTotal = new Label
         {
@@ -240,7 +316,8 @@ public class HomePage : LocalizedContentPage
                     _statsBtn,
                     _logoutButton,
                     _langToggleBtn,
-                    _privacyBtn
+                    _privacyBtn,
+                    calendarExpirySection
                 }
             }
         };
@@ -289,11 +366,38 @@ public class HomePage : LocalizedContentPage
         _statsBtn.Text = AppStrings.StatsTitle;
         _langToggleBtn.Text = AppStrings.ToggleLang;
         _privacyBtn.Text = AppStrings.PrivacyMode ? AppStrings.PrivacyOn : AppStrings.PrivacyOff;
+        _calendarExpiryLabel.Text = AppStrings.HideOldCalendarLeads;
+        UpdateCalendarExpiryStatus();
         _lblLeadTodayCaption.Text = AppStrings.Today;
         _lblLead1dCaption.Text = AppStrings.OneDay;
         _lblLead3dCaption.Text = AppStrings.ThreeDays;
         _lblLead7dPlusCaption.Text = AppStrings.SevenDaysPlus;
         _lblLeadTotal.Text = AppStrings.CallsTotal(_leadTotal);
+    }
+
+    private void OnCalendarExpiryToggled(object? sender, ToggledEventArgs e)
+    {
+        CalendarLeadVisibilityService.SetEnabled(e.Value);
+        _calendarExpiryDaysEntry.IsEnabled = e.Value;
+        UpdateCalendarExpiryStatus();
+    }
+
+    private void OnCalendarExpiryDaysCommitted(object? sender, EventArgs e)
+    {
+        int days = int.TryParse(_calendarExpiryDaysEntry.Text, out int parsedDays)
+            ? Math.Clamp(parsedDays, 0, 36500)
+            : CalendarLeadVisibilityPreference.Default.Days;
+        CalendarLeadVisibilityService.SetDays(days);
+        _calendarExpiryDaysEntry.Text = days.ToString();
+        UpdateCalendarExpiryStatus();
+    }
+
+    private void UpdateCalendarExpiryStatus()
+    {
+        var preference = CalendarLeadVisibilityService.GetPreference();
+        _calendarExpiryStatusLabel.Text = preference.HideOldLeads
+            ? AppStrings.CalendarLeadExpiryOn(preference.Days)
+            : AppStrings.CalendarLeadExpiryOff;
     }
 
     protected override async void OnAppearing()

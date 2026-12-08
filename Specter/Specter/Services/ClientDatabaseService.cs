@@ -146,6 +146,24 @@ public class ClientDatabaseService
             .ToListAsync();
     }
 
+    public async Task<List<Client>> GetActiveScheduledClientsAsync(
+        string username,
+        DateTime firstDate,
+        DateTime lastDate)
+    {
+        var conn = await GetConnectionAsync();
+        var scheduled = await conn.Table<Client>()
+            .Where(c => c.Username == username &&
+                        !c.IsArchived &&
+                        c.ScheduledDate != null)
+            .ToListAsync();
+
+        return scheduled
+            .Where(c => c.ScheduledDate!.Value.Date >= firstDate.Date &&
+                        c.ScheduledDate.Value.Date <= lastDate.Date)
+            .ToList();
+    }
+
     public async Task<List<Client>> GetArchivedClientsAsync(string username)
     {
         var conn = await GetConnectionAsync();

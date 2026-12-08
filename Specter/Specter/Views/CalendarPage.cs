@@ -183,13 +183,11 @@ public class CalendarPage : LocalizedContentPage
         DateTime firstVisibleDate = firstOfMonth.AddDays(-(int)firstOfMonth.DayOfWeek);
         DateTime lastVisibleDate = firstVisibleDate.AddDays(41);
 
-        var conn = await _clientDb.GetConnectionAsync();
-        var allScheduledClients = await conn.Table<Client>()
-            .Where(c => c.Username == _username && c.ScheduledDate != null)
-            .ToListAsync();
-        var clients = allScheduledClients
-            .Where(c => c.ScheduledDate!.Value.Date >= firstVisibleDate.Date &&
-                        c.ScheduledDate.Value.Date <= lastVisibleDate.Date)
+        var allScheduledClients = await _clientDb.GetActiveScheduledClientsAsync(
+            _username, firstVisibleDate, lastVisibleDate);
+        var visibilityPreference = CalendarLeadVisibilityService.GetPreference();
+        var clients = CalendarLeadVisibilityService
+            .FilterForCalendar(allScheduledClients, visibilityPreference)
             .ToList();
 
         while (_calendarGrid.Children.Count > 7)
@@ -255,7 +253,7 @@ public class CalendarPage : LocalizedContentPage
             {
                 var tapGesture = new TapGestureRecognizer();
                 tapGesture.Tapped += async (_, _) =>
-                    await Navigation.PushAsync(BuildClientsForDatePage(date, clientsForDate, _clientDb));
+                    await Navigation.PushAsync(BuildClientsForDatePage(date, _username, _clientDb));
                 dayCell.GestureRecognizers.Add(tapGesture);
             }
 
@@ -265,9 +263,9 @@ public class CalendarPage : LocalizedContentPage
         }
     }
 
-    private ContentPage BuildClientsForDatePage(DateTime date, List<Client> clients,
+    private ContentPage BuildClientsForDatePage(DateTime date, string username,
         ClientDatabaseService clientDb)
-        => new ClientsForDatePage(date, clients, clientDb);
+        => new ClientsForDatePage(date, username, clientDb);
 
     protected override void ApplyLocalizedStrings()
     {
@@ -296,14 +294,54 @@ public class CalendarPage : LocalizedContentPage
     {
         private readonly List<Button> _archiveButtons = new();
         private readonly List<Button> _postponeButtons = new();
+        private readonly DateTime _date;
+        private readonly string _username;
+        private readonly ClientDatabaseService _clientDb;
+        private readonly VerticalStackLayout _list;
+        private bool _hasLoaded;
 
-        public ClientsForDatePage(DateTime date, List<Client> clients, ClientDatabaseService clientDb)
+        public ClientsForDatePage(
+            DateTime date,
+            string username,
+            ClientDatabaseService clientDb)
         {
-            var list = new VerticalStackLayout
+            _date = date.Date;
+            _username = username;
+            _clientDb = clientDb;
+            _list = new VerticalStackLayout
             {
                 Padding = new Thickness(16),
                 Spacing = 10
             };
+
+            Title = date.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture);
+            BackgroundColor = Color.FromArgb("#1A1A2E");
+            Content = new ScrollView { Content = _list };
+        }
+
+        protected override async void OnAppearing()
+        {
+            base.OnAppearing();
+            if (_hasLoaded)
+                return;
+
+            _hasLoaded = true;
+            await LoadClientsAsync();
+        }
+
+        private async Task LoadClientsAsync()
+        {
+            var scheduled = await _clientDb.GetActiveScheduledClientsAsync(
+                _username, _date, _date);
+            var visibilityPreference = CalendarLeadVisibilityService.GetPreference();
+            var clients = CalendarLeadVisibilityService
+                .FilterForCalendar(scheduled, visibilityPreference)
+                .OrderBy(c => c.Name)
+                .ToList();
+
+            _archiveButtons.Clear();
+            _postponeButtons.Clear();
+            _list.Children.Clear();
 
             foreach (var client in clients)
             {
@@ -376,9 +414,9 @@ public class CalendarPage : LocalizedContentPage
 
                 archiveBtn.Clicked += async (_, _) =>
                 {
-                    if (!await ArchiveFlow.RunAsync(this, clientDb, client)) return;
-                    list.Children.Remove(clientFrame);
-                    if (list.Children.Count == 0)
+                    if (!await ArchiveFlow.RunAsync(this, _clientDb, client)) return;
+                    _list.Children.Remove(clientFrame);
+                    if (_list.Children.Count == 0)
                         await Navigation.PopAsync();
                 };
 
@@ -397,7 +435,7 @@ public class CalendarPage : LocalizedContentPage
                     if (called == yes)
                     {
                         client.CallAttemptCount += 1;
-                        client.CallAttemptCount = await clientDb.LogCallAttemptAsync(client.Id, client.Username);
+                        client.CallAttemptCount = await _clientDb.LogCallAttemptAsync(client.Id, client.Username);
                     }
 
                     DateTime? newDate = await FollowUpDatePickerPage.PickAsync(
@@ -406,19 +444,15 @@ public class CalendarPage : LocalizedContentPage
                     if (newDate == null) return;
 
                     client.ScheduledDate = newDate.Value.Date;
-                    await clientDb.SaveClientAsync(client);
+                    await _clientDb.SaveClientAsync(client);
                     scheduledDateLabel.Text = newDate.Value.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture);
-                    list.Children.Remove(clientFrame);
-                    if (list.Children.Count == 0)
+                    _list.Children.Remove(clientFrame);
+                    if (_list.Children.Count == 0)
                         await Navigation.PopAsync();
                 };
 
-                list.Children.Add(clientFrame);
+                _list.Children.Add(clientFrame);
             }
-
-            Title = date.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture);
-            BackgroundColor = Color.FromArgb("#1A1A2E");
-            Content = new ScrollView { Content = list };
         }
 
         protected override void ApplyLocalizedStrings()

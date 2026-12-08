@@ -21,6 +21,16 @@ public static class AppStrings
         Microsoft.Maui.Storage.Preferences.Get("privacy_mode", false);
     public static event Action? LanguageChanged;
 
+    public static string HideOldCalendarLeads => Language == AppLanguage.English
+        ? "Hide calendar leads older than N days"
+        : "הסתר לידים בלוח השנה שגילם מעל N ימים";
+    public static string CalendarLeadExpiryOff => Language == AppLanguage.English
+        ? "Off"
+        : "כבוי";
+    public static string CalendarLeadExpiryOn(int days) => Language == AppLanguage.English
+        ? $"Days: {days}"
+        : $"ימים: {days}";
+
     public static void Initialize()
     {
         string savedLanguage = Microsoft.Maui.Storage.Preferences.Get(
