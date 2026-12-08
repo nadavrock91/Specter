@@ -16,6 +16,7 @@ public class ClientsPage : LocalizedContentPage
     private int? _activeCategoryFilter = null; // null means "All"
     private bool _isOpeningForm;
     private bool _isLoggingAttempt;
+    private bool _isActionRunning;
 
     public ClientsPage(AuthService auth, ClientDatabaseService clientDb)
     {
@@ -311,8 +312,17 @@ public class ClientsPage : LocalizedContentPage
         };
         archiveBtn.Clicked += async (_, _) =>
         {
-            if (!await ArchiveFlow.RunAsync(this, _clientDb, client)) return;
-            await LoadClientsAsync();
+            if (_isActionRunning) return;
+            _isActionRunning = true;
+            try
+            {
+                if (!await ArchiveFlow.RunAsync(this, _clientDb, client)) return;
+                await LoadClientsAsync();
+            }
+            finally
+            {
+                _isActionRunning = false;
+            }
         };
         // Category quick-assign button
         var catLabel = client.CategoryId.HasValue

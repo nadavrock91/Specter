@@ -9,6 +9,7 @@ public class ConductsPromptPage : LocalizedContentPage
     private readonly Button _okButton;
     private readonly Button _cancelButton;
     private readonly TaskCompletionSource<string?> _resultSource = new();
+    private bool _isCompleting;
 
     public string? Result { get; private set; }
 
@@ -67,15 +68,37 @@ public class ConductsPromptPage : LocalizedContentPage
                 }
             }
         };
+
+        NavigatedFrom += (_, _) =>
+        {
+            if (!_isCompleting)
+                _resultSource.TrySetResult(null);
+        };
     }
 
     public Task<string?> WaitForResultAsync() => _resultSource.Task;
 
     private async Task CompleteAsync(string? result)
     {
-        Result = result;
-        await Navigation.PopAsync();
-        _resultSource.TrySetResult(result);
+        if (_isCompleting || _resultSource.Task.IsCompleted)
+            return;
+
+        _isCompleting = true;
+        _okButton.IsEnabled = false;
+        _cancelButton.IsEnabled = false;
+        try
+        {
+            await Navigation.PopAsync();
+            Result = result;
+            _resultSource.TrySetResult(result);
+        }
+        catch
+        {
+            _isCompleting = false;
+            _okButton.IsEnabled = true;
+            _cancelButton.IsEnabled = true;
+            throw;
+        }
     }
 
     protected override void ApplyLocalizedStrings()

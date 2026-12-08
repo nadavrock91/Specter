@@ -11,6 +11,7 @@ public class ExpiredClientsPage : LocalizedContentPage
     private readonly Entry _searchEntry;
     private readonly VerticalStackLayout _listLayout;
     private List<Client> _clients = new();
+    private bool _isActionRunning;
 
     public ExpiredClientsPage(ClientDatabaseService clientDb, string username)
     {
@@ -95,8 +96,17 @@ public class ExpiredClientsPage : LocalizedContentPage
             };
             postponeButton.Clicked += async (_, _) =>
             {
-                if (!await PostponeFlow.RunAsync(this, _clientDb, client)) return;
-                await LoadClientsAsync();
+                if (_isActionRunning) return;
+                _isActionRunning = true;
+                try
+                {
+                    if (!await PostponeFlow.RunAsync(this, _clientDb, client)) return;
+                    await LoadClientsAsync();
+                }
+                finally
+                {
+                    _isActionRunning = false;
+                }
             };
 
             var archiveButton = new Button
@@ -110,8 +120,17 @@ public class ExpiredClientsPage : LocalizedContentPage
             };
             archiveButton.Clicked += async (_, _) =>
             {
-                if (!await ArchiveFlow.RunAsync(this, _clientDb, client)) return;
-                await LoadClientsAsync();
+                if (_isActionRunning) return;
+                _isActionRunning = true;
+                try
+                {
+                    if (!await ArchiveFlow.RunAsync(this, _clientDb, client)) return;
+                    await LoadClientsAsync();
+                }
+                finally
+                {
+                    _isActionRunning = false;
+                }
             };
 
             var cardContent = new VerticalStackLayout

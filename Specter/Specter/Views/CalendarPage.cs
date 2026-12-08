@@ -308,6 +308,8 @@ public class CalendarPage : LocalizedContentPage
         private readonly ClientDatabaseService _clientDb;
         private readonly VerticalStackLayout _list;
         private readonly SemaphoreSlim _reloadLock = new(1, 1);
+        private bool _isActionRunning;
+        private bool _isClosing;
 
         public ClientsForDatePage(
             DateTime date,
@@ -334,11 +336,16 @@ public class CalendarPage : LocalizedContentPage
             await ReloadClientsAsync(runExpiryCheck: true);
         }
 
-        private async Task ReloadClientsAsync(bool runExpiryCheck)
+        private async Task ReloadClientsAsync(
+            bool runExpiryCheck,
+            bool closeIfEmpty = false)
         {
             await _reloadLock.WaitAsync();
             try
             {
+                if (_isClosing)
+                    return;
+
                 if (runExpiryCheck)
                     await _clientDb.ExpireOverdueLeadsAsync(_username);
 
@@ -423,21 +430,48 @@ public class CalendarPage : LocalizedContentPage
 
                     archiveBtn.Clicked += async (_, _) =>
                     {
-                        if (!await ArchiveFlow.RunAsync(this, _clientDb, client)) return;
-                        await ReloadClientsAsync(runExpiryCheck: false);
-                        if (_list.Children.Count == 0)
-                            await Navigation.PopAsync();
+                        if (_isActionRunning || _isClosing) return;
+                        _isActionRunning = true;
+                        try
+                        {
+                            if (!await ArchiveFlow.RunAsync(this, _clientDb, client)) return;
+                            await ReloadClientsAsync(
+                                runExpiryCheck: false,
+                                closeIfEmpty: true);
+                        }
+                        finally
+                        {
+                            _isActionRunning = false;
+                        }
                     };
 
                     postponeBtn.Clicked += async (_, _) =>
                     {
-                        if (!await PostponeFlow.RunAsync(this, _clientDb, client)) return;
-                        await ReloadClientsAsync(runExpiryCheck: false);
-                        if (_list.Children.Count == 0)
-                            await Navigation.PopAsync();
+                        if (_isActionRunning || _isClosing) return;
+                        _isActionRunning = true;
+                        try
+                        {
+                            if (!await PostponeFlow.RunAsync(this, _clientDb, client)) return;
+                            await ReloadClientsAsync(
+                                runExpiryCheck: false,
+                                closeIfEmpty: true);
+                        }
+                        finally
+                        {
+                            _isActionRunning = false;
+                        }
                     };
 
                     _list.Children.Add(clientFrame);
+                }
+
+                if (closeIfEmpty &&
+                    _list.Children.Count == 0 &&
+                    !_isClosing &&
+                    Navigation.NavigationStack.LastOrDefault() == this)
+                {
+                    _isClosing = true;
+                    await Navigation.PopAsync();
                 }
             }
             finally

@@ -16,6 +16,7 @@ public sealed class FollowUpDatePickerPage : LocalizedContentPage
     private readonly Button _minusSevenDaysButton;
     private readonly Button _minusThirtyDaysButton;
     private readonly TaskCompletionSource<DateTime?> _resultSource = new();
+    private bool _isCompleting;
 
     private FollowUpDatePickerPage(Func<string> titleFactory)
     {
@@ -97,7 +98,11 @@ public sealed class FollowUpDatePickerPage : LocalizedContentPage
             }
         };
 
-        Disappearing += (_, _) => _resultSource.TrySetResult(null);
+        NavigatedFrom += (_, _) =>
+        {
+            if (!_isCompleting)
+                _resultSource.TrySetResult(null);
+        };
     }
 
     public static async Task<DateTime?> PickAsync(INavigation navigation, Func<string> titleFactory)
@@ -115,10 +120,22 @@ public sealed class FollowUpDatePickerPage : LocalizedContentPage
 
     private async Task CompleteAsync(DateTime date)
     {
-        if (!_resultSource.TrySetResult(date.Date))
+        if (_isCompleting || _resultSource.Task.IsCompleted)
             return;
 
-        await Navigation.PopAsync();
+        _isCompleting = true;
+        _confirmButton.IsEnabled = false;
+        try
+        {
+            await Navigation.PopAsync();
+            _resultSource.TrySetResult(date.Date);
+        }
+        catch
+        {
+            _isCompleting = false;
+            _confirmButton.IsEnabled = true;
+            throw;
+        }
     }
 
     private void AddDaysToSelectedDate(int days)
