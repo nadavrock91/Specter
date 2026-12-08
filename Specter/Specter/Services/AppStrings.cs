@@ -76,6 +76,9 @@ public static class AppStrings
 
     // ── HomePage ──────────────────────────────────────────────────────────
     public static string HomeTitle       => Language == AppLanguage.English ? "Home"              : "בית";
+    public static string SettingsTitle   => Language == AppLanguage.English ? "Settings"          : "הגדרות";
+    public static string SettingsButton  => Language == AppLanguage.English ? "Settings"          : "הגדרות";
+    public static string LeadsSettingsHeading => Language == AppLanguage.English ? "Leads"        : "לידים";
     public static string Welcome(string user) => Language == AppLanguage.English
         ? $"Welcome, {user}" : $"ברוך הבא, {user}";
     public static string ComingSoon      => Language == AppLanguage.English ? "Sales tools coming soon" : "כלי מכירות בקרוב";
