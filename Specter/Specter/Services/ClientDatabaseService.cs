@@ -100,6 +100,7 @@ public class ClientDatabaseService
                 conn.CreateTable<StylePreset>();
                 conn.CreateTable<ShiftChecklistItem>();
                 conn.CreateTable<ShiftChecklistCheck>();
+                conn.CreateTable<ShiftChecklistCompletion>();
                 conn.CreateTable<ShiftChecklistSectionStyle>();
                 conn.CreateTable<Client>();
             });
@@ -334,6 +335,7 @@ public class ClientDatabaseService
             Text = text,
             SortOrder = sortOrder
         });
+        await UpdateShiftChecklistCompletionAsync(conn, username, section, DateTime.Today);
     }
 
     public async Task UpdateShiftChecklistItemAsync(
@@ -402,6 +404,11 @@ public class ClientDatabaseService
     public async Task DeleteShiftChecklistItemAsync(int itemId, string username)
     {
         var conn = await GetConnectionAsync();
+        var item = await conn.Table<ShiftChecklistItem>()
+            .Where(candidate => candidate.Id == itemId && candidate.Username == username)
+            .FirstOrDefaultAsync();
+        if (item == null) return;
+
         await conn.RunInTransactionAsync(db =>
         {
             db.Execute(
@@ -411,6 +418,8 @@ public class ClientDatabaseService
                 "DELETE FROM shift_checklist_items WHERE Id = ? AND Username = ?",
                 itemId, username);
         });
+        await UpdateShiftChecklistCompletionAsync(
+            conn, username, item.Section, DateTime.Today);
     }
 
     public async Task MoveShiftChecklistItemAsync(
@@ -475,6 +484,92 @@ public class ClientDatabaseService
                 {
                     ChecklistItemId = itemId,
                     Username = username,
+                    LocalDate = dateCode
+                });
+            }
+        });
+        var item = await conn.Table<ShiftChecklistItem>()
+            .Where(candidate => candidate.Id == itemId && candidate.Username == username)
+            .FirstOrDefaultAsync();
+        if (item != null)
+            await UpdateShiftChecklistCompletionAsync(conn, username, item.Section, localDate);
+    }
+
+    public async Task<int> GetShiftChecklistSectionStreakAsync(
+        string username,
+        string section,
+        DateTime? localDate = null)
+    {
+        DateTime today = (localDate ?? DateTime.Today).Date;
+        var conn = await GetConnectionAsync();
+        int itemCount = await conn.Table<ShiftChecklistItem>()
+            .Where(item => item.Username == username && item.Section == section)
+            .CountAsync();
+        if (itemCount == 0)
+        {
+            await UpdateShiftChecklistCompletionAsync(conn, username, section, today);
+            return 0;
+        }
+
+        await UpdateShiftChecklistCompletionAsync(conn, username, section, today);
+        var completions = await conn.Table<ShiftChecklistCompletion>()
+            .Where(completion => completion.Username == username && completion.Section == section)
+            .ToListAsync();
+        var completedDates = completions
+            .Select(completion => DateTime.TryParseExact(
+                completion.LocalDate,
+                "yyyy-MM-dd",
+                System.Globalization.CultureInfo.InvariantCulture,
+                System.Globalization.DateTimeStyles.None,
+                out DateTime completedDate)
+                    ? completedDate.Date
+                    : (DateTime?)null)
+            .Where(date => date.HasValue)
+            .Select(date => date!.Value)
+            .ToHashSet();
+
+        DateTime cursor = completedDates.Contains(today)
+            ? today
+            : today.AddDays(-1);
+        int streak = 0;
+        while (completedDates.Contains(cursor))
+        {
+            streak++;
+            cursor = cursor.AddDays(-1);
+        }
+        return streak;
+    }
+
+    private static async Task UpdateShiftChecklistCompletionAsync(
+        SQLiteAsyncConnection conn,
+        string username,
+        string section,
+        DateTime localDate)
+    {
+        string dateCode = localDate.Date.ToString(
+            "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
+        var sectionItems = await conn.Table<ShiftChecklistItem>()
+            .Where(item => item.Username == username && item.Section == section)
+            .ToListAsync();
+        var checkedIds = (await conn.Table<ShiftChecklistCheck>()
+            .Where(check => check.Username == username && check.LocalDate == dateCode)
+            .ToListAsync())
+            .Select(check => check.ChecklistItemId)
+            .ToHashSet();
+        bool isComplete = sectionItems.Count > 0 &&
+            sectionItems.All(item => checkedIds.Contains(item.Id));
+
+        await conn.RunInTransactionAsync(database =>
+        {
+            database.Execute(
+                "DELETE FROM shift_checklist_completions WHERE Username = ? AND Section = ? AND LocalDate = ?",
+                username, section, dateCode);
+            if (isComplete)
+            {
+                database.Insert(new ShiftChecklistCompletion
+                {
+                    Username = username,
+                    Section = section,
                     LocalDate = dateCode
                 });
             }

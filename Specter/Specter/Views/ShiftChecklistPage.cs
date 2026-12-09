@@ -16,6 +16,8 @@ public class ShiftChecklistPage : LocalizedContentPage
     private List<ShiftChecklistSectionStyle> _sectionStyles = new();
     private List<StylePreset> _presets = new();
     private HashSet<int> _checkedItemIds = new();
+    private int _startStreak;
+    private int _endStreak;
 
     public ShiftChecklistPage(ClientDatabaseService clientDb, StylePresetService stylePresets, string username)
     {
@@ -70,6 +72,10 @@ public class ShiftChecklistPage : LocalizedContentPage
             _username, DateTime.Today)).ToHashSet();
         _sectionStyles = await _clientDb.GetShiftChecklistSectionStylesAsync(_username);
         _presets = await _stylePresets.GetPresetsAsync(_username);
+        _startStreak = await _clientDb.GetShiftChecklistSectionStreakAsync(
+            _username, ShiftChecklistSections.Start);
+        _endStreak = await _clientDb.GetShiftChecklistSectionStreakAsync(
+            _username, ShiftChecklistSections.End);
         UpdateButtons();
     }
 
@@ -87,7 +93,9 @@ public class ShiftChecklistPage : LocalizedContentPage
     {
         var sectionItems = _items.Where(item => item.Section == section).ToList();
         int done = sectionItems.Count(item => _checkedItemIds.Contains(item.Id));
-        button.Text = AppStrings.ChecklistSectionButton(sectionName, done, sectionItems.Count);
+        int streak = section == ShiftChecklistSections.Start ? _startStreak : _endStreak;
+        button.Text = AppStrings.ChecklistSectionButton(
+            sectionName, done, sectionItems.Count, streak);
         var savedStyle = _sectionStyles.FirstOrDefault(style => style.Section == section);
         var resolved = _stylePresets.Resolve(
             savedStyle?.StylePresetId,
@@ -173,6 +181,7 @@ public class ShiftChecklistSectionPage : LocalizedContentPage
     private List<ShiftChecklistItem> _items = new();
     private List<StylePreset> _presets = new();
     private HashSet<int> _checkedItemIds = new();
+    private int _streak;
 
     public ShiftChecklistSectionPage(
         ClientDatabaseService clientDb,
@@ -251,6 +260,8 @@ public class ShiftChecklistSectionPage : LocalizedContentPage
         _checkedItemIds = (await _clientDb.GetCheckedShiftChecklistItemIdsAsync(
             _username, DateTime.Today)).ToHashSet();
         _presets = await _stylePresets.GetPresetsAsync(_username);
+        _streak = await _clientDb.GetShiftChecklistSectionStreakAsync(
+            _username, _section);
         RenderList();
     }
 
@@ -280,6 +291,8 @@ public class ShiftChecklistSectionPage : LocalizedContentPage
         {
             await _clientDb.SetShiftChecklistItemCheckedAsync(item.Id, _username, DateTime.Today, e.Value);
             if (e.Value) _checkedItemIds.Add(item.Id); else _checkedItemIds.Remove(item.Id);
+            _streak = await _clientDb.GetShiftChecklistSectionStreakAsync(
+                _username, _section);
             UpdateProgress();
         };
 
@@ -387,7 +400,8 @@ public class ShiftChecklistSectionPage : LocalizedContentPage
     private void UpdateProgress()
     {
         int done = _items.Count(item => _checkedItemIds.Contains(item.Id));
-        _progress.Text = AppStrings.ChecklistProgress(done, _items.Count);
+        _progress.Text = AppStrings.ChecklistProgressWithStreak(
+            done, _items.Count, _streak);
     }
 
     private static Button CreateItemButton(string text) => new()

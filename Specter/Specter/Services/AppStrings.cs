@@ -92,8 +92,20 @@ public static class AppStrings
     public static string ChecklistProgress(int done, int total) => Language == AppLanguage.English
         ? $"{done} / {total} done"
         : $"{done} / {total} הושלמו";
-    public static string ChecklistSectionButton(string section, int done, int total) =>
-        $"{section}\n{done} / {total}";
+    public static string ChecklistStreak(int days) => Language == AppLanguage.English
+        ? (days == 1 ? "1 day in a row" : $"{days} days in a row")
+        : (days == 1 ? "יום אחד ברצף" : $"{days} ימים ברצף");
+    public static string ChecklistProgressWithStreak(int done, int total, int streak) =>
+        total == 0
+            ? ChecklistProgress(done, total)
+            : $"{ChecklistProgress(done, total)}  •  {ChecklistStreak(streak)}";
+    public static string ChecklistSectionButton(
+        string section,
+        int done,
+        int total,
+        int streak) => total == 0
+            ? $"{section}\n{done} / {total}"
+            : $"{section}\n{done} / {total}  •  {ChecklistStreak(streak)}";
     public static string ChecklistItemOptions => Language == AppLanguage.English ? "Item options" : "אפשרויות פריט";
     public static string EditText => Language == AppLanguage.English ? "Edit text" : "עריכת טקסט";
     public static string Colors => Language == AppLanguage.English ? "Colors" : "צבעים";
