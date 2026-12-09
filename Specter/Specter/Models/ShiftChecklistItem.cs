@@ -11,6 +11,9 @@ public class ShiftChecklistItem
     public string Section { get; set; } = "";
     public string Text { get; set; } = "";
     public int SortOrder { get; set; }
+    public int? StylePresetId { get; set; }
+    public string? CustomFillColor { get; set; }
+    public string? CustomFontColor { get; set; }
 }
 
 public static class ShiftChecklistSections

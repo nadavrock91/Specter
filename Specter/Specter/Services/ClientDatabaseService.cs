@@ -90,6 +90,14 @@ public class ClientDatabaseService
                     conn.Execute("ALTER TABLE clients ADD COLUMN CreatedAt TEXT NOT NULL DEFAULT '2000-01-01 00:00:00'");
                 if (columns.Count > 0 && !columns.Any(c => c.Name == "ArchiveOutcome"))
                     conn.Execute("ALTER TABLE clients ADD COLUMN ArchiveOutcome TEXT NOT NULL DEFAULT ''");
+                var checklistColumns = conn.GetTableInfo("shift_checklist_items");
+                if (checklistColumns.Count > 0 && !checklistColumns.Any(c => c.Name == nameof(ShiftChecklistItem.StylePresetId)))
+                    conn.Execute("ALTER TABLE shift_checklist_items ADD COLUMN StylePresetId INTEGER");
+                if (checklistColumns.Count > 0 && !checklistColumns.Any(c => c.Name == nameof(ShiftChecklistItem.CustomFillColor)))
+                    conn.Execute("ALTER TABLE shift_checklist_items ADD COLUMN CustomFillColor TEXT");
+                if (checklistColumns.Count > 0 && !checklistColumns.Any(c => c.Name == nameof(ShiftChecklistItem.CustomFontColor)))
+                    conn.Execute("ALTER TABLE shift_checklist_items ADD COLUMN CustomFontColor TEXT");
+                conn.CreateTable<StylePreset>();
                 conn.CreateTable<ShiftChecklistItem>();
                 conn.CreateTable<ShiftChecklistCheck>();
                 conn.CreateTable<Client>();
@@ -336,6 +344,19 @@ public class ClientDatabaseService
         await conn.ExecuteAsync(
             "UPDATE shift_checklist_items SET Text = ? WHERE Id = ? AND Username = ?",
             text, itemId, username);
+    }
+
+    public async Task SetShiftChecklistItemStyleAsync(
+        int itemId,
+        string username,
+        int? stylePresetId,
+        string? customFillColor,
+        string? customFontColor)
+    {
+        var conn = await GetConnectionAsync();
+        await conn.ExecuteAsync(
+            "UPDATE shift_checklist_items SET StylePresetId = ?, CustomFillColor = ?, CustomFontColor = ? WHERE Id = ? AND Username = ?",
+            stylePresetId, customFillColor, customFontColor, itemId, username);
     }
 
     public async Task DeleteShiftChecklistItemAsync(int itemId, string username)

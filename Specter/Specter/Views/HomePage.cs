@@ -7,6 +7,7 @@ public class HomePage : LocalizedContentPage
     private readonly AuthService _authService;
     private readonly BackupService _backup;
     private readonly ClientDatabaseService _clientDb;
+    private readonly StylePresetService _stylePresets;
     private readonly Label _welcomeLabel;
     private readonly Label _comingSoonLabel;
     private Label _lblLeadTotal = null!;
@@ -37,11 +38,13 @@ public class HomePage : LocalizedContentPage
     public HomePage(
         AuthService authService,
         BackupService backup,
-        ClientDatabaseService clientDb)
+        ClientDatabaseService clientDb,
+        StylePresetService stylePresets)
     {
         _authService = authService;
         _backup = backup;
         _clientDb = clientDb;
+        _stylePresets = stylePresets;
 
         _welcomeLabel = new Label
         {
@@ -128,7 +131,7 @@ public class HomePage : LocalizedContentPage
         };
         _shiftChecklistBtn.Clicked += async (_, _) =>
             await Navigation.PushAsync(new ShiftChecklistPage(
-                _clientDb, _authService.CurrentUsername ?? ""));
+                _clientDb, _stylePresets, _authService.CurrentUsername ?? ""));
 
         _settingsBtn = new Button
         {
@@ -139,7 +142,8 @@ public class HomePage : LocalizedContentPage
             Margin = new Thickness(0, 0, 0, 8)
         };
         _settingsBtn.Clicked += async (_, _) =>
-            await Navigation.PushAsync(new SettingsPage());
+            await Navigation.PushAsync(new SettingsPage(
+                _stylePresets, _authService.CurrentUsername ?? ""));
 
         _langToggleBtn = new Button
         {

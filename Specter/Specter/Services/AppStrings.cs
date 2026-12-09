@@ -92,6 +92,32 @@ public static class AppStrings
     public static string ChecklistProgress(int done, int total) => Language == AppLanguage.English
         ? $"{done} / {total} done"
         : $"{done} / {total} הושלמו";
+    public static string ChecklistSectionButton(string section, int done, int total) =>
+        $"{section}\n{done} / {total}";
+    public static string ChecklistItemOptions => Language == AppLanguage.English ? "Item options" : "אפשרויות פריט";
+    public static string EditText => Language == AppLanguage.English ? "Edit text" : "עריכת טקסט";
+    public static string ChooseStylePreset => Language == AppLanguage.English ? "Choose style preset" : "בחירת סגנון שמור";
+    public static string CustomColors => Language == AppLanguage.English ? "Custom colors" : "צבעים מותאמים";
+    public static string ClearStyle => Language == AppLanguage.English ? "Use default look" : "שימוש במראה הרגיל";
+    public static string StylePresetsHeading => Language == AppLanguage.English ? "Style presets" : "סגנונות שמורים";
+    public static string AddStylePreset => Language == AppLanguage.English ? "Add preset" : "הוספת סגנון";
+    public static string EditStylePreset => Language == AppLanguage.English ? "Edit preset" : "עריכת סגנון";
+    public static string PresetName => Language == AppLanguage.English ? "Preset name" : "שם הסגנון";
+    public static string FillColor => Language == AppLanguage.English ? "Fill color" : "צבע רקע";
+    public static string FontColor => Language == AppLanguage.English ? "Font color" : "צבע טקסט";
+    public static string HexColorPlaceholder => Language == AppLanguage.English ? "Hex color, e.g. #2A2A3E" : "צבע hex, לדוגמה #2A2A3E";
+    public static string ColorSelectionTitle => Language == AppLanguage.English ? "Choose colors" : "בחירת צבעים";
+    public static string ColorPreview => Language == AppLanguage.English ? "Preview" : "תצוגה מקדימה";
+    public static string InvalidHexColorTitle => Language == AppLanguage.English ? "Invalid color" : "צבע לא תקין";
+    public static string InvalidHexColorMessage => Language == AppLanguage.English
+        ? "Enter valid hex colors for both fill and font."
+        : "יש להזין צבעי hex תקינים לרקע ולטקסט.";
+    public static string SaveAsPreset => Language == AppLanguage.English ? "Save as preset" : "שמירה כסגנון";
+    public static string NoStylePresets => Language == AppLanguage.English ? "No style presets yet." : "אין עדיין סגנונות שמורים.";
+    public static string DeleteStylePresetTitle => Language == AppLanguage.English ? "Delete preset" : "מחיקת סגנון";
+    public static string DeleteStylePresetMessage(string name, int usageCount) => Language == AppLanguage.English
+        ? $"Delete {name}? {usageCount} checklist items use it and will return to the default look."
+        : $"למחוק את {name}? {usageCount} פריטי רשימה משתמשים בו ויחזרו למראה הרגיל.";
     public static string Welcome(string user) => Language == AppLanguage.English
         ? $"Welcome, {user}" : $"ברוך הבא, {user}";
     public static string ComingSoon      => Language == AppLanguage.English ? "Sales tools coming soon" : "כלי מכירות בקרוב";
