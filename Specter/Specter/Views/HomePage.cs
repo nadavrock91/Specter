@@ -30,6 +30,7 @@ public class HomePage : LocalizedContentPage
     private Button _archivedBtn = null!;
     private Button _expiredBtn = null!;
     private Button _statsBtn = null!;
+    private Button _shiftChecklistBtn = null!;
     private Button _settingsBtn = null!;
     private Button _privacyBtn = null!;
 
@@ -116,6 +117,18 @@ public class HomePage : LocalizedContentPage
         _statsBtn.Clicked += async (_, _) =>
             await Navigation.PushAsync(
                 new StatsPage(_clientDb, _authService.CurrentUsername ?? ""));
+
+        _shiftChecklistBtn = new Button
+        {
+            BackgroundColor = Color.FromArgb("#1565C0"),
+            TextColor = Colors.White,
+            CornerRadius = 8,
+            HeightRequest = 48,
+            Margin = new Thickness(0, 0, 0, 8)
+        };
+        _shiftChecklistBtn.Clicked += async (_, _) =>
+            await Navigation.PushAsync(new ShiftChecklistPage(
+                _clientDb, _authService.CurrentUsername ?? ""));
 
         _settingsBtn = new Button
         {
@@ -264,6 +277,7 @@ public class HomePage : LocalizedContentPage
                     _archivedBtn,
                     _expiredBtn,
                     _statsBtn,
+                    _shiftChecklistBtn,
                     _settingsBtn,
                     _logoutButton,
                     _langToggleBtn,
@@ -315,6 +329,7 @@ public class HomePage : LocalizedContentPage
         _archivedBtn.Text = AppStrings.ArchivedBtn;
         _expiredBtn.Text = AppStrings.ExpiredBtn;
         _statsBtn.Text = AppStrings.StatsTitle;
+        _shiftChecklistBtn.Text = AppStrings.ShiftChecklistButton;
         _settingsBtn.Text = AppStrings.SettingsButton;
         _langToggleBtn.Text = AppStrings.ToggleLang;
         _privacyBtn.Text = AppStrings.PrivacyMode ? AppStrings.PrivacyOn : AppStrings.PrivacyOff;

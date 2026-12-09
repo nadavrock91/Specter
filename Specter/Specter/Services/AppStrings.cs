@@ -79,6 +79,19 @@ public static class AppStrings
     public static string SettingsTitle   => Language == AppLanguage.English ? "Settings"          : "הגדרות";
     public static string SettingsButton  => Language == AppLanguage.English ? "Settings"          : "הגדרות";
     public static string LeadsSettingsHeading => Language == AppLanguage.English ? "Leads"        : "לידים";
+    public static string ShiftChecklistTitle => Language == AppLanguage.English ? "Shift Checklist" : "רשימת משמרת";
+    public static string ShiftChecklistButton => Language == AppLanguage.English ? "Shift Checklist" : "רשימת משמרת";
+    public static string StartOfShift => Language == AppLanguage.English ? "Start of shift" : "תחילת משמרת";
+    public static string EndOfShift => Language == AppLanguage.English ? "End of shift" : "סוף משמרת";
+    public static string ChecklistAddPlaceholder => Language == AppLanguage.English ? "Add an item" : "הוסף פריט";
+    public static string Edit => Language == AppLanguage.English ? "Edit" : "ערוך";
+    public static string EditChecklistItem => Language == AppLanguage.English ? "Edit checklist item" : "עריכת פריט ברשימה";
+    public static string ChecklistItemText => Language == AppLanguage.English ? "Item text" : "טקסט הפריט";
+    public static string MoveUp => "↑";
+    public static string MoveDown => "↓";
+    public static string ChecklistProgress(int done, int total) => Language == AppLanguage.English
+        ? $"{done} / {total} done"
+        : $"{done} / {total} הושלמו";
     public static string Welcome(string user) => Language == AppLanguage.English
         ? $"Welcome, {user}" : $"ברוך הבא, {user}";
     public static string ComingSoon      => Language == AppLanguage.English ? "Sales tools coming soon" : "כלי מכירות בקרוב";

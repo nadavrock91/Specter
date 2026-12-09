@@ -90,6 +90,8 @@ public class ClientDatabaseService
                     conn.Execute("ALTER TABLE clients ADD COLUMN CreatedAt TEXT NOT NULL DEFAULT '2000-01-01 00:00:00'");
                 if (columns.Count > 0 && !columns.Any(c => c.Name == "ArchiveOutcome"))
                     conn.Execute("ALTER TABLE clients ADD COLUMN ArchiveOutcome TEXT NOT NULL DEFAULT ''");
+                conn.CreateTable<ShiftChecklistItem>();
+                conn.CreateTable<ShiftChecklistCheck>();
                 conn.CreateTable<Client>();
             });
             try { await _db.ExecuteAsync("ALTER TABLE clients ADD COLUMN LastCalledDate TEXT"); } catch { }
@@ -274,6 +276,148 @@ public class ClientDatabaseService
         return await conn.Table<Client>()
             .Where(c => c.Id == id)
             .FirstOrDefaultAsync();
+    }
+
+    public async Task<List<ShiftChecklistItem>> GetShiftChecklistItemsAsync(
+        string username)
+    {
+        var conn = await GetConnectionAsync();
+        var items = await conn.Table<ShiftChecklistItem>()
+            .Where(item => item.Username == username)
+            .ToListAsync();
+        return items
+            .OrderBy(item => item.Section)
+            .ThenBy(item => item.SortOrder)
+            .ThenBy(item => item.Id)
+            .ToList();
+    }
+
+    public async Task<List<int>> GetCheckedShiftChecklistItemIdsAsync(
+        string username,
+        DateTime localDate)
+    {
+        var conn = await GetConnectionAsync();
+        string dateCode = localDate.Date.ToString(
+            "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
+        var checks = await conn.Table<ShiftChecklistCheck>()
+            .Where(check => check.Username == username &&
+                            check.LocalDate == dateCode)
+            .ToListAsync();
+        return checks.Select(check => check.ChecklistItemId).Distinct().ToList();
+    }
+
+    public async Task AddShiftChecklistItemAsync(
+        string username,
+        string section,
+        string text)
+    {
+        var conn = await GetConnectionAsync();
+        var sectionItems = await conn.Table<ShiftChecklistItem>()
+            .Where(item => item.Username == username && item.Section == section)
+            .ToListAsync();
+        int sortOrder = sectionItems.Count == 0
+            ? 0
+            : sectionItems.Max(item => item.SortOrder) + 1;
+        await conn.InsertAsync(new ShiftChecklistItem
+        {
+            Username = username,
+            Section = section,
+            Text = text,
+            SortOrder = sortOrder
+        });
+    }
+
+    public async Task UpdateShiftChecklistItemAsync(
+        int itemId,
+        string username,
+        string text)
+    {
+        var conn = await GetConnectionAsync();
+        await conn.ExecuteAsync(
+            "UPDATE shift_checklist_items SET Text = ? WHERE Id = ? AND Username = ?",
+            text, itemId, username);
+    }
+
+    public async Task DeleteShiftChecklistItemAsync(int itemId, string username)
+    {
+        var conn = await GetConnectionAsync();
+        await conn.RunInTransactionAsync(db =>
+        {
+            db.Execute(
+                "DELETE FROM shift_checklist_checks WHERE ChecklistItemId = ? AND Username = ?",
+                itemId, username);
+            db.Execute(
+                "DELETE FROM shift_checklist_items WHERE Id = ? AND Username = ?",
+                itemId, username);
+        });
+    }
+
+    public async Task MoveShiftChecklistItemAsync(
+        int itemId,
+        string username,
+        int direction)
+    {
+        var conn = await GetConnectionAsync();
+        var allItems = await conn.Table<ShiftChecklistItem>()
+            .Where(item => item.Username == username)
+            .ToListAsync();
+        var item = allItems.FirstOrDefault(candidate => candidate.Id == itemId);
+        if (item == null) return;
+
+        var sectionItems = allItems
+            .Where(candidate => candidate.Section == item.Section)
+            .OrderBy(candidate => candidate.SortOrder)
+            .ThenBy(candidate => candidate.Id)
+            .ToList();
+        int index = sectionItems.FindIndex(candidate => candidate.Id == itemId);
+        int targetIndex = index + direction;
+        if (index < 0 || targetIndex < 0 || targetIndex >= sectionItems.Count)
+            return;
+
+        var target = sectionItems[targetIndex];
+        int currentOrder = item.SortOrder;
+        item.SortOrder = target.SortOrder;
+        target.SortOrder = currentOrder;
+        if (item.SortOrder == target.SortOrder)
+        {
+            item.SortOrder = targetIndex;
+            target.SortOrder = index;
+        }
+
+        await conn.RunInTransactionAsync(db =>
+        {
+            db.Update(item);
+            db.Update(target);
+        });
+    }
+
+    public async Task SetShiftChecklistItemCheckedAsync(
+        int itemId,
+        string username,
+        DateTime localDate,
+        bool isChecked)
+    {
+        var conn = await GetConnectionAsync();
+        string dateCode = localDate.Date.ToString(
+            "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
+        await conn.RunInTransactionAsync(db =>
+        {
+            db.Execute(
+                "DELETE FROM shift_checklist_checks WHERE ChecklistItemId = ? AND Username = ? AND LocalDate = ?",
+                itemId, username, dateCode);
+            int ownedItemCount = db.ExecuteScalar<int>(
+                "SELECT COUNT(*) FROM shift_checklist_items WHERE Id = ? AND Username = ?",
+                itemId, username);
+            if (isChecked && ownedItemCount > 0)
+            {
+                db.Insert(new ShiftChecklistCheck
+                {
+                    ChecklistItemId = itemId,
+                    Username = username,
+                    LocalDate = dateCode
+                });
+            }
+        });
     }
 
     public async Task<int> SaveClientAsync(Client client)
