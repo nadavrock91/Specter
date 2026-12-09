@@ -58,9 +58,13 @@ public class StylePresetService
     public async Task<int> GetUsageCountAsync(int presetId, string username)
     {
         var connection = await _clientDb.GetConnectionAsync();
-        return await connection.ExecuteScalarAsync<int>(
+        int itemCount = await connection.ExecuteScalarAsync<int>(
             "SELECT COUNT(*) FROM shift_checklist_items WHERE StylePresetId = ? AND Username = ?",
             presetId, username);
+        int sectionCount = await connection.ExecuteScalarAsync<int>(
+            "SELECT COUNT(*) FROM shift_checklist_section_styles WHERE StylePresetId = ? AND Username = ?",
+            presetId, username);
+        return itemCount + sectionCount;
     }
 
     public async Task DeletePresetAsync(int presetId, string username)
@@ -70,6 +74,9 @@ public class StylePresetService
         {
             database.Execute(
                 "UPDATE shift_checklist_items SET StylePresetId = NULL, CustomFillColor = NULL, CustomFontColor = NULL WHERE StylePresetId = ? AND Username = ?",
+                presetId, username);
+            database.Execute(
+                "UPDATE shift_checklist_section_styles SET StylePresetId = NULL, CustomFillColor = NULL, CustomFontColor = NULL WHERE StylePresetId = ? AND Username = ?",
                 presetId, username);
             database.Execute(
                 "DELETE FROM style_presets WHERE Id = ? AND Username = ?",

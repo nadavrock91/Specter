@@ -96,6 +96,10 @@ public static class AppStrings
         $"{section}\n{done} / {total}";
     public static string ChecklistItemOptions => Language == AppLanguage.English ? "Item options" : "אפשרויות פריט";
     public static string EditText => Language == AppLanguage.English ? "Edit text" : "עריכת טקסט";
+    public static string Colors => Language == AppLanguage.English ? "Colors" : "צבעים";
+    public static string ColorOptions => Language == AppLanguage.English ? "Color options" : "אפשרויות צבע";
+    public static string UseStylePreset => Language == AppLanguage.English ? "Use a preset" : "שימוש בסגנון שמור";
+    public static string ResetToDefault => Language == AppLanguage.English ? "Reset to default" : "חזרה לברירת המחדל";
     public static string ChooseStylePreset => Language == AppLanguage.English ? "Choose style preset" : "בחירת סגנון שמור";
     public static string CustomColors => Language == AppLanguage.English ? "Custom colors" : "צבעים מותאמים";
     public static string ClearStyle => Language == AppLanguage.English ? "Use default look" : "שימוש במראה הרגיל";
@@ -116,8 +120,8 @@ public static class AppStrings
     public static string NoStylePresets => Language == AppLanguage.English ? "No style presets yet." : "אין עדיין סגנונות שמורים.";
     public static string DeleteStylePresetTitle => Language == AppLanguage.English ? "Delete preset" : "מחיקת סגנון";
     public static string DeleteStylePresetMessage(string name, int usageCount) => Language == AppLanguage.English
-        ? $"Delete {name}? {usageCount} checklist items use it and will return to the default look."
-        : $"למחוק את {name}? {usageCount} פריטי רשימה משתמשים בו ויחזרו למראה הרגיל.";
+        ? $"Delete {name}? {usageCount} checklist items or hub buttons use it and will return to the default look."
+        : $"למחוק את {name}? {usageCount} פריטי רשימה או כפתורי משמרת משתמשים בו ויחזרו למראה הרגיל.";
     public static string Welcome(string user) => Language == AppLanguage.English
         ? $"Welcome, {user}" : $"ברוך הבא, {user}";
     public static string ComingSoon      => Language == AppLanguage.English ? "Sales tools coming soon" : "כלי מכירות בקרוב";

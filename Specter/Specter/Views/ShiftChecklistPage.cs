@@ -10,7 +10,11 @@ public class ShiftChecklistPage : LocalizedContentPage
     private readonly string _username;
     private readonly Button _startButton;
     private readonly Button _endButton;
+    private readonly Button _startColorsButton;
+    private readonly Button _endColorsButton;
     private List<ShiftChecklistItem> _items = new();
+    private List<ShiftChecklistSectionStyle> _sectionStyles = new();
+    private List<StylePreset> _presets = new();
     private HashSet<int> _checkedItemIds = new();
 
     public ShiftChecklistPage(ClientDatabaseService clientDb, StylePresetService stylePresets, string username)
@@ -22,8 +26,12 @@ public class ShiftChecklistPage : LocalizedContentPage
 
         _startButton = CreateSectionButton();
         _endButton = CreateSectionButton();
+        _startColorsButton = CreateColorsButton();
+        _endColorsButton = CreateColorsButton();
         _startButton.Clicked += async (_, _) => await OpenSectionAsync(ShiftChecklistSections.Start);
         _endButton.Clicked += async (_, _) => await OpenSectionAsync(ShiftChecklistSections.End);
+        _startColorsButton.Clicked += async (_, _) => await SetSectionStyleAsync(ShiftChecklistSections.Start);
+        _endColorsButton.Clicked += async (_, _) => await SetSectionStyleAsync(ShiftChecklistSections.End);
 
         Content = new ScrollView
         {
@@ -31,7 +39,11 @@ public class ShiftChecklistPage : LocalizedContentPage
             {
                 Padding = new Thickness(24),
                 Spacing = 16,
-                Children = { _startButton, _endButton }
+                Children =
+                {
+                    CreateSectionRow(_startButton, _startColorsButton),
+                    CreateSectionRow(_endButton, _endColorsButton)
+                }
             }
         };
         ApplyLocalizedStrings();
@@ -46,6 +58,8 @@ public class ShiftChecklistPage : LocalizedContentPage
     protected override void ApplyLocalizedStrings()
     {
         Title = AppStrings.ShiftChecklistTitle;
+        _startColorsButton.Text = AppStrings.Colors;
+        _endColorsButton.Text = AppStrings.Colors;
         UpdateButtons();
     }
 
@@ -54,6 +68,8 @@ public class ShiftChecklistPage : LocalizedContentPage
         _items = await _clientDb.GetShiftChecklistItemsAsync(_username);
         _checkedItemIds = (await _clientDb.GetCheckedShiftChecklistItemIdsAsync(
             _username, DateTime.Today)).ToHashSet();
+        _sectionStyles = await _clientDb.GetShiftChecklistSectionStylesAsync(_username);
+        _presets = await _stylePresets.GetPresetsAsync(_username);
         UpdateButtons();
     }
 
@@ -72,6 +88,57 @@ public class ShiftChecklistPage : LocalizedContentPage
         var sectionItems = _items.Where(item => item.Section == section).ToList();
         int done = sectionItems.Count(item => _checkedItemIds.Contains(item.Id));
         button.Text = AppStrings.ChecklistSectionButton(sectionName, done, sectionItems.Count);
+        var savedStyle = _sectionStyles.FirstOrDefault(style => style.Section == section);
+        var resolved = _stylePresets.Resolve(
+            savedStyle?.StylePresetId,
+            savedStyle?.CustomFillColor,
+            savedStyle?.CustomFontColor,
+            _presets);
+        StyleColorHelper.Apply(
+            button,
+            resolved,
+            Color.FromArgb("#1565C0"),
+            Colors.White);
+    }
+
+    private async Task SetSectionStyleAsync(string section)
+    {
+        var savedStyle = _sectionStyles.FirstOrDefault(style => style.Section == section);
+        var selected = await StyleSelectionFlow.RunAsync(
+            this,
+            _stylePresets,
+            _username,
+            _presets,
+            savedStyle?.StylePresetId,
+            savedStyle?.CustomFillColor,
+            savedStyle?.CustomFontColor,
+            "#1565C0",
+            "#FFFFFF");
+        if (selected == null) return;
+
+        await _clientDb.SetShiftChecklistSectionStyleAsync(
+            _username,
+            section,
+            selected.StylePresetId,
+            selected.CustomFillColor,
+            selected.CustomFontColor);
+        await LoadAsync();
+    }
+
+    private static Grid CreateSectionRow(Button sectionButton, Button colorsButton)
+    {
+        var row = new Grid
+        {
+            ColumnSpacing = 8,
+            ColumnDefinitions =
+            {
+                new ColumnDefinition(GridLength.Star),
+                new ColumnDefinition(GridLength.Auto)
+            }
+        };
+        row.Add(sectionButton, 0, 0);
+        row.Add(colorsButton, 1, 0);
+        return row;
     }
 
     private static Button CreateSectionButton() => new()
@@ -82,6 +149,14 @@ public class ShiftChecklistPage : LocalizedContentPage
         BackgroundColor = Color.FromArgb("#1565C0"),
         TextColor = Colors.White,
         CornerRadius = 10
+    };
+
+    private static Button CreateColorsButton() => new()
+    {
+        HeightRequest = 92,
+        BackgroundColor = Color.FromArgb("#424242"),
+        TextColor = Colors.White,
+        CornerRadius = 8
     };
 }
 
@@ -229,7 +304,9 @@ public class ShiftChecklistSectionPage : LocalizedContentPage
             await LoadAsync();
         };
         var editButton = CreateItemButton(AppStrings.Edit);
-        editButton.Clicked += async (_, _) => await ShowItemOptionsAsync(item);
+        editButton.Clicked += async (_, _) => await EditItemTextAsync(item);
+        var colorsButton = CreateItemButton(AppStrings.Colors);
+        colorsButton.Clicked += async (_, _) => await SetItemStyleAsync(item);
         var deleteButton = CreateItemButton(AppStrings.Delete);
         deleteButton.Clicked += async (_, _) =>
         {
@@ -240,7 +317,7 @@ public class ShiftChecklistSectionPage : LocalizedContentPage
         var actions = new HorizontalStackLayout
         {
             Spacing = 4,
-            Children = { upButton, downButton, editButton, deleteButton }
+            Children = { upButton, downButton, editButton, colorsButton, deleteButton }
         };
         var row = new Grid
         {
@@ -271,74 +348,39 @@ public class ShiftChecklistSectionPage : LocalizedContentPage
         return card;
     }
 
-    private async Task ShowItemOptionsAsync(ShiftChecklistItem item)
+    private async Task EditItemTextAsync(ShiftChecklistItem item)
     {
-        string? choice = await DisplayActionSheet(
-            AppStrings.ChecklistItemOptions,
+        string? updatedText = await DisplayPromptAsync(
+            AppStrings.EditChecklistItem,
+            AppStrings.ChecklistItemText,
+            AppStrings.Save,
             AppStrings.Cancel,
-            null,
-            AppStrings.EditText,
-            AppStrings.ChooseStylePreset,
-            AppStrings.CustomColors,
-            AppStrings.ClearStyle);
+            initialValue: item.Text);
+        if (updatedText == null) return;
+        await _clientDb.UpdateShiftChecklistItemAsync(item.Id, _username, updatedText);
+        await LoadAsync();
+    }
 
-        if (choice == AppStrings.EditText)
-        {
-            string? updatedText = await DisplayPromptAsync(
-                AppStrings.EditChecklistItem,
-                AppStrings.ChecklistItemText,
-                AppStrings.Save,
-                AppStrings.Cancel,
-                initialValue: item.Text);
-            if (updatedText == null) return;
-            await _clientDb.UpdateShiftChecklistItemAsync(item.Id, _username, updatedText);
-        }
-        else if (choice == AppStrings.ChooseStylePreset)
-        {
-            if (_presets.Count == 0)
-            {
-                await DisplayAlert(AppStrings.StylePresetsHeading, AppStrings.NoStylePresets, AppStrings.Ok);
-                return;
-            }
-            var picker = new StylePresetPickerPage(_presets);
-            await Navigation.PushAsync(picker);
-            var preset = await picker.GetResultAsync();
-            if (preset == null) return;
-            await _clientDb.SetShiftChecklistItemStyleAsync(item.Id, _username, preset.Id, null, null);
-        }
-        else if (choice == AppStrings.CustomColors)
-        {
-            var current = _stylePresets.Resolve(
-                item.StylePresetId, item.CustomFillColor, item.CustomFontColor, _presets);
-            var colorPage = new ColorSelectionPage(
-                current?.FillColor ?? "#2A2A3E",
-                current?.FontColor ?? "#FFFFFF",
-                allowSaveAsPreset: true);
-            await Navigation.PushAsync(colorPage);
-            var result = await colorPage.GetResultAsync();
-            if (result == null) return;
+    private async Task SetItemStyleAsync(ShiftChecklistItem item)
+    {
+        var selected = await StyleSelectionFlow.RunAsync(
+            this,
+            _stylePresets,
+            _username,
+            _presets,
+            item.StylePresetId,
+            item.CustomFillColor,
+            item.CustomFontColor,
+            "#2A2A3E",
+            "#FFFFFF");
+        if (selected == null) return;
 
-            if (result.SaveAsPreset)
-            {
-                var preset = await _stylePresets.AddPresetAsync(
-                    _username, result.PresetName, result.FillColor, result.FontColor);
-                await _clientDb.SetShiftChecklistItemStyleAsync(item.Id, _username, preset.Id, null, null);
-            }
-            else
-            {
-                await _clientDb.SetShiftChecklistItemStyleAsync(
-                    item.Id, _username, null, result.FillColor, result.FontColor);
-            }
-        }
-        else if (choice == AppStrings.ClearStyle)
-        {
-            await _clientDb.SetShiftChecklistItemStyleAsync(item.Id, _username, null, null, null);
-        }
-        else
-        {
-            return;
-        }
-
+        await _clientDb.SetShiftChecklistItemStyleAsync(
+            item.Id,
+            _username,
+            selected.StylePresetId,
+            selected.CustomFillColor,
+            selected.CustomFontColor);
         await LoadAsync();
     }
 

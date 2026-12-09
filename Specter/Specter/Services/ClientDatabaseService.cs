@@ -100,6 +100,7 @@ public class ClientDatabaseService
                 conn.CreateTable<StylePreset>();
                 conn.CreateTable<ShiftChecklistItem>();
                 conn.CreateTable<ShiftChecklistCheck>();
+                conn.CreateTable<ShiftChecklistSectionStyle>();
                 conn.CreateTable<Client>();
             });
             try { await _db.ExecuteAsync("ALTER TABLE clients ADD COLUMN LastCalledDate TEXT"); } catch { }
@@ -357,6 +358,45 @@ public class ClientDatabaseService
         await conn.ExecuteAsync(
             "UPDATE shift_checklist_items SET StylePresetId = ?, CustomFillColor = ?, CustomFontColor = ? WHERE Id = ? AND Username = ?",
             stylePresetId, customFillColor, customFontColor, itemId, username);
+    }
+
+    public async Task<List<ShiftChecklistSectionStyle>> GetShiftChecklistSectionStylesAsync(
+        string username)
+    {
+        var conn = await GetConnectionAsync();
+        return await conn.Table<ShiftChecklistSectionStyle>()
+            .Where(style => style.Username == username)
+            .ToListAsync();
+    }
+
+    public async Task SetShiftChecklistSectionStyleAsync(
+        string username,
+        string section,
+        int? stylePresetId,
+        string? customFillColor,
+        string? customFontColor)
+    {
+        var conn = await GetConnectionAsync();
+        var style = await conn.Table<ShiftChecklistSectionStyle>()
+            .Where(candidate => candidate.Username == username && candidate.Section == section)
+            .FirstOrDefaultAsync();
+        if (style == null)
+        {
+            await conn.InsertAsync(new ShiftChecklistSectionStyle
+            {
+                Username = username,
+                Section = section,
+                StylePresetId = stylePresetId,
+                CustomFillColor = customFillColor,
+                CustomFontColor = customFontColor
+            });
+            return;
+        }
+
+        style.StylePresetId = stylePresetId;
+        style.CustomFillColor = customFillColor;
+        style.CustomFontColor = customFontColor;
+        await conn.UpdateAsync(style);
     }
 
     public async Task DeleteShiftChecklistItemAsync(int itemId, string username)
