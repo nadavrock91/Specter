@@ -94,25 +94,38 @@ public static class AppStrings
     public static string LinkedLead(string name) => Language == AppLanguage.English ? $"Linked: {name}" : $"מקושר: {name}";
     public static string ClearLeadLink => Language == AppLanguage.English ? "Clear link" : "הסר קישור";
     public static string ObjectionSearchPlaceholder => Language == AppLanguage.English ? "Search objections" : "חיפוש התנגדויות";
+    public static string TapObjectionToSelect => Language == AppLanguage.English
+        ? "Tap a search result to select it."
+        : "יש להקיש על תוצאת חיפוש כדי לבחור בה.";
     public static string AddTypedObjection(string text) => Language == AppLanguage.English ? $"Add “{text}”" : $"הוסף „{text}”";
     public static string SelectedObjection(string text) => Language == AppLanguage.English ? $"Selected: {text}" : $"נבחרה: {text}";
+    public static string Response => Language == AppLanguage.English ? "Response (optional)" : "תגובה (לא חובה)";
+    public static string ResponseSearchPlaceholder => Language == AppLanguage.English
+        ? "Search responses or type a new one"
+        : "חיפוש תגובות או הקלדת תגובה חדשה";
+    public static string AddTypedResponse(string text) => Language == AppLanguage.English
+        ? $"Add “{text}”"
+        : $"הוסף „{text}”";
+    public static string SelectedResponse(string text) => Language == AppLanguage.English
+        ? $"Selected response: {text}"
+        : $"תגובה שנבחרה: {text}";
     public static string Outcome => Language == AppLanguage.English ? "Outcome" : "תוצאה";
     public static string Lost => Language == AppLanguage.English ? "Lost" : "אבד";
     public static string Passed => Language == AppLanguage.English ? "Passed" : "עבר";
+    public static string Worked => Language == AppLanguage.English ? "Worked" : "עבדה";
+    public static string DidntWork => Language == AppLanguage.English ? "Didn't work" : "לא עבדה";
     public static string WordsUsed => Language == AppLanguage.English ? "Words used" : "המילים שבהן השתמשת";
     public static string WordsUsedPlaceholder => Language == AppLanguage.English ? "What did you say? (optional)" : "מה אמרת? (לא חובה)";
     public static string AddObjectionToCall => Language == AppLanguage.English ? "Add to call" : "הוסף לשיחה";
     public static string PendingObjections => Language == AppLanguage.English ? "This call" : "השיחה הזאת";
     public static string SaveObjectionCall => Language == AppLanguage.English ? "Save call" : "שמור שיחה";
     public static string ObjectionCallSaved => Language == AppLanguage.English ? "Call saved. Ready for the next call." : "השיחה נשמרה. מוכן לשיחה הבאה.";
-    public static string PendingObjection(string objection, string outcome, string words) =>
-        string.IsNullOrEmpty(words)
-            ? $"{objection} — {outcome}"
-            : $"{objection} — {outcome}\n{words}";
+    public static string PendingObjection(string objection, string response, string outcome) =>
+        $"{objection} — {outcome}\n{response}";
     public static string LeadTypeFilter => Language == AppLanguage.English ? "Lead type filter" : "סינון לפי סוג ליד";
     public static string ObjectionCounts(int lost, int passed) => Language == AppLanguage.English
-        ? $"Lost: {lost}  |  Passed: {passed}"
-        : $"אבד: {lost}  |  עבר: {passed}";
+        ? $"Didn't work: {lost}  |  Worked: {passed}"
+        : $"לא עבדה: {lost}  |  עבדה: {passed}";
     public static string RenameObjection => Language == AppLanguage.English ? "Rename objection" : "שינוי שם ההתנגדות";
     public static string ObjectionText => Language == AppLanguage.English ? "Objection text" : "טקסט ההתנגדות";
     public static string DeleteObjectionTitle => Language == AppLanguage.English ? "Delete objection" : "מחיקת התנגדות";
@@ -123,6 +136,38 @@ public static class AppStrings
     public static string PassedResponses => Language == AppLanguage.English ? "Passed responses" : "תגובות שעברו את ההתנגדות";
     public static string NoPassedResponses => Language == AppLanguage.English ? "No passed responses yet." : "אין עדיין תגובות שעברו את ההתנגדות.";
     public static string NoWordsRecorded => Language == AppLanguage.English ? "No words recorded" : "לא תועדו מילים";
+    public static string ResponseEffectiveness => Language == AppLanguage.English
+        ? "Response effectiveness"
+        : "יעילות תגובות";
+    public static string NoResponsesRecorded => Language == AppLanguage.English
+        ? "No response uses recorded yet."
+        : "עדיין לא תועד שימוש בתגובות.";
+    public static string NoResponse => Language == AppLanguage.English ? "No response" : "ללא תגובה";
+    public static string ResponseEffectivenessCounts(int worked, int didntWork, double workedRate) =>
+        Language == AppLanguage.English
+            ? $"Worked: {worked}  |  Didn't work: {didntWork}  |  {workedRate:P0} worked"
+            : $"עבדה: {worked}  |  לא עבדה: {didntWork}  |  {workedRate:P0} הצלחה";
+    public static string LowData => Language == AppLanguage.English ? "Low data (fewer than 3 uses)" : "מעט נתונים (פחות מ-3 שימושים)";
+    public static string RenameResponse => Language == AppLanguage.English ? "Rename response" : "שינוי שם התגובה";
+    public static string ResponseText => Language == AppLanguage.English ? "Response text" : "טקסט התגובה";
+    public static string DeleteResponseTitle => Language == AppLanguage.English ? "Delete response" : "מחיקת תגובה";
+    public static string DeleteResponseMessage(string text, int eventCount) => Language == AppLanguage.English
+        ? $"Delete “{text}”? It will be unlinked from {eventCount} events. The events will be kept."
+        : $"למחוק את „{text}”? הקישור יוסר מ-{eventCount} אירועים. האירועים יישמרו.";
+    public static string Merge => Language == AppLanguage.English ? "Merge" : "מיזוג";
+    public static string MergeResponse => Language == AppLanguage.English ? "Merge response" : "מיזוג תגובה";
+    public static string NoMergeTargets => Language == AppLanguage.English
+        ? "There is no other response for this objection to merge into."
+        : "אין תגובה אחרת להתנגדות זו שאפשר למזג אליה.";
+    public static string MergeResponseMessage(string source, string target) => Language == AppLanguage.English
+        ? $"Merge “{source}” into “{target}”? All uses will move to the target response."
+        : $"למזג את „{source}” לתוך „{target}”? כל השימושים יעברו לתגובת היעד.";
+    public static string ResponseHistoryTitle(string response) => Language == AppLanguage.English
+        ? $"Response: {response}"
+        : $"תגובה: {response}";
+    public static string NoResponseHistory => Language == AppLanguage.English
+        ? "No history for this response."
+        : "אין היסטוריה לתגובה זו.";
     public static string CountsByLeadType => Language == AppLanguage.English ? "Counts by lead type" : "ספירות לפי סוג ליד";
     public static string ObjectionDetailDate(string date) => Language == AppLanguage.English ? $"Date: {date}" : $"תאריך: {date}";
     public static string ObjectionDetailLead(string name) => Language == AppLanguage.English ? $"Lead: {name}" : $"ליד: {name}";

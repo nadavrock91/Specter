@@ -174,7 +174,12 @@ public class ObjectionsPage : LocalizedContentPage
         };
         var tap = new TapGestureRecognizer();
         tap.Tapped += async (_, _) => await Navigation.PushAsync(
-            new ObjectionDetailPage(_clientDb, _username, summary.Objection));
+            new ObjectionDetailPage(
+                _clientDb,
+                _username,
+                summary.Objection,
+                _allLeadTypes,
+                _categoryId));
         card.GestureRecognizers.Add(tap);
         return card;
     }
@@ -212,7 +217,7 @@ public class ObjectionsPage : LocalizedContentPage
         TextColor = Colors.White
     };
 
-    private static Button CreateActionButton(string text) => new()
+    internal static Button CreateActionButton(string text) => new()
     {
         Text = text,
         FontSize = 11,
@@ -229,22 +234,28 @@ public class ObjectionDetailPage : LocalizedContentPage
     private readonly ClientDatabaseService _clientDb;
     private readonly string _username;
     private readonly Objection _objection;
+    private readonly bool _allLeadTypes;
+    private readonly int? _categoryId;
     private readonly VerticalStackLayout _content = new()
     {
         Padding = new Thickness(20),
         Spacing = 14
     };
-    private List<PassedObjectionDetail> _passedDetails = new();
+    private List<ObjectionResponseEffectiveness> _effectiveness = new();
     private List<ObjectionLeadTypeCount> _leadTypeCounts = new();
 
     public ObjectionDetailPage(
         ClientDatabaseService clientDb,
         string username,
-        Objection objection)
+        Objection objection,
+        bool allLeadTypes,
+        int? categoryId)
     {
         _clientDb = clientDb;
         _username = username;
         _objection = objection;
+        _allLeadTypes = allLeadTypes;
+        _categoryId = categoryId;
         BackgroundColor = Color.FromArgb("#1A1A2E");
         Content = new ScrollView { Content = _content };
         ApplyLocalizedStrings();
@@ -253,8 +264,8 @@ public class ObjectionDetailPage : LocalizedContentPage
     protected override async void OnAppearing()
     {
         base.OnAppearing();
-        _passedDetails = await _clientDb.GetPassedObjectionDetailsAsync(
-            _objection.Id, _username);
+        _effectiveness = await _clientDb.GetObjectionResponseEffectivenessAsync(
+            _objection.Id, _username, _allLeadTypes, _categoryId);
         _leadTypeCounts = await _clientDb.GetObjectionLeadTypeCountsAsync(
             _objection.Id, _username);
         Render();
@@ -277,12 +288,234 @@ public class ObjectionDetailPage : LocalizedContentPage
             });
         }
 
-        _content.Children.Add(CreateSectionHeading(AppStrings.PassedResponses));
-        if (_passedDetails.Count == 0)
+        _content.Children.Add(CreateSectionHeading(AppStrings.ResponseEffectiveness));
+        if (_effectiveness.Count == 0)
         {
             _content.Children.Add(new Label
             {
-                Text = AppStrings.NoPassedResponses,
+                Text = AppStrings.NoResponsesRecorded,
+                TextColor = Color.FromArgb("#AAAAAA")
+            });
+            return;
+        }
+
+        foreach (var effectiveness in _effectiveness)
+            _content.Children.Add(CreateEffectivenessCard(effectiveness));
+    }
+
+    private Frame CreateEffectivenessCard(ObjectionResponseEffectiveness effectiveness)
+    {
+        string responseText = effectiveness.Response?.Text ?? AppStrings.NoResponse;
+        var details = new VerticalStackLayout
+        {
+            Spacing = 5,
+            Children =
+            {
+                new Label
+                {
+                    Text = responseText,
+                    TextColor = Colors.White,
+                    FontSize = 16,
+                    FontAttributes = FontAttributes.Bold,
+                    LineBreakMode = LineBreakMode.WordWrap
+                },
+                new Label
+                {
+                    Text = AppStrings.ResponseEffectivenessCounts(
+                        effectiveness.WorkedCount,
+                        effectiveness.DidntWorkCount,
+                        effectiveness.WorkedRate),
+                    TextColor = Color.FromArgb("#90CAF9")
+                }
+            }
+        };
+        if (effectiveness.IsLowData)
+        {
+            details.Children.Add(new Label
+            {
+                Text = AppStrings.LowData,
+                TextColor = Color.FromArgb("#AAAAAA"),
+                FontSize = 12
+            });
+        }
+
+        if (effectiveness.Response != null)
+        {
+            var edit = ObjectionsPage.CreateActionButton(AppStrings.Edit);
+            edit.Clicked += async (_, _) => await RenameResponseAsync(effectiveness.Response);
+            var merge = ObjectionsPage.CreateActionButton(AppStrings.Merge);
+            merge.Clicked += async (_, _) => await MergeResponseAsync(effectiveness.Response);
+            var delete = ObjectionsPage.CreateActionButton(AppStrings.Delete);
+            delete.Clicked += async (_, _) => await DeleteResponseAsync(effectiveness.Response);
+            details.Children.Add(new HorizontalStackLayout
+            {
+                Spacing = 5,
+                Children = { edit, merge, delete }
+            });
+        }
+
+        var card = new Frame
+        {
+            BackgroundColor = Color.FromArgb("#24243A"),
+            BorderColor = Color.FromArgb("#424242"),
+            CornerRadius = 8,
+            Padding = new Thickness(12),
+            HasShadow = false,
+            Content = details
+        };
+        var tap = new TapGestureRecognizer();
+        tap.Tapped += async (_, _) => await Navigation.PushAsync(
+            new ObjectionResponseHistoryPage(
+                _clientDb,
+                _username,
+                _objection,
+                effectiveness.Response,
+                _allLeadTypes,
+                _categoryId));
+        card.GestureRecognizers.Add(tap);
+        return card;
+    }
+
+    private async Task RenameResponseAsync(ObjectionResponse response)
+    {
+        string? text = await DisplayPromptAsync(
+            AppStrings.RenameResponse,
+            AppStrings.ResponseText,
+            AppStrings.Save,
+            AppStrings.Cancel,
+            initialValue: response.Text);
+        if (string.IsNullOrWhiteSpace(text)) return;
+        await _clientDb.RenameObjectionResponseAsync(response.Id, _username, text);
+        await ReloadAsync();
+    }
+
+    private async Task DeleteResponseAsync(ObjectionResponse response)
+    {
+        int count = await _clientDb.GetObjectionResponseEventCountAsync(
+            response.Id, _username);
+        bool delete = await DisplayAlert(
+            AppStrings.DeleteResponseTitle,
+            AppStrings.DeleteResponseMessage(response.Text, count),
+            AppStrings.Delete,
+            AppStrings.Cancel);
+        if (!delete) return;
+        await _clientDb.DeleteObjectionResponseAsync(response.Id, _username);
+        await ReloadAsync();
+    }
+
+    private async Task MergeResponseAsync(ObjectionResponse source)
+    {
+        var targets = (await _clientDb.GetObjectionResponsesAsync(
+            _username, _objection.Id))
+            .Where(response => response.Id != source.Id)
+            .ToList();
+        if (targets.Count == 0)
+        {
+            await DisplayAlert(
+                AppStrings.MergeResponse,
+                AppStrings.NoMergeTargets,
+                AppStrings.Ok);
+            return;
+        }
+
+        string[] options = targets
+            .Select((response, index) => $"{index + 1}. {response.Text}")
+            .ToArray();
+        string? choice = await DisplayActionSheet(
+            AppStrings.MergeResponse,
+            AppStrings.Cancel,
+            null,
+            options);
+        int targetIndex = Array.IndexOf(options, choice);
+        if (targetIndex < 0) return;
+        var target = targets[targetIndex];
+        bool merge = await DisplayAlert(
+            AppStrings.MergeResponse,
+            AppStrings.MergeResponseMessage(source.Text, target.Text),
+            AppStrings.Merge,
+            AppStrings.Cancel);
+        if (!merge) return;
+        await _clientDb.MergeObjectionResponsesAsync(
+            source.Id, target.Id, _objection.Id, _username);
+        await ReloadAsync();
+    }
+
+    private async Task ReloadAsync()
+    {
+        _effectiveness = await _clientDb.GetObjectionResponseEffectivenessAsync(
+            _objection.Id, _username, _allLeadTypes, _categoryId);
+        _leadTypeCounts = await _clientDb.GetObjectionLeadTypeCountsAsync(
+            _objection.Id, _username);
+        Render();
+    }
+
+    private static Label CreateSectionHeading(string text) => new()
+    {
+        Text = text,
+        FontSize = 19,
+        FontAttributes = FontAttributes.Bold,
+        TextColor = Color.FromArgb("#1565C0")
+    };
+}
+
+public class ObjectionResponseHistoryPage : LocalizedContentPage
+{
+    private readonly ClientDatabaseService _clientDb;
+    private readonly string _username;
+    private readonly Objection _objection;
+    private readonly ObjectionResponse? _response;
+    private readonly bool _allLeadTypes;
+    private readonly int? _categoryId;
+    private readonly VerticalStackLayout _content = new()
+    {
+        Padding = new Thickness(20),
+        Spacing = 10
+    };
+    private List<ObjectionResponseHistory> _history = new();
+
+    public ObjectionResponseHistoryPage(
+        ClientDatabaseService clientDb,
+        string username,
+        Objection objection,
+        ObjectionResponse? response,
+        bool allLeadTypes,
+        int? categoryId)
+    {
+        _clientDb = clientDb;
+        _username = username;
+        _objection = objection;
+        _response = response;
+        _allLeadTypes = allLeadTypes;
+        _categoryId = categoryId;
+        BackgroundColor = Color.FromArgb("#1A1A2E");
+        Content = new ScrollView { Content = _content };
+        ApplyLocalizedStrings();
+    }
+
+    protected override async void OnAppearing()
+    {
+        base.OnAppearing();
+        _history = await _clientDb.GetObjectionResponseHistoryAsync(
+            _objection.Id,
+            _response?.Id,
+            _username,
+            _allLeadTypes,
+            _categoryId);
+        Render();
+    }
+
+    protected override void ApplyLocalizedStrings() => Render();
+
+    private void Render()
+    {
+        string responseText = _response?.Text ?? AppStrings.NoResponse;
+        Title = AppStrings.ResponseHistoryTitle(responseText);
+        _content.Children.Clear();
+        if (_history.Count == 0)
+        {
+            _content.Children.Add(new Label
+            {
+                Text = AppStrings.NoResponseHistory,
                 TextColor = Color.FromArgb("#AAAAAA")
             });
             return;
@@ -291,32 +524,37 @@ public class ObjectionDetailPage : LocalizedContentPage
         var culture = AppStrings.Language == AppLanguage.English
             ? System.Globalization.CultureInfo.GetCultureInfo("en-US")
             : System.Globalization.CultureInfo.GetCultureInfo("he-IL");
-        foreach (var detail in _passedDetails)
+        foreach (var history in _history)
         {
-            var cardContent = new VerticalStackLayout { Spacing = 5 };
-            cardContent.Children.Add(new Label
+            var cardContent = new VerticalStackLayout
             {
-                Text = string.IsNullOrEmpty(detail.Words)
-                    ? AppStrings.NoWordsRecorded
-                    : detail.Words,
-                TextColor = Colors.White,
-                FontSize = 15,
-                LineBreakMode = LineBreakMode.WordWrap
-            });
-            cardContent.Children.Add(new Label
-            {
-                Text = AppStrings.ObjectionDetailDate(
-                    detail.LoggedAt.ToLocalTime().ToString("g", culture)),
-                TextColor = Color.FromArgb("#90CAF9"),
-                FontSize = 12
-            });
-            if (!string.IsNullOrEmpty(detail.ClientName))
+                Spacing = 5,
+                Children =
+                {
+                    new Label
+                    {
+                        Text = history.Outcome == ObjectionOutcomes.Passed
+                            ? AppStrings.Worked
+                            : AppStrings.DidntWork,
+                        TextColor = Colors.White,
+                        FontAttributes = FontAttributes.Bold
+                    },
+                    new Label
+                    {
+                        Text = AppStrings.ObjectionDetailDate(
+                            history.LoggedAt.ToLocalTime().ToString("g", culture)),
+                        TextColor = Color.FromArgb("#90CAF9"),
+                        FontSize = 12
+                    }
+                }
+            };
+            if (!string.IsNullOrEmpty(history.ClientName))
             {
                 cardContent.Children.Add(new Label
                 {
                     Text = AppStrings.ObjectionDetailLead(AppStrings.PrivacyMode
-                        ? AppStrings.Mask(detail.ClientName)
-                        : detail.ClientName),
+                        ? AppStrings.Mask(history.ClientName)
+                        : history.ClientName),
                     TextColor = Color.FromArgb("#AAAAAA"),
                     FontSize = 12
                 });
@@ -332,12 +570,4 @@ public class ObjectionDetailPage : LocalizedContentPage
             });
         }
     }
-
-    private static Label CreateSectionHeading(string text) => new()
-    {
-        Text = text,
-        FontSize = 19,
-        FontAttributes = FontAttributes.Bold,
-        TextColor = Color.FromArgb("#1565C0")
-    };
 }

@@ -10,37 +10,36 @@ public class LogObjectionsPage : LocalizedContentPage
     private readonly Label _leadTypeLabel = CreateHeading();
     private readonly Label _linkLeadLabel = CreateHeading();
     private readonly Label _objectionLabel = CreateHeading();
+    private readonly Label _responseLabel = CreateHeading();
     private readonly Label _outcomeLabel = CreateHeading();
-    private readonly Label _wordsLabel = CreateHeading();
     private readonly Label _pendingLabel = CreateHeading();
     private readonly Label _linkedLeadLabel = CreateSecondaryLabel();
     private readonly Label _selectedObjectionLabel = CreateSecondaryLabel();
+    private readonly Label _objectionSelectionHint = CreateSecondaryLabel();
+    private readonly Label _selectedResponseLabel = CreateSecondaryLabel();
     private readonly Label _savedStatusLabel = CreateSecondaryLabel();
     private readonly Picker _categoryPicker = CreatePicker();
     private readonly Picker _outcomePicker = CreatePicker();
     private readonly Entry _leadSearch = CreateEntry();
     private readonly Entry _objectionSearch = CreateEntry();
-    private readonly Editor _wordsEditor = new()
-    {
-        AutoSize = EditorAutoSizeOption.TextChanges,
-        MinimumHeightRequest = 80,
-        BackgroundColor = Color.FromArgb("#2A2A3E"),
-        TextColor = Colors.White,
-        PlaceholderColor = Color.FromArgb("#888888")
-    };
+    private readonly Entry _responseSearch = CreateEntry();
     private readonly VerticalStackLayout _leadResults = new() { Spacing = 6 };
     private readonly VerticalStackLayout _objectionResults = new() { Spacing = 6 };
+    private readonly VerticalStackLayout _responseResults = new() { Spacing = 6 };
     private readonly VerticalStackLayout _pendingList = new() { Spacing = 8 };
     private readonly Button _clearLeadButton = CreateSecondaryButton();
     private readonly Button _newCategoryButton = CreateSecondaryButton();
     private readonly Button _addTypedObjectionButton = CreatePrimaryButton();
+    private readonly Button _addTypedResponseButton = CreatePrimaryButton();
     private readonly Button _addToCallButton = CreatePrimaryButton();
     private readonly Button _saveCallButton = CreatePrimaryButton();
     private List<ClientCategory> _categories = new();
     private List<Client> _clients = new();
     private List<Objection> _objections = new();
-    private readonly List<(Objection Objection, string Outcome, string Words)> _pending = new();
+    private List<ObjectionResponse> _responses = new();
+    private readonly List<(Objection Objection, ObjectionResponse? Response, string Outcome)> _pending = new();
     private Objection? _selectedObjection;
+    private ObjectionResponse? _selectedResponse;
     private Client? _linkedClient;
     private int? _selectedCategoryId;
     private string? _selectedOutcome = ObjectionOutcomes.Lost;
@@ -55,6 +54,7 @@ public class LogObjectionsPage : LocalizedContentPage
 
         _leadSearch.TextChanged += (_, _) => RenderLeadResults();
         _objectionSearch.TextChanged += (_, _) => RenderObjectionResults();
+        _responseSearch.TextChanged += (_, _) => RenderResponseResults();
         _categoryPicker.SelectedIndexChanged += (_, _) =>
         {
             if (_updatingPickers) return;
@@ -81,6 +81,7 @@ public class LogObjectionsPage : LocalizedContentPage
         };
         _newCategoryButton.Clicked += async (_, _) => await AddCategoryAsync();
         _addTypedObjectionButton.Clicked += async (_, _) => await AddTypedObjectionAsync();
+        _addTypedResponseButton.Clicked += async (_, _) => await AddTypedResponseAsync();
         _addToCallButton.Clicked += (_, _) => AddPendingEvent();
         _saveCallButton.Clicked += async (_, _) => await SaveCallAsync();
 
@@ -116,13 +117,17 @@ public class LogObjectionsPage : LocalizedContentPage
                     },
                     _objectionLabel,
                     _objectionSearch,
+                    _objectionSelectionHint,
                     _objectionResults,
                     _addTypedObjectionButton,
                     _selectedObjectionLabel,
+                    _responseLabel,
+                    _responseSearch,
+                    _responseResults,
+                    _addTypedResponseButton,
+                    _selectedResponseLabel,
                     _outcomeLabel,
                     _outcomePicker,
-                    _wordsLabel,
-                    _wordsEditor,
                     _addToCallButton,
                     _pendingLabel,
                     _pendingList,
@@ -146,12 +151,13 @@ public class LogObjectionsPage : LocalizedContentPage
         _leadTypeLabel.Text = AppStrings.LeadType;
         _linkLeadLabel.Text = AppStrings.LinkToLead;
         _objectionLabel.Text = AppStrings.ObjectionsTitle;
+        _responseLabel.Text = AppStrings.Response;
         _outcomeLabel.Text = AppStrings.Outcome;
-        _wordsLabel.Text = AppStrings.WordsUsed;
         _pendingLabel.Text = AppStrings.PendingObjections;
         _leadSearch.Placeholder = AppStrings.SearchLeadsPlaceholder;
         _objectionSearch.Placeholder = AppStrings.ObjectionSearchPlaceholder;
-        _wordsEditor.Placeholder = AppStrings.WordsUsedPlaceholder;
+        _responseSearch.Placeholder = AppStrings.ResponseSearchPlaceholder;
+        _objectionSelectionHint.Text = AppStrings.TapObjectionToSelect;
         _clearLeadButton.Text = AppStrings.ClearLeadLink;
         _newCategoryButton.Text = AppStrings.NewLeadType;
         _addToCallButton.Text = AppStrings.AddObjectionToCall;
@@ -161,6 +167,7 @@ public class LogObjectionsPage : LocalizedContentPage
         RenderLeadSelection();
         RenderLeadResults();
         RenderObjectionResults();
+        RenderResponseResults();
         RenderPendingEvents();
         UpdateOutcomeState();
     }
@@ -186,8 +193,8 @@ public class LogObjectionsPage : LocalizedContentPage
         _categoryPicker.SelectedIndex = categoryIndex < 0 ? 0 : categoryIndex;
 
         _outcomePicker.Items.Clear();
-        _outcomePicker.Items.Add(AppStrings.Lost);
-        _outcomePicker.Items.Add(AppStrings.Passed);
+        _outcomePicker.Items.Add(AppStrings.DidntWork);
+        _outcomePicker.Items.Add(AppStrings.Worked);
         _outcomePicker.SelectedIndex = _selectedOutcome switch
         {
             ObjectionOutcomes.Lost => 0,
@@ -247,13 +254,13 @@ public class LogObjectionsPage : LocalizedContentPage
             ObjectionSearch.Matches(objection.Text, query)))
         {
             var button = CreateResultButton(objection.Text);
-            button.Clicked += (_, _) => SelectObjection(objection);
+            button.Clicked += async (_, _) => await SelectObjectionAsync(objection);
             _objectionResults.Children.Add(button);
         }
 
         bool hasTypedText = !string.IsNullOrWhiteSpace(query);
         bool hasExactMatch = _objections.Any(objection =>
-            string.Equals(objection.Text.Trim(), query.Trim(), StringComparison.OrdinalIgnoreCase));
+            ObjectionSearch.IsExactMatch(objection.Text, query));
         _addTypedObjectionButton.IsVisible = hasTypedText && !hasExactMatch;
         _addTypedObjectionButton.IsEnabled = hasTypedText;
         _addTypedObjectionButton.Text = AppStrings.AddTypedObjection(query);
@@ -265,23 +272,67 @@ public class LogObjectionsPage : LocalizedContentPage
         if (string.IsNullOrWhiteSpace(text)) return;
         var objection = await _clientDb.AddObjectionAsync(_username, text);
         _objections = await _clientDb.GetObjectionsAsync(_username);
-        SelectObjection(objection);
+        await SelectObjectionAsync(objection);
         RenderObjectionResults();
     }
 
-    private void SelectObjection(Objection objection)
+    private async Task SelectObjectionAsync(Objection objection)
     {
         _selectedObjection = objection;
+        _selectedResponse = null;
+        _responseSearch.Text = "";
+        _responses = await _clientDb.GetObjectionResponsesAsync(_username, objection.Id);
         _selectedObjectionLabel.Text = AppStrings.SelectedObjection(objection.Text);
         _selectedObjectionLabel.IsVisible = true;
+        _selectedResponseLabel.IsVisible = false;
+        RenderResponseResults();
         UpdateAddButton();
+    }
+
+    private void RenderResponseResults()
+    {
+        _responseResults.Children.Clear();
+        bool hasObjection = _selectedObjection != null;
+        _responseSearch.IsEnabled = hasObjection;
+        string query = _responseSearch.Text ?? "";
+        foreach (var response in _responses.Where(response =>
+            ObjectionSearch.Matches(response.Text, query)))
+        {
+            var button = CreateResultButton(response.Text);
+            button.Clicked += (_, _) => SelectResponse(response);
+            _responseResults.Children.Add(button);
+        }
+
+        bool hasTypedText = hasObjection && !string.IsNullOrWhiteSpace(query);
+        bool hasExactMatch = _responses.Any(response =>
+            ObjectionSearch.IsExactMatch(response.Text, query));
+        _addTypedResponseButton.IsVisible = hasTypedText && !hasExactMatch;
+        _addTypedResponseButton.IsEnabled = hasTypedText;
+        _addTypedResponseButton.Text = AppStrings.AddTypedResponse(query);
+    }
+
+    private async Task AddTypedResponseAsync()
+    {
+        if (_selectedObjection == null) return;
+        string text = _responseSearch.Text ?? "";
+        if (string.IsNullOrWhiteSpace(text)) return;
+        var response = await _clientDb.AddObjectionResponseAsync(
+            _username, _selectedObjection.Id, text);
+        _responses = await _clientDb.GetObjectionResponsesAsync(
+            _username, _selectedObjection.Id);
+        SelectResponse(response);
+        RenderResponseResults();
+    }
+
+    private void SelectResponse(ObjectionResponse response)
+    {
+        _selectedResponse = response;
+        _selectedResponseLabel.Text = AppStrings.SelectedResponse(response.Text);
+        _selectedResponseLabel.IsVisible = true;
     }
 
     private void UpdateOutcomeState()
     {
-        bool passed = _selectedOutcome == ObjectionOutcomes.Passed;
-        _wordsLabel.IsVisible = passed;
-        _wordsEditor.IsVisible = passed;
         UpdateAddButton();
     }
 
@@ -294,13 +345,16 @@ public class LogObjectionsPage : LocalizedContentPage
         if (_selectedObjection == null || _selectedOutcome == null) return;
         _pending.Add((
             _selectedObjection,
-            _selectedOutcome,
-            _selectedOutcome == ObjectionOutcomes.Passed ? _wordsEditor.Text ?? "" : ""));
+            _selectedResponse,
+            _selectedOutcome));
         _selectedObjection = null;
+        _selectedResponse = null;
+        _responses.Clear();
         _selectedOutcome = ObjectionOutcomes.Lost;
         _objectionSearch.Text = "";
-        _wordsEditor.Text = "";
+        _responseSearch.Text = "";
         _selectedObjectionLabel.IsVisible = false;
+        _selectedResponseLabel.IsVisible = false;
         PopulatePickers();
         UpdateOutcomeState();
         RenderPendingEvents();
@@ -312,8 +366,8 @@ public class LogObjectionsPage : LocalizedContentPage
         foreach (var pending in _pending)
         {
             string outcome = pending.Outcome == ObjectionOutcomes.Lost
-                ? AppStrings.Lost
-                : AppStrings.Passed;
+                ? AppStrings.DidntWork
+                : AppStrings.Worked;
             _pendingList.Children.Add(new Frame
             {
                 BackgroundColor = Color.FromArgb("#24243A"),
@@ -324,7 +378,9 @@ public class LogObjectionsPage : LocalizedContentPage
                 Content = new Label
                 {
                     Text = AppStrings.PendingObjection(
-                        pending.Objection.Text, outcome, pending.Words),
+                        pending.Objection.Text,
+                        pending.Response?.Text ?? AppStrings.NoResponse,
+                        outcome),
                     TextColor = Colors.White
                 }
             });
@@ -341,8 +397,9 @@ public class LogObjectionsPage : LocalizedContentPage
             _linkedClient?.Id,
             _pending.Select(pending => new PendingObjectionEvent(
                 pending.Objection.Id,
+                pending.Response?.Id,
                 pending.Outcome,
-                pending.Words)).ToList());
+                pending.Response?.Text ?? "")).ToList());
         ResetForNextCall();
     }
 
@@ -350,13 +407,16 @@ public class LogObjectionsPage : LocalizedContentPage
     {
         _pending.Clear();
         _selectedObjection = null;
+        _selectedResponse = null;
+        _responses.Clear();
         _selectedOutcome = ObjectionOutcomes.Lost;
         _selectedCategoryId = null;
         _linkedClient = null;
         _leadSearch.Text = "";
         _objectionSearch.Text = "";
-        _wordsEditor.Text = "";
+        _responseSearch.Text = "";
         _selectedObjectionLabel.IsVisible = false;
+        _selectedResponseLabel.IsVisible = false;
         _showSavedStatus = true;
         ApplyLocalizedStrings();
     }

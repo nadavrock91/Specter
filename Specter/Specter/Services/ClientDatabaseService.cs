@@ -104,7 +104,15 @@ public class ClientDatabaseService
                 conn.CreateTable<ShiftChecklistSectionStyle>();
                 conn.CreateTable<Objection>();
                 conn.CreateTable<ObjectionCall>();
+                conn.CreateTable<ObjectionResponse>();
+                var objectionEventColumns = conn.GetTableInfo("objection_events");
+                bool addedResponseId = objectionEventColumns.Count > 0 &&
+                    !objectionEventColumns.Any(c => c.Name == nameof(ObjectionEvent.ResponseId));
+                if (addedResponseId)
+                    conn.Execute("ALTER TABLE objection_events ADD COLUMN ResponseId INTEGER");
                 conn.CreateTable<ObjectionEvent>();
+                if (addedResponseId)
+                    MigrateObjectionResponses(conn);
                 conn.CreateTable<Client>();
             });
             try { await _db.ExecuteAsync("ALTER TABLE clients ADD COLUMN LastCalledDate TEXT"); } catch { }
@@ -116,6 +124,39 @@ public class ClientDatabaseService
         finally
         {
             _initLock.Release();
+        }
+    }
+
+    private static void MigrateObjectionResponses(SQLiteConnection conn)
+    {
+        var responses = conn.Table<ObjectionResponse>().ToList();
+        var events = conn.Table<ObjectionEvent>()
+            .Where(objectionEvent => objectionEvent.ResponseId == null)
+            .ToList()
+            .Where(objectionEvent => !string.IsNullOrWhiteSpace(objectionEvent.Words));
+
+        foreach (var objectionEvent in events)
+        {
+            string text = objectionEvent.Words.Trim();
+            var response = responses.FirstOrDefault(candidate =>
+                candidate.Username == objectionEvent.Username &&
+                candidate.ObjectionId == objectionEvent.ObjectionId &&
+                ObjectionSearch.IsExactMatch(candidate.Text, text));
+            if (response == null)
+            {
+                response = new ObjectionResponse
+                {
+                    Username = objectionEvent.Username,
+                    ObjectionId = objectionEvent.ObjectionId,
+                    Text = text,
+                    CreatedAt = DateTime.UtcNow
+                };
+                conn.Insert(response);
+                responses.Add(response);
+            }
+
+            objectionEvent.ResponseId = response.Id;
+            conn.Update(objectionEvent);
         }
     }
 
@@ -666,6 +707,108 @@ public class ClientDatabaseService
         return objection;
     }
 
+    public async Task<List<ObjectionResponse>> GetObjectionResponsesAsync(
+        string username,
+        int objectionId)
+    {
+        var conn = await GetConnectionAsync();
+        return await conn.Table<ObjectionResponse>()
+            .Where(response =>
+                response.Username == username &&
+                response.ObjectionId == objectionId)
+            .OrderBy(response => response.Text)
+            .ToListAsync();
+    }
+
+    public async Task<ObjectionResponse> AddObjectionResponseAsync(
+        string username,
+        int objectionId,
+        string text)
+    {
+        var conn = await GetConnectionAsync();
+        var responses = await conn.Table<ObjectionResponse>()
+            .Where(response =>
+                response.Username == username &&
+                response.ObjectionId == objectionId)
+            .ToListAsync();
+        var existing = responses.FirstOrDefault(response =>
+            ObjectionSearch.IsExactMatch(response.Text, text));
+        if (existing != null) return existing;
+
+        var response = new ObjectionResponse
+        {
+            Username = username,
+            ObjectionId = objectionId,
+            Text = text.Trim(),
+            CreatedAt = DateTime.UtcNow
+        };
+        await conn.InsertAsync(response);
+        return response;
+    }
+
+    public async Task RenameObjectionResponseAsync(
+        int responseId,
+        string username,
+        string text)
+    {
+        var conn = await GetConnectionAsync();
+        await conn.ExecuteAsync(
+            "UPDATE objection_responses SET Text = ? WHERE Id = ? AND Username = ?",
+            text.Trim(), responseId, username);
+    }
+
+    public async Task<int> GetObjectionResponseEventCountAsync(
+        int responseId,
+        string username)
+    {
+        var conn = await GetConnectionAsync();
+        return await conn.Table<ObjectionEvent>()
+            .Where(objectionEvent =>
+                objectionEvent.Username == username &&
+                objectionEvent.ResponseId == responseId)
+            .CountAsync();
+    }
+
+    public async Task DeleteObjectionResponseAsync(int responseId, string username)
+    {
+        var conn = await GetConnectionAsync();
+        await conn.RunInTransactionAsync(database =>
+        {
+            database.Execute(
+                "UPDATE objection_events SET ResponseId = NULL WHERE ResponseId = ? AND Username = ?",
+                responseId, username);
+            database.Execute(
+                "DELETE FROM objection_responses WHERE Id = ? AND Username = ?",
+                responseId, username);
+        });
+    }
+
+    public async Task MergeObjectionResponsesAsync(
+        int sourceResponseId,
+        int targetResponseId,
+        int objectionId,
+        string username)
+    {
+        var conn = await GetConnectionAsync();
+        await conn.RunInTransactionAsync(database =>
+        {
+            int sourceCount = database.ExecuteScalar<int>(
+                "SELECT COUNT(*) FROM objection_responses WHERE Id = ? AND ObjectionId = ? AND Username = ?",
+                sourceResponseId, objectionId, username);
+            int targetCount = database.ExecuteScalar<int>(
+                "SELECT COUNT(*) FROM objection_responses WHERE Id = ? AND ObjectionId = ? AND Username = ?",
+                targetResponseId, objectionId, username);
+            if (sourceCount == 0 || targetCount == 0) return;
+
+            database.Execute(
+                "UPDATE objection_events SET ResponseId = ? WHERE ResponseId = ? AND Username = ?",
+                targetResponseId, sourceResponseId, username);
+            database.Execute(
+                "DELETE FROM objection_responses WHERE Id = ? AND Username = ?",
+                sourceResponseId, username);
+        });
+    }
+
     public async Task RenameObjectionAsync(
         int objectionId,
         string username,
@@ -696,6 +839,9 @@ public class ClientDatabaseService
         {
             database.Execute(
                 "DELETE FROM objection_events WHERE ObjectionId = ? AND Username = ?",
+                objectionId, username);
+            database.Execute(
+                "DELETE FROM objection_responses WHERE ObjectionId = ? AND Username = ?",
                 objectionId, username);
             database.Execute(
                 "DELETE FROM objections WHERE Id = ? AND Username = ?",
@@ -730,6 +876,7 @@ public class ClientDatabaseService
                     Username = username,
                     CallId = call.Id,
                     ObjectionId = pendingEvent.ObjectionId,
+                    ResponseId = pendingEvent.ResponseId,
                     Outcome = pendingEvent.Outcome,
                     Words = pendingEvent.Words
                 });
@@ -791,16 +938,62 @@ public class ClientDatabaseService
             .ToList();
     }
 
-    public async Task<List<PassedObjectionDetail>> GetPassedObjectionDetailsAsync(
+    public async Task<List<ObjectionResponseEffectiveness>> GetObjectionResponseEffectivenessAsync(
         int objectionId,
-        string username)
+        string username,
+        bool allLeadTypes,
+        int? categoryId)
+    {
+        var conn = await GetConnectionAsync();
+        var events = await conn.Table<ObjectionEvent>()
+            .Where(objectionEvent =>
+                objectionEvent.Username == username &&
+                objectionEvent.ObjectionId == objectionId)
+            .ToListAsync();
+        var calls = await conn.Table<ObjectionCall>()
+            .Where(call => call.Username == username)
+            .ToListAsync();
+        if (!allLeadTypes)
+        {
+            var includedCallIds = calls
+                .Where(call => call.CategoryId == categoryId)
+                .Select(call => call.Id)
+                .ToHashSet();
+            events = events
+                .Where(objectionEvent => includedCallIds.Contains(objectionEvent.CallId))
+                .ToList();
+        }
+        var responses = (await GetObjectionResponsesAsync(username, objectionId))
+            .ToDictionary(response => response.Id);
+
+        return events
+            .GroupBy(objectionEvent => objectionEvent.ResponseId)
+            .Select(group => new ObjectionResponseEffectiveness(
+                group.Key.HasValue && responses.TryGetValue(group.Key.Value, out var response)
+                    ? response
+                    : null,
+                group.Count(objectionEvent => objectionEvent.Outcome == ObjectionOutcomes.Passed),
+                group.Count(objectionEvent => objectionEvent.Outcome == ObjectionOutcomes.Lost)))
+            .OrderBy(effectiveness => effectiveness.IsLowData)
+            .ThenByDescending(effectiveness => effectiveness.WorkedRate)
+            .ThenByDescending(effectiveness => effectiveness.TotalCount)
+            .ThenBy(effectiveness => effectiveness.Response?.Text, StringComparer.OrdinalIgnoreCase)
+            .ToList();
+    }
+
+    public async Task<List<ObjectionResponseHistory>> GetObjectionResponseHistoryAsync(
+        int objectionId,
+        int? responseId,
+        string username,
+        bool allLeadTypes,
+        int? categoryId)
     {
         var conn = await GetConnectionAsync();
         var events = await conn.Table<ObjectionEvent>()
             .Where(objectionEvent =>
                 objectionEvent.Username == username &&
                 objectionEvent.ObjectionId == objectionId &&
-                objectionEvent.Outcome == ObjectionOutcomes.Passed)
+                objectionEvent.ResponseId == responseId)
             .ToListAsync();
         var calls = (await conn.Table<ObjectionCall>()
             .Where(call => call.Username == username)
@@ -812,7 +1005,8 @@ public class ClientDatabaseService
             .ToDictionary(client => client.Id);
 
         return events
-            .Where(objectionEvent => calls.ContainsKey(objectionEvent.CallId))
+            .Where(objectionEvent => calls.TryGetValue(objectionEvent.CallId, out var call) &&
+                (allLeadTypes || call.CategoryId == categoryId))
             .Select(objectionEvent =>
             {
                 var call = calls[objectionEvent.CallId];
@@ -820,9 +1014,12 @@ public class ClientDatabaseService
                     clients.TryGetValue(call.ClientId.Value, out var client)
                         ? client.Name
                         : null;
-                return new PassedObjectionDetail(call.LoggedAt, objectionEvent.Words, clientName);
+                return new ObjectionResponseHistory(
+                    call.LoggedAt,
+                    objectionEvent.Outcome,
+                    clientName);
             })
-            .OrderByDescending(detail => detail.LoggedAt)
+            .OrderByDescending(history => history.LoggedAt)
             .ToList();
     }
 

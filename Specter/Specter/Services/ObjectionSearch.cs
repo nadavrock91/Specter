@@ -8,4 +8,10 @@ public static class ObjectionSearch
 
     public static bool MatchesAny(string? query, params string?[] values) =>
         string.IsNullOrWhiteSpace(query) || values.Any(value => Matches(value, query));
+
+    public static bool IsExactMatch(string? value, string? query) =>
+        string.Equals(
+            value?.Trim(),
+            query?.Trim(),
+            StringComparison.OrdinalIgnoreCase);
 }
