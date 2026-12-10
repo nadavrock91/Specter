@@ -19,6 +19,9 @@ public class Client
     public DateTime? ArchivedAt { get; set; } = null;
     public bool IsExpired { get; set; } = false;
     public DateTime? ExpiredAt { get; set; } = null;
+    public int? LookoutId { get; set; } = null;
+    public DateTime? LookoutAddedAt { get; set; } = null;
+    public string LookoutNote { get; set; } = "";
     public string ArchiveOutcome { get; set; } = "";
     public string SaleConducs { get; set; } = "";
     public int CallAttemptCount { get; set; } = 0;

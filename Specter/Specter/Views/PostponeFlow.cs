@@ -34,7 +34,15 @@ public static class PostponeFlow
         if (newDate == null)
             return false;
 
-        if (client.IsExpired)
+        if (client.LookoutId.HasValue)
+        {
+            await db.RemoveClientFromLookoutAsync(
+                client.Id, client.Username, newDate.Value);
+            client.LookoutId = null;
+            client.LookoutAddedAt = null;
+            client.LookoutNote = "";
+        }
+        else if (client.IsExpired)
         {
             await db.RestoreExpiredClientAsync(
                 client.Id, client.Username, newDate.Value);

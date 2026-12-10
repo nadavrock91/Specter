@@ -81,6 +81,12 @@ public class ClientDatabaseService
                     conn.Execute("ALTER TABLE clients ADD COLUMN IsExpired INTEGER NOT NULL DEFAULT 0");
                 if (columns.Count > 0 && !columns.Any(c => c.Name == "ExpiredAt"))
                     conn.Execute("ALTER TABLE clients ADD COLUMN ExpiredAt TEXT");
+                if (columns.Count > 0 && !columns.Any(c => c.Name == nameof(Client.LookoutId)))
+                    conn.Execute("ALTER TABLE clients ADD COLUMN LookoutId INTEGER");
+                if (columns.Count > 0 && !columns.Any(c => c.Name == nameof(Client.LookoutAddedAt)))
+                    conn.Execute("ALTER TABLE clients ADD COLUMN LookoutAddedAt TEXT");
+                if (columns.Count > 0 && !columns.Any(c => c.Name == nameof(Client.LookoutNote)))
+                    conn.Execute("ALTER TABLE clients ADD COLUMN LookoutNote TEXT NOT NULL DEFAULT ''");
                 // Category table
                 conn.CreateTable<ClientCategory>();
                 // Category FK migration on clients
@@ -113,6 +119,7 @@ public class ClientDatabaseService
                 conn.CreateTable<ObjectionEvent>();
                 if (addedResponseId)
                     MigrateObjectionResponses(conn);
+                conn.CreateTable<Lookout>();
                 conn.CreateTable<Client>();
             });
             try { await _db.ExecuteAsync("ALTER TABLE clients ADD COLUMN LastCalledDate TEXT"); } catch { }
@@ -193,7 +200,10 @@ public class ClientDatabaseService
     {
         var conn = await GetConnectionAsync();
         return await conn.Table<Client>()
-            .Where(c => c.Username == username && !c.IsArchived && !c.IsExpired)
+            .Where(c => c.Username == username &&
+                        !c.IsArchived &&
+                        !c.IsExpired &&
+                        c.LookoutId == null)
             .OrderByDescending(c => c.CreatedAt)
             .ToListAsync();
     }
@@ -202,7 +212,10 @@ public class ClientDatabaseService
     {
         var conn = await GetConnectionAsync();
         return await conn.Table<Client>()
-            .Where(c => c.Username == username && !c.IsArchived && !c.IsExpired)
+            .Where(c => c.Username == username &&
+                        !c.IsArchived &&
+                        !c.IsExpired &&
+                        c.LookoutId == null)
             .ToListAsync();
     }
 
@@ -216,6 +229,7 @@ public class ClientDatabaseService
             .Where(c => c.Username == username &&
                         !c.IsArchived &&
                         !c.IsExpired &&
+                        c.LookoutId == null &&
                         c.ScheduledDate != null)
             .ToListAsync();
 
@@ -240,7 +254,8 @@ public class ClientDatabaseService
         return await conn.Table<Client>()
             .Where(c => c.Username == username &&
                         !c.IsArchived &&
-                        c.IsExpired)
+                        c.IsExpired &&
+                        c.LookoutId == null)
             .OrderByDescending(c => c.ExpiredAt)
             .ToListAsync();
     }
@@ -258,6 +273,7 @@ public class ClientDatabaseService
             .Where(c => c.Username == username &&
                         !c.IsArchived &&
                         !c.IsExpired &&
+                        c.LookoutId == null &&
                         c.ScheduledDate != null)
             .ToListAsync();
         var toExpire = candidates
@@ -292,6 +308,9 @@ public class ClientDatabaseService
         client.ArchivedAt = DateTime.UtcNow;
         client.IsExpired = false;
         client.ExpiredAt = null;
+        client.LookoutId = null;
+        client.LookoutAddedAt = null;
+        client.LookoutNote = "";
         client.ScheduledDate = null;
         client.ArchiveOutcome = outcome;
         await conn.UpdateAsync(client);
@@ -301,7 +320,7 @@ public class ClientDatabaseService
     {
         var conn = await GetConnectionAsync();
         await conn.ExecuteAsync(
-            "UPDATE clients SET IsArchived = 0, ArchivedAt = NULL, IsExpired = 0, ExpiredAt = NULL, ArchiveOutcome = '', ScheduledDate = ?, SaleConducs = '', UpdatedAt = ? WHERE Id = ? AND Username = ?",
+            "UPDATE clients SET IsArchived = 0, ArchivedAt = NULL, IsExpired = 0, ExpiredAt = NULL, LookoutId = NULL, LookoutAddedAt = NULL, LookoutNote = '', ArchiveOutcome = '', ScheduledDate = ?, SaleConducs = '', UpdatedAt = ? WHERE Id = ? AND Username = ?",
             scheduledDate.Date, DateTime.UtcNow, id, username);
     }
 
@@ -312,8 +331,171 @@ public class ClientDatabaseService
     {
         var conn = await GetConnectionAsync();
         await conn.ExecuteAsync(
-            "UPDATE clients SET IsExpired = 0, ExpiredAt = NULL, ScheduledDate = ?, UpdatedAt = ? WHERE Id = ? AND Username = ? AND IsArchived = 0",
+            "UPDATE clients SET IsExpired = 0, ExpiredAt = NULL, LookoutId = NULL, LookoutAddedAt = NULL, LookoutNote = '', ScheduledDate = ?, UpdatedAt = ? WHERE Id = ? AND Username = ? AND IsArchived = 0",
             scheduledDate.Date, DateTime.UtcNow, id, username);
+    }
+
+    public async Task<List<Lookout>> GetLookoutsAsync(string username)
+    {
+        var conn = await GetConnectionAsync();
+        var lookouts = await conn.Table<Lookout>()
+            .Where(lookout => lookout.Username == username)
+            .ToListAsync();
+        return lookouts
+            .OrderBy(lookout => lookout.SortOrder)
+            .ThenBy(lookout => lookout.Id)
+            .ToList();
+    }
+
+    public async Task<List<LookoutSummary>> GetLookoutSummariesAsync(string username)
+    {
+        var lookouts = await GetLookoutsAsync(username);
+        var conn = await GetConnectionAsync();
+        var parkedClients = await conn.Table<Client>()
+            .Where(client =>
+                client.Username == username &&
+                !client.IsArchived &&
+                client.LookoutId != null)
+            .ToListAsync();
+        return lookouts
+            .Select(lookout => new LookoutSummary(
+                lookout,
+                parkedClients.Count(client => client.LookoutId == lookout.Id)))
+            .ToList();
+    }
+
+    public async Task<Lookout> AddLookoutAsync(
+        string username,
+        string name,
+        string description)
+    {
+        var conn = await GetConnectionAsync();
+        var existing = await conn.Table<Lookout>()
+            .Where(lookout => lookout.Username == username)
+            .ToListAsync();
+        var lookout = new Lookout
+        {
+            Username = username,
+            Name = name,
+            Description = description,
+            SortOrder = existing.Count == 0
+                ? 0
+                : existing.Max(candidate => candidate.SortOrder) + 1,
+            CreatedAt = DateTime.UtcNow
+        };
+        await conn.InsertAsync(lookout);
+        return lookout;
+    }
+
+    public async Task UpdateLookoutAsync(
+        int lookoutId,
+        string username,
+        string name,
+        string description)
+    {
+        var conn = await GetConnectionAsync();
+        await conn.ExecuteAsync(
+            "UPDATE lookouts SET Name = ?, Description = ? WHERE Id = ? AND Username = ?",
+            name, description, lookoutId, username);
+    }
+
+    public async Task MoveLookoutAsync(
+        int lookoutId,
+        string username,
+        int direction)
+    {
+        var conn = await GetConnectionAsync();
+        var lookouts = (await GetLookoutsAsync(username)).ToList();
+        int index = lookouts.FindIndex(lookout => lookout.Id == lookoutId);
+        int targetIndex = index + direction;
+        if (index < 0 || targetIndex < 0 || targetIndex >= lookouts.Count)
+            return;
+
+        var lookout = lookouts[index];
+        var target = lookouts[targetIndex];
+        int order = lookout.SortOrder;
+        lookout.SortOrder = target.SortOrder;
+        target.SortOrder = order;
+        if (lookout.SortOrder == target.SortOrder)
+        {
+            lookout.SortOrder = targetIndex;
+            target.SortOrder = index;
+        }
+        await conn.RunInTransactionAsync(database =>
+        {
+            database.Update(lookout);
+            database.Update(target);
+        });
+    }
+
+    public async Task<List<Client>> GetLookoutClientsAsync(
+        int lookoutId,
+        string username)
+    {
+        var conn = await GetConnectionAsync();
+        return await conn.Table<Client>()
+            .Where(client =>
+                client.Username == username &&
+                !client.IsArchived &&
+                client.LookoutId == lookoutId)
+            .OrderBy(client => client.LookoutAddedAt)
+            .ToListAsync();
+    }
+
+    public async Task<bool> PutClientInLookoutAsync(
+        int clientId,
+        string username,
+        int lookoutId,
+        string note)
+    {
+        var conn = await GetConnectionAsync();
+        int lookoutCount = await conn.Table<Lookout>()
+            .Where(lookout => lookout.Id == lookoutId && lookout.Username == username)
+            .CountAsync();
+        if (lookoutCount == 0) return false;
+
+        int changed = await conn.ExecuteAsync(
+            "UPDATE clients SET LookoutId = ?, LookoutAddedAt = ?, LookoutNote = ?, ScheduledDate = NULL, IsExpired = 0, ExpiredAt = NULL, UpdatedAt = ? WHERE Id = ? AND Username = ? AND IsArchived = 0",
+            lookoutId, DateTime.UtcNow, note, DateTime.UtcNow, clientId, username);
+        return changed == 1;
+    }
+
+    public async Task RemoveClientFromLookoutAsync(
+        int clientId,
+        string username,
+        DateTime? scheduledDate = null)
+    {
+        var conn = await GetConnectionAsync();
+        await conn.ExecuteAsync(
+            "UPDATE clients SET LookoutId = NULL, LookoutAddedAt = NULL, LookoutNote = '', ScheduledDate = ?, IsExpired = 0, ExpiredAt = NULL, UpdatedAt = ? WHERE Id = ? AND Username = ? AND IsArchived = 0",
+            scheduledDate?.Date, DateTime.UtcNow, clientId, username);
+    }
+
+    public async Task<int> TriggerLookoutAsync(
+        int lookoutId,
+        string username,
+        DateTime scheduledDate)
+    {
+        var conn = await GetConnectionAsync();
+        return await conn.ExecuteAsync(
+            "UPDATE clients SET LookoutId = NULL, LookoutAddedAt = NULL, LookoutNote = '', ScheduledDate = ?, IsExpired = 0, ExpiredAt = NULL, UpdatedAt = ? WHERE LookoutId = ? AND Username = ? AND IsArchived = 0",
+            scheduledDate.Date, DateTime.UtcNow, lookoutId, username);
+    }
+
+    public async Task<int> DeleteLookoutAsync(int lookoutId, string username)
+    {
+        var conn = await GetConnectionAsync();
+        int restoredCount = 0;
+        await conn.RunInTransactionAsync(database =>
+        {
+            restoredCount = database.Execute(
+                "UPDATE clients SET LookoutId = NULL, LookoutAddedAt = NULL, LookoutNote = '', ScheduledDate = NULL, IsExpired = 0, ExpiredAt = NULL, UpdatedAt = ? WHERE LookoutId = ? AND Username = ? AND IsArchived = 0",
+                DateTime.UtcNow, lookoutId, username);
+            database.Execute(
+                "DELETE FROM lookouts WHERE Id = ? AND Username = ?",
+                lookoutId, username);
+        });
+        return restoredCount;
     }
 
     public async Task UpdateSaleConductsAsync(int id, string username, string conducts)
@@ -667,7 +849,10 @@ public class ClientDatabaseService
         var conn = await GetConnectionAsync();
         query = query.ToLowerInvariant();
         var all = await conn.Table<Client>()
-            .Where(c => c.Username == username && !c.IsArchived && !c.IsExpired)
+            .Where(c => c.Username == username &&
+                        !c.IsArchived &&
+                        !c.IsExpired &&
+                        c.LookoutId == null)
             .ToListAsync();
         return all.Where(c =>
             c.Name.ToLowerInvariant().Contains(query) ||

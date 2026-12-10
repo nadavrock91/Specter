@@ -34,6 +34,7 @@ public class HomePage : LocalizedContentPage
     private Button _shiftChecklistBtn = null!;
     private Button _logObjectionsBtn = null!;
     private Button _objectionsBtn = null!;
+    private Button _lookoutsBtn = null!;
     private Button _settingsBtn = null!;
     private Button _privacyBtn = null!;
 
@@ -158,6 +159,18 @@ public class HomePage : LocalizedContentPage
         };
         _objectionsBtn.Clicked += async (_, _) =>
             await Navigation.PushAsync(new ObjectionsPage(
+                _clientDb, _authService.CurrentUsername ?? ""));
+
+        _lookoutsBtn = new Button
+        {
+            BackgroundColor = Color.FromArgb("#1565C0"),
+            TextColor = Colors.White,
+            CornerRadius = 8,
+            HeightRequest = 48,
+            Margin = new Thickness(0, 0, 0, 8)
+        };
+        _lookoutsBtn.Clicked += async (_, _) =>
+            await Navigation.PushAsync(new LookoutsPage(
                 _clientDb, _authService.CurrentUsername ?? ""));
 
         _settingsBtn = new Button
@@ -307,6 +320,7 @@ public class HomePage : LocalizedContentPage
                     _calendarBtn,
                     _archivedBtn,
                     _expiredBtn,
+                    _lookoutsBtn,
                     _statsBtn,
                     _shiftChecklistBtn,
                     _logObjectionsBtn,
@@ -365,6 +379,7 @@ public class HomePage : LocalizedContentPage
         _shiftChecklistBtn.Text = AppStrings.ShiftChecklistButton;
         _logObjectionsBtn.Text = AppStrings.LogObjectionsButton;
         _objectionsBtn.Text = AppStrings.ObjectionsButton;
+        _lookoutsBtn.Text = AppStrings.LookoutsButton;
         _settingsBtn.Text = AppStrings.SettingsButton;
         _langToggleBtn.Text = AppStrings.ToggleLang;
         _privacyBtn.Text = AppStrings.PrivacyMode ? AppStrings.PrivacyOn : AppStrings.PrivacyOff;

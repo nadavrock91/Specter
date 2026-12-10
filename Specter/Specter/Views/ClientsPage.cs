@@ -324,6 +324,30 @@ public class ClientsPage : LocalizedContentPage
                 _isActionRunning = false;
             }
         };
+        var lookoutBtn = new Button
+        {
+            Text = AppStrings.LookoutAction,
+            FontSize = 11,
+            HeightRequest = 28,
+            BackgroundColor = Color.FromArgb("#424242"),
+            TextColor = Color.FromArgb("#90CAF9"),
+            CornerRadius = 6,
+            HorizontalOptions = LayoutOptions.End
+        };
+        lookoutBtn.Clicked += async (_, _) =>
+        {
+            if (_isActionRunning) return;
+            _isActionRunning = true;
+            try
+            {
+                if (!await LookoutFlow.RunAsync(this, _clientDb, client)) return;
+                await LoadClientsAsync();
+            }
+            finally
+            {
+                _isActionRunning = false;
+            }
+        };
         // Category quick-assign button
         var catLabel = client.CategoryId.HasValue
             ? (_categories.FirstOrDefault(c => c.Id == client.CategoryId.Value)?.Name ?? AppStrings.CategoryLabel)
@@ -377,7 +401,7 @@ public class ClientsPage : LocalizedContentPage
         {
             Spacing = 8,
             HorizontalOptions = LayoutOptions.End,
-            Children = { categoryBtn, archiveBtn }
+            Children = { categoryBtn, lookoutBtn, archiveBtn }
         });
         if (client.IsArchived && AppStrings.IsSoldArchiveOutcome(client.ArchiveOutcome))
         {

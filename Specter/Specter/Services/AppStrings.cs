@@ -83,6 +83,52 @@ public static class AppStrings
     public static string ShiftChecklistButton => Language == AppLanguage.English ? "Shift Checklist" : "רשימת משמרת";
     public static string LogObjectionsButton => Language == AppLanguage.English ? "Log objections" : "תיעוד התנגדויות";
     public static string ObjectionsButton => Language == AppLanguage.English ? "Objections" : "התנגדויות";
+    public static string LookoutsButton => Language == AppLanguage.English ? "Lookouts" : "רשימות מעקב";
+    public static string LookoutAction => Language == AppLanguage.English ? "Lookout" : "רשימת מעקב";
+    public static string LookoutsTitle => Language == AppLanguage.English ? "Lookouts" : "רשימות מעקב";
+    public static string AddLookout => Language == AppLanguage.English ? "+ Add lookout" : "+ הוסף רשימת מעקב";
+    public static string NewLookout => Language == AppLanguage.English ? "+ New lookout" : "+ רשימת מעקב חדשה";
+    public static string NewLookoutTitle => Language == AppLanguage.English ? "New lookout" : "רשימת מעקב חדשה";
+    public static string ChooseLookout => Language == AppLanguage.English ? "Choose lookout" : "בחירת רשימת מעקב";
+    public static string NoLookouts => Language == AppLanguage.English ? "No lookouts yet." : "אין עדיין רשימות מעקב.";
+    public static string LookoutLeadCount(int count) => Language == AppLanguage.English
+        ? (count == 1 ? "1 lead" : $"{count} leads")
+        : $"{count} לידים";
+    public static string LookoutNamePrompt => Language == AppLanguage.English ? "Lookout name" : "שם רשימת המעקב";
+    public static string LookoutNamePlaceholder => Language == AppLanguage.English ? "What are you waiting for?" : "למה מחכים?";
+    public static string Rename => Language == AppLanguage.English ? "Rename" : "שנה שם";
+    public static string RenameLookout => Language == AppLanguage.English ? "Rename lookout" : "שינוי שם רשימת המעקב";
+    public static string EditDescription => Language == AppLanguage.English ? "Description" : "תיאור";
+    public static string LookoutDescriptionTitle => Language == AppLanguage.English ? "Lookout description" : "תיאור רשימת המעקב";
+    public static string LookoutDescriptionPrompt => Language == AppLanguage.English
+        ? "What change are you waiting for? (can be empty)"
+        : "לאיזה שינוי מחכים? (אפשר להשאיר ריק)";
+    public static string LookoutDescriptionPlaceholder => Language == AppLanguage.English
+        ? "Describe the change"
+        : "תיאור השינוי";
+    public static string LookoutNoteTitle => Language == AppLanguage.English ? "Lead note" : "הערה לליד";
+    public static string LookoutNotePrompt => Language == AppLanguage.English
+        ? "Why does this lead belong here? (optional)"
+        : "למה הליד שייך לכאן? (לא חובה)";
+    public static string LookoutNotePlaceholder => Language == AppLanguage.English ? "Short note" : "הערה קצרה";
+    public static string DeleteLookoutTitle => Language == AppLanguage.English ? "Delete lookout" : "מחיקת רשימת מעקב";
+    public static string DeleteLookoutMessage(string name, int count) => Language == AppLanguage.English
+        ? $"Delete “{name}”? {count} leads will return to Clients with no scheduled date."
+        : $"למחוק את „{name}”? {count} לידים יחזרו ללקוחות ללא תאריך מתוכנן.";
+    public static string NoLookoutDescription => Language == AppLanguage.English ? "No description." : "אין תיאור.";
+    public static string NoLookoutLeads => Language == AppLanguage.English ? "No leads in this lookout." : "אין לידים ברשימת המעקב הזו.";
+    public static string TriggerLookout => Language == AppLanguage.English ? "Triggered: bring all back" : "התרחש: החזר את כולם";
+    public static string TriggerLookoutTitle => Language == AppLanguage.English ? "Bring leads back" : "החזרת לידים";
+    public static string TriggerLookoutMessage(int count) => Language == AppLanguage.English
+        ? $"Bring all {count} leads back with one follow-up date?"
+        : $"להחזיר את כל {count} הלידים עם תאריך מעקב אחד?";
+    public static string Continue => Language == AppLanguage.English ? "Continue" : "המשך";
+    public static string LookoutWaitingDays(int days) => Language == AppLanguage.English
+        ? (days == 1 ? "Waiting for 1 day" : $"Waiting for {days} days")
+        : (days == 1 ? "ממתין יום אחד" : $"ממתין {days} ימים");
+    public static string LookoutNote(string note) => Language == AppLanguage.English ? $"Note: {note}" : $"הערה: {note}";
+    public static string RemoveFromLookout => Language == AppLanguage.English ? "Remove from lookout" : "הסר מרשימת המעקב";
+    public static string MoveToLookout => Language == AppLanguage.English ? "Move to another" : "העבר לרשימה אחרת";
     public static string LogObjectionsTitle => Language == AppLanguage.English ? "Log objections" : "תיעוד התנגדויות";
     public static string ObjectionsTitle => Language == AppLanguage.English ? "Objections" : "התנגדויות";
     public static string LeadType => Language == AppLanguage.English ? "Lead type" : "סוג ליד";

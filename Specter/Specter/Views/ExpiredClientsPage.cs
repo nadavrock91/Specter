@@ -133,6 +133,30 @@ public class ExpiredClientsPage : LocalizedContentPage
                 }
             };
 
+            var lookoutButton = new Button
+            {
+                Text = AppStrings.LookoutAction,
+                FontSize = 11,
+                HeightRequest = 30,
+                BackgroundColor = Color.FromArgb("#424242"),
+                TextColor = Color.FromArgb("#90CAF9"),
+                CornerRadius = 6
+            };
+            lookoutButton.Clicked += async (_, _) =>
+            {
+                if (_isActionRunning) return;
+                _isActionRunning = true;
+                try
+                {
+                    if (!await LookoutFlow.RunAsync(this, _clientDb, client)) return;
+                    await LoadClientsAsync();
+                }
+                finally
+                {
+                    _isActionRunning = false;
+                }
+            };
+
             var cardContent = new VerticalStackLayout
             {
                 Spacing = 5,
@@ -192,7 +216,7 @@ public class ExpiredClientsPage : LocalizedContentPage
                     {
                         Spacing = 8,
                         HorizontalOptions = LayoutOptions.End,
-                        Children = { postponeButton, archiveButton }
+                        Children = { postponeButton, lookoutButton, archiveButton }
                     }
                 }
             };
