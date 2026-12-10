@@ -32,6 +32,8 @@ public class HomePage : LocalizedContentPage
     private Button _expiredBtn = null!;
     private Button _statsBtn = null!;
     private Button _shiftChecklistBtn = null!;
+    private Button _logObjectionsBtn = null!;
+    private Button _objectionsBtn = null!;
     private Button _settingsBtn = null!;
     private Button _privacyBtn = null!;
 
@@ -132,6 +134,31 @@ public class HomePage : LocalizedContentPage
         _shiftChecklistBtn.Clicked += async (_, _) =>
             await Navigation.PushAsync(new ShiftChecklistPage(
                 _clientDb, _stylePresets, _authService.CurrentUsername ?? ""));
+
+        _logObjectionsBtn = new Button
+        {
+            BackgroundColor = Color.FromArgb("#2E7D32"),
+            TextColor = Colors.White,
+            CornerRadius = 8,
+            HeightRequest = 56,
+            FontAttributes = FontAttributes.Bold,
+            Margin = new Thickness(0, 0, 0, 8)
+        };
+        _logObjectionsBtn.Clicked += async (_, _) =>
+            await Navigation.PushAsync(new LogObjectionsPage(
+                _clientDb, _authService.CurrentUsername ?? ""));
+
+        _objectionsBtn = new Button
+        {
+            BackgroundColor = Color.FromArgb("#1565C0"),
+            TextColor = Colors.White,
+            CornerRadius = 8,
+            HeightRequest = 48,
+            Margin = new Thickness(0, 0, 0, 8)
+        };
+        _objectionsBtn.Clicked += async (_, _) =>
+            await Navigation.PushAsync(new ObjectionsPage(
+                _clientDb, _authService.CurrentUsername ?? ""));
 
         _settingsBtn = new Button
         {
@@ -282,6 +309,8 @@ public class HomePage : LocalizedContentPage
                     _expiredBtn,
                     _statsBtn,
                     _shiftChecklistBtn,
+                    _logObjectionsBtn,
+                    _objectionsBtn,
                     _settingsBtn,
                     _logoutButton,
                     _langToggleBtn,
@@ -334,6 +363,8 @@ public class HomePage : LocalizedContentPage
         _expiredBtn.Text = AppStrings.ExpiredBtn;
         _statsBtn.Text = AppStrings.StatsTitle;
         _shiftChecklistBtn.Text = AppStrings.ShiftChecklistButton;
+        _logObjectionsBtn.Text = AppStrings.LogObjectionsButton;
+        _objectionsBtn.Text = AppStrings.ObjectionsButton;
         _settingsBtn.Text = AppStrings.SettingsButton;
         _langToggleBtn.Text = AppStrings.ToggleLang;
         _privacyBtn.Text = AppStrings.PrivacyMode ? AppStrings.PrivacyOn : AppStrings.PrivacyOff;

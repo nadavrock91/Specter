@@ -81,6 +81,51 @@ public static class AppStrings
     public static string LeadsSettingsHeading => Language == AppLanguage.English ? "Leads"        : "לידים";
     public static string ShiftChecklistTitle => Language == AppLanguage.English ? "Shift Checklist" : "רשימת משמרת";
     public static string ShiftChecklistButton => Language == AppLanguage.English ? "Shift Checklist" : "רשימת משמרת";
+    public static string LogObjectionsButton => Language == AppLanguage.English ? "Log objections" : "תיעוד התנגדויות";
+    public static string ObjectionsButton => Language == AppLanguage.English ? "Objections" : "התנגדויות";
+    public static string LogObjectionsTitle => Language == AppLanguage.English ? "Log objections" : "תיעוד התנגדויות";
+    public static string ObjectionsTitle => Language == AppLanguage.English ? "Objections" : "התנגדויות";
+    public static string LeadType => Language == AppLanguage.English ? "Lead type" : "סוג ליד";
+    public static string AllLeadTypes => Language == AppLanguage.English ? "All" : "הכול";
+    public static string NoLeadType => Language == AppLanguage.English ? "None" : "ללא";
+    public static string LinkToLead => Language == AppLanguage.English ? "Link to lead (optional)" : "קישור לליד (לא חובה)";
+    public static string SearchLeadsPlaceholder => Language == AppLanguage.English ? "Search saved leads" : "חיפוש לידים שמורים";
+    public static string LinkedLead(string name) => Language == AppLanguage.English ? $"Linked: {name}" : $"מקושר: {name}";
+    public static string ClearLeadLink => Language == AppLanguage.English ? "Clear link" : "הסר קישור";
+    public static string ObjectionSearchPlaceholder => Language == AppLanguage.English ? "Search objections" : "חיפוש התנגדויות";
+    public static string AddTypedObjection(string text) => Language == AppLanguage.English ? $"Add “{text}”" : $"הוסף „{text}”";
+    public static string SelectedObjection(string text) => Language == AppLanguage.English ? $"Selected: {text}" : $"נבחרה: {text}";
+    public static string Outcome => Language == AppLanguage.English ? "Outcome" : "תוצאה";
+    public static string Lost => Language == AppLanguage.English ? "Lost" : "אבד";
+    public static string Passed => Language == AppLanguage.English ? "Passed" : "עבר";
+    public static string WordsUsed => Language == AppLanguage.English ? "Words used" : "המילים שבהן השתמשת";
+    public static string WordsUsedPlaceholder => Language == AppLanguage.English ? "What did you say? (optional)" : "מה אמרת? (לא חובה)";
+    public static string AddObjectionToCall => Language == AppLanguage.English ? "Add to call" : "הוסף לשיחה";
+    public static string PendingObjections => Language == AppLanguage.English ? "This call" : "השיחה הזאת";
+    public static string SaveObjectionCall => Language == AppLanguage.English ? "Save call" : "שמור שיחה";
+    public static string ObjectionCallSaved => Language == AppLanguage.English ? "Call saved. Ready for the next call." : "השיחה נשמרה. מוכן לשיחה הבאה.";
+    public static string PendingObjection(string objection, string outcome, string words) =>
+        string.IsNullOrEmpty(words)
+            ? $"{objection} — {outcome}"
+            : $"{objection} — {outcome}\n{words}";
+    public static string LeadTypeFilter => Language == AppLanguage.English ? "Lead type filter" : "סינון לפי סוג ליד";
+    public static string ObjectionCounts(int lost, int passed) => Language == AppLanguage.English
+        ? $"Lost: {lost}  |  Passed: {passed}"
+        : $"אבד: {lost}  |  עבר: {passed}";
+    public static string RenameObjection => Language == AppLanguage.English ? "Rename objection" : "שינוי שם ההתנגדות";
+    public static string ObjectionText => Language == AppLanguage.English ? "Objection text" : "טקסט ההתנגדות";
+    public static string DeleteObjectionTitle => Language == AppLanguage.English ? "Delete objection" : "מחיקת התנגדות";
+    public static string DeleteObjectionMessage(string text, int eventCount) => Language == AppLanguage.English
+        ? $"Delete “{text}”? {eventCount} recorded events will also be removed."
+        : $"למחוק את „{text}”? גם {eventCount} אירועים מתועדים יימחקו.";
+    public static string ObjectionDetailsTitle(string text) => Language == AppLanguage.English ? $"Objection: {text}" : $"התנגדות: {text}";
+    public static string PassedResponses => Language == AppLanguage.English ? "Passed responses" : "תגובות שעברו את ההתנגדות";
+    public static string NoPassedResponses => Language == AppLanguage.English ? "No passed responses yet." : "אין עדיין תגובות שעברו את ההתנגדות.";
+    public static string NoWordsRecorded => Language == AppLanguage.English ? "No words recorded" : "לא תועדו מילים";
+    public static string CountsByLeadType => Language == AppLanguage.English ? "Counts by lead type" : "ספירות לפי סוג ליד";
+    public static string ObjectionDetailDate(string date) => Language == AppLanguage.English ? $"Date: {date}" : $"תאריך: {date}";
+    public static string ObjectionDetailLead(string name) => Language == AppLanguage.English ? $"Lead: {name}" : $"ליד: {name}";
+    public static string NoObjectionsFound => Language == AppLanguage.English ? "No objections found." : "לא נמצאו התנגדויות.";
     public static string StartOfShift => Language == AppLanguage.English ? "Start of shift" : "תחילת משמרת";
     public static string EndOfShift => Language == AppLanguage.English ? "End of shift" : "סוף משמרת";
     public static string ChecklistAddPlaceholder => Language == AppLanguage.English ? "Add an item" : "הוסף פריט";

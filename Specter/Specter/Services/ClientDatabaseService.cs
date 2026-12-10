@@ -102,6 +102,9 @@ public class ClientDatabaseService
                 conn.CreateTable<ShiftChecklistCheck>();
                 conn.CreateTable<ShiftChecklistCompletion>();
                 conn.CreateTable<ShiftChecklistSectionStyle>();
+                conn.CreateTable<Objection>();
+                conn.CreateTable<ObjectionCall>();
+                conn.CreateTable<ObjectionEvent>();
                 conn.CreateTable<Client>();
             });
             try { await _db.ExecuteAsync("ALTER TABLE clients ADD COLUMN LastCalledDate TEXT"); } catch { }
@@ -631,6 +634,234 @@ public class ClientDatabaseService
             c.ClientNumber.Contains(query) ||
             c.Notes.ToLowerInvariant().Contains(query))
             .OrderBy(c => c.Name)
+            .ToList();
+    }
+
+    public async Task<List<Objection>> GetObjectionsAsync(string username)
+    {
+        var conn = await GetConnectionAsync();
+        return await conn.Table<Objection>()
+            .Where(objection => objection.Username == username)
+            .OrderBy(objection => objection.Text)
+            .ToListAsync();
+    }
+
+    public async Task<Objection> AddObjectionAsync(string username, string text)
+    {
+        var conn = await GetConnectionAsync();
+        var objections = await conn.Table<Objection>()
+            .Where(objection => objection.Username == username)
+            .ToListAsync();
+        var existing = objections.FirstOrDefault(objection =>
+            string.Equals(objection.Text.Trim(), text.Trim(), StringComparison.OrdinalIgnoreCase));
+        if (existing != null) return existing;
+
+        var objection = new Objection
+        {
+            Username = username,
+            Text = text,
+            CreatedAt = DateTime.UtcNow
+        };
+        await conn.InsertAsync(objection);
+        return objection;
+    }
+
+    public async Task RenameObjectionAsync(
+        int objectionId,
+        string username,
+        string text)
+    {
+        var conn = await GetConnectionAsync();
+        await conn.ExecuteAsync(
+            "UPDATE objections SET Text = ? WHERE Id = ? AND Username = ?",
+            text, objectionId, username);
+    }
+
+    public async Task<int> GetObjectionEventCountAsync(
+        int objectionId,
+        string username)
+    {
+        var conn = await GetConnectionAsync();
+        return await conn.Table<ObjectionEvent>()
+            .Where(objectionEvent =>
+                objectionEvent.Username == username &&
+                objectionEvent.ObjectionId == objectionId)
+            .CountAsync();
+    }
+
+    public async Task DeleteObjectionAsync(int objectionId, string username)
+    {
+        var conn = await GetConnectionAsync();
+        await conn.RunInTransactionAsync(database =>
+        {
+            database.Execute(
+                "DELETE FROM objection_events WHERE ObjectionId = ? AND Username = ?",
+                objectionId, username);
+            database.Execute(
+                "DELETE FROM objections WHERE Id = ? AND Username = ?",
+                objectionId, username);
+            database.Execute(
+                "DELETE FROM objection_calls WHERE Username = ? AND Id NOT IN (SELECT CallId FROM objection_events WHERE Username = ?)",
+                username, username);
+        });
+    }
+
+    public async Task SaveObjectionCallAsync(
+        string username,
+        int? categoryId,
+        int? clientId,
+        IReadOnlyList<PendingObjectionEvent> events)
+    {
+        var conn = await GetConnectionAsync();
+        await conn.RunInTransactionAsync(database =>
+        {
+            var call = new ObjectionCall
+            {
+                Username = username,
+                CategoryId = categoryId,
+                ClientId = clientId,
+                LoggedAt = DateTime.UtcNow
+            };
+            database.Insert(call);
+            foreach (var pendingEvent in events)
+            {
+                database.Insert(new ObjectionEvent
+                {
+                    Username = username,
+                    CallId = call.Id,
+                    ObjectionId = pendingEvent.ObjectionId,
+                    Outcome = pendingEvent.Outcome,
+                    Words = pendingEvent.Words
+                });
+            }
+        });
+    }
+
+    public async Task<List<Client>> GetAllClientsForObjectionLinkAsync(string username)
+    {
+        var conn = await GetConnectionAsync();
+        return await conn.Table<Client>()
+            .Where(client => client.Username == username)
+            .OrderBy(client => client.Name)
+            .ToListAsync();
+    }
+
+    public async Task<List<ObjectionSummary>> GetObjectionSummariesAsync(
+        string username,
+        bool allLeadTypes,
+        int? categoryId)
+    {
+        var conn = await GetConnectionAsync();
+        var objections = await conn.Table<Objection>()
+            .Where(objection => objection.Username == username)
+            .ToListAsync();
+        var calls = await conn.Table<ObjectionCall>()
+            .Where(call => call.Username == username)
+            .ToListAsync();
+        var events = await conn.Table<ObjectionEvent>()
+            .Where(objectionEvent => objectionEvent.Username == username)
+            .ToListAsync();
+
+        if (!allLeadTypes)
+        {
+            var includedCallIds = calls
+                .Where(call => call.CategoryId == categoryId)
+                .Select(call => call.Id)
+                .ToHashSet();
+            events = events
+                .Where(objectionEvent => includedCallIds.Contains(objectionEvent.CallId))
+                .ToList();
+        }
+
+        return objections
+            .Select(objection =>
+            {
+                var objectionEvents = events
+                    .Where(objectionEvent => objectionEvent.ObjectionId == objection.Id)
+                    .ToList();
+                return new ObjectionSummary(
+                    objection,
+                    objectionEvents.Count(objectionEvent =>
+                        objectionEvent.Outcome == ObjectionOutcomes.Lost),
+                    objectionEvents.Count(objectionEvent =>
+                        objectionEvent.Outcome == ObjectionOutcomes.Passed));
+            })
+            .OrderByDescending(summary => summary.TotalCount)
+            .ThenBy(summary => summary.Objection.Text, StringComparer.OrdinalIgnoreCase)
+            .ToList();
+    }
+
+    public async Task<List<PassedObjectionDetail>> GetPassedObjectionDetailsAsync(
+        int objectionId,
+        string username)
+    {
+        var conn = await GetConnectionAsync();
+        var events = await conn.Table<ObjectionEvent>()
+            .Where(objectionEvent =>
+                objectionEvent.Username == username &&
+                objectionEvent.ObjectionId == objectionId &&
+                objectionEvent.Outcome == ObjectionOutcomes.Passed)
+            .ToListAsync();
+        var calls = (await conn.Table<ObjectionCall>()
+            .Where(call => call.Username == username)
+            .ToListAsync())
+            .ToDictionary(call => call.Id);
+        var clients = (await conn.Table<Client>()
+            .Where(client => client.Username == username)
+            .ToListAsync())
+            .ToDictionary(client => client.Id);
+
+        return events
+            .Where(objectionEvent => calls.ContainsKey(objectionEvent.CallId))
+            .Select(objectionEvent =>
+            {
+                var call = calls[objectionEvent.CallId];
+                string? clientName = call.ClientId.HasValue &&
+                    clients.TryGetValue(call.ClientId.Value, out var client)
+                        ? client.Name
+                        : null;
+                return new PassedObjectionDetail(call.LoggedAt, objectionEvent.Words, clientName);
+            })
+            .OrderByDescending(detail => detail.LoggedAt)
+            .ToList();
+    }
+
+    public async Task<List<ObjectionLeadTypeCount>> GetObjectionLeadTypeCountsAsync(
+        int objectionId,
+        string username)
+    {
+        var conn = await GetConnectionAsync();
+        var events = await conn.Table<ObjectionEvent>()
+            .Where(objectionEvent =>
+                objectionEvent.Username == username &&
+                objectionEvent.ObjectionId == objectionId)
+            .ToListAsync();
+        var calls = (await conn.Table<ObjectionCall>()
+            .Where(call => call.Username == username)
+            .ToListAsync())
+            .ToDictionary(call => call.Id);
+        var categories = (await conn.Table<ClientCategory>()
+            .Where(category => category.Username == username)
+            .ToListAsync())
+            .ToDictionary(category => category.Id);
+
+        return events
+            .Where(objectionEvent => calls.ContainsKey(objectionEvent.CallId))
+            .GroupBy(objectionEvent => calls[objectionEvent.CallId].CategoryId)
+            .Select(group =>
+            {
+                string? categoryName = group.Key.HasValue &&
+                    categories.TryGetValue(group.Key.Value, out var category)
+                        ? category.Name
+                        : null;
+                return new ObjectionLeadTypeCount(
+                    group.Key,
+                    categoryName,
+                    group.Count(objectionEvent => objectionEvent.Outcome == ObjectionOutcomes.Lost),
+                    group.Count(objectionEvent => objectionEvent.Outcome == ObjectionOutcomes.Passed));
+            })
+            .OrderByDescending(count => count.LostCount + count.PassedCount)
+            .ThenBy(count => count.CategoryName, StringComparer.OrdinalIgnoreCase)
             .ToList();
     }
 }
