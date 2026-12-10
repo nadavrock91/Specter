@@ -99,7 +99,7 @@ public static class AppStrings
         : "יש להקיש על תוצאת חיפוש כדי לבחור בה.";
     public static string AddTypedObjection(string text) => Language == AppLanguage.English ? $"Add “{text}”" : $"הוסף „{text}”";
     public static string SelectedObjection(string text) => Language == AppLanguage.English ? $"Selected: {text}" : $"נבחרה: {text}";
-    public static string Response => Language == AppLanguage.English ? "Response (optional)" : "תגובה (לא חובה)";
+    public static string Response => Language == AppLanguage.English ? "Response" : "תגובה";
     public static string ResponseSearchPlaceholder => Language == AppLanguage.English
         ? "Search responses or type a new one"
         : "חיפוש תגובות או הקלדת תגובה חדשה";
@@ -117,6 +117,22 @@ public static class AppStrings
     public static string WordsUsed => Language == AppLanguage.English ? "Words used" : "המילים שבהן השתמשת";
     public static string WordsUsedPlaceholder => Language == AppLanguage.English ? "What did you say? (optional)" : "מה אמרת? (לא חובה)";
     public static string AddObjectionToCall => Language == AppLanguage.English ? "Add to call" : "הוסף לשיחה";
+    public static string MissingObjectionLogFields(
+        bool objection,
+        bool response,
+        bool outcome)
+    {
+        var missing = new List<string>();
+        if (objection)
+            missing.Add(Language == AppLanguage.English ? "objection" : "התנגדות");
+        if (response)
+            missing.Add(Language == AppLanguage.English ? "response" : "תגובה");
+        if (outcome)
+            missing.Add(Language == AppLanguage.English ? "outcome" : "תוצאה");
+        return Language == AppLanguage.English
+            ? $"Still needed: {string.Join(", ", missing)}"
+            : $"עדיין חסר: {string.Join(", ", missing)}";
+    }
     public static string PendingObjections => Language == AppLanguage.English ? "This call" : "השיחה הזאת";
     public static string SaveObjectionCall => Language == AppLanguage.English ? "Save call" : "שמור שיחה";
     public static string ObjectionCallSaved => Language == AppLanguage.English ? "Call saved. Ready for the next call." : "השיחה נשמרה. מוכן לשיחה הבאה.";
