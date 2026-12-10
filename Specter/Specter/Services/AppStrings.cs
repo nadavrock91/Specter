@@ -122,6 +122,36 @@ public static class AppStrings
     public static string TriggerLookoutMessage(int count) => Language == AppLanguage.English
         ? $"Bring all {count} leads back with one follow-up date?"
         : $"להחזיר את כל {count} הלידים עם תאריך מעקב אחד?";
+    public static string AddLeadsToLookout => Language == AppLanguage.English
+        ? "+ Add leads"
+        : "+ הוסף לידים";
+    public static string AddLeadsToLookoutTitle => Language == AppLanguage.English
+        ? "Add leads to lookout"
+        : "הוספת לידים לרשימת מעקב";
+    public static string SearchLookoutLeadsPlaceholder => Language == AppLanguage.English
+        ? "Search name, title, phone, client number or notes"
+        : "חיפוש לפי שם, כותרת, טלפון, מספר לקוח או הערות";
+    public static string ActiveLeadStatus => Language == AppLanguage.English
+        ? "Active"
+        : "פעיל";
+    public static string ExpiredLeadStatus => Language == AppLanguage.English
+        ? "Expired"
+        : "פג תוקף";
+    public static string LeadInLookout(string name) => Language == AppLanguage.English
+        ? $"Lookout: {name}"
+        : $"רשימת מעקב: {name}";
+    public static string SelectedLeadsNote => Language == AppLanguage.English
+        ? "Note for selected leads (optional)"
+        : "הערה ללידים שנבחרו (לא חובה)";
+    public static string AddSelectedLeads => Language == AppLanguage.English
+        ? "Add selected"
+        : "הוסף נבחרים";
+    public static string NoLeadsAvailableForLookout => Language == AppLanguage.English
+        ? "No leads are available to add."
+        : "אין לידים זמינים להוספה.";
+    public static string NoMatchingLeads => Language == AppLanguage.English
+        ? "No matching leads."
+        : "לא נמצאו לידים תואמים.";
     public static string Continue => Language == AppLanguage.English ? "Continue" : "המשך";
     public static string LookoutWaitingDays(int days) => Language == AppLanguage.English
         ? (days == 1 ? "Waiting for 1 day" : $"Waiting for {days} days")

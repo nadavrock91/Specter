@@ -50,20 +50,11 @@ public static class LookoutFlow
             initialValue: client.LookoutNote);
         if (note == null) return false;
 
-        bool moved = await db.PutClientInLookoutAsync(
+        return await db.PutClientInLookoutAsync(
             client.Id,
             client.Username,
             lookout.Id,
             note);
-        if (!moved) return false;
-
-        client.LookoutId = lookout.Id;
-        client.LookoutAddedAt = DateTime.UtcNow;
-        client.LookoutNote = note;
-        client.ScheduledDate = null;
-        client.IsExpired = false;
-        client.ExpiredAt = null;
-        return true;
     }
 
     public static async Task<Lookout?> CreateAsync(

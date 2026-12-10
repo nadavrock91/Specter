@@ -220,6 +220,7 @@ public sealed class LookoutDetailPage : LocalizedContentPage
     private readonly string _username;
     private readonly Lookout _lookout;
     private readonly Label _descriptionLabel;
+    private readonly Button _addLeadsButton;
     private readonly Button _triggerButton;
     private readonly VerticalStackLayout _list = new() { Spacing = 10 };
     private List<Client> _clients = new();
@@ -241,6 +242,15 @@ public sealed class LookoutDetailPage : LocalizedContentPage
             FontSize = 14,
             LineBreakMode = LineBreakMode.WordWrap
         };
+        _addLeadsButton = new Button
+        {
+            BackgroundColor = Color.FromArgb("#1565C0"),
+            TextColor = Colors.White,
+            CornerRadius = 8,
+            HeightRequest = 48,
+            FontAttributes = FontAttributes.Bold
+        };
+        _addLeadsButton.Clicked += async (_, _) => await AddLeadsAsync();
         _triggerButton = new Button
         {
             BackgroundColor = Color.FromArgb("#2E7D32"),
@@ -251,13 +261,25 @@ public sealed class LookoutDetailPage : LocalizedContentPage
         };
         _triggerButton.Clicked += async (_, _) => await TriggerAsync();
 
+        var topActions = new Grid
+        {
+            ColumnSpacing = 10,
+            ColumnDefinitions =
+            {
+                new ColumnDefinition(GridLength.Star),
+                new ColumnDefinition(GridLength.Star)
+            }
+        };
+        topActions.Add(_addLeadsButton, 0, 0);
+        topActions.Add(_triggerButton, 1, 0);
+
         Content = new ScrollView
         {
             Content = new VerticalStackLayout
             {
                 Padding = new Thickness(16),
                 Spacing = 12,
-                Children = { _descriptionLabel, _triggerButton, _list }
+                Children = { _descriptionLabel, topActions, _list }
             }
         };
         ApplyLocalizedStrings();
@@ -280,6 +302,7 @@ public sealed class LookoutDetailPage : LocalizedContentPage
         _descriptionLabel.Text = string.IsNullOrWhiteSpace(_lookout.Description)
             ? AppStrings.NoLookoutDescription
             : _lookout.Description;
+        _addLeadsButton.Text = AppStrings.AddLeadsToLookout;
         _triggerButton.Text = AppStrings.TriggerLookout;
         _triggerButton.IsEnabled = _clients.Count > 0;
         _triggerButton.Opacity = _clients.Count > 0 ? 1 : 0.6;
@@ -434,6 +457,17 @@ public sealed class LookoutDetailPage : LocalizedContentPage
             await _clientDb.TriggerLookoutAsync(
                 _lookout.Id, _username, date.Value);
             await LoadAsync();
+        });
+    }
+
+    private async Task AddLeadsAsync()
+    {
+        await RunActionAsync(async () =>
+        {
+            bool added = await LookoutLeadPickerPage.PickAsync(
+                Navigation, _clientDb, _username, _lookout);
+            if (added)
+                await LoadAsync();
         });
     }
 

@@ -442,22 +442,61 @@ public class ClientDatabaseService
             .ToListAsync();
     }
 
+    public async Task<List<Client>> GetLookoutPickerClientsAsync(
+        int lookoutId,
+        string username)
+    {
+        var conn = await GetConnectionAsync();
+        var clients = await conn.Table<Client>()
+            .Where(client =>
+                client.Username == username &&
+                !client.IsArchived)
+            .ToListAsync();
+        return clients
+            .Where(client => client.LookoutId != lookoutId)
+            .OrderBy(client => client.Name, StringComparer.OrdinalIgnoreCase)
+            .ThenBy(client => client.Id)
+            .ToList();
+    }
+
     public async Task<bool> PutClientInLookoutAsync(
         int clientId,
         string username,
         int lookoutId,
         string note)
     {
-        var conn = await GetConnectionAsync();
-        int lookoutCount = await conn.Table<Lookout>()
-            .Where(lookout => lookout.Id == lookoutId && lookout.Username == username)
-            .CountAsync();
-        if (lookoutCount == 0) return false;
-
-        int changed = await conn.ExecuteAsync(
-            "UPDATE clients SET LookoutId = ?, LookoutAddedAt = ?, LookoutNote = ?, ScheduledDate = NULL, IsExpired = 0, ExpiredAt = NULL, UpdatedAt = ? WHERE Id = ? AND Username = ? AND IsArchived = 0",
-            lookoutId, DateTime.UtcNow, note, DateTime.UtcNow, clientId, username);
+        int changed = await PutClientsInLookoutAsync(
+            [clientId], username, lookoutId, note);
         return changed == 1;
+    }
+
+    public async Task<int> PutClientsInLookoutAsync(
+        IEnumerable<int> clientIds,
+        string username,
+        int lookoutId,
+        string note)
+    {
+        var distinctClientIds = clientIds.Distinct().ToList();
+        if (distinctClientIds.Count == 0) return 0;
+
+        var conn = await GetConnectionAsync();
+        int changed = 0;
+        DateTime changedAt = DateTime.UtcNow;
+        await conn.RunInTransactionAsync(database =>
+        {
+            int lookoutCount = database.ExecuteScalar<int>(
+                "SELECT COUNT(*) FROM lookouts WHERE Id = ? AND Username = ?",
+                lookoutId, username);
+            if (lookoutCount == 0) return;
+
+            foreach (int clientId in distinctClientIds)
+            {
+                changed += database.Execute(
+                    "UPDATE clients SET LookoutId = ?, LookoutAddedAt = ?, LookoutNote = ?, ScheduledDate = NULL, IsExpired = 0, ExpiredAt = NULL, UpdatedAt = ? WHERE Id = ? AND Username = ? AND IsArchived = 0",
+                    lookoutId, changedAt, note, changedAt, clientId, username);
+            }
+        });
+        return changed;
     }
 
     public async Task RemoveClientFromLookoutAsync(
