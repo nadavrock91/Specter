@@ -32,6 +32,7 @@ public class LogObjectionsPage : LocalizedContentPage
     private readonly VerticalStackLayout _objectionResults = new() { Spacing = 6 };
     private readonly VerticalStackLayout _pendingList = new() { Spacing = 8 };
     private readonly Button _clearLeadButton = CreateSecondaryButton();
+    private readonly Button _newCategoryButton = CreateSecondaryButton();
     private readonly Button _addTypedObjectionButton = CreatePrimaryButton();
     private readonly Button _addToCallButton = CreatePrimaryButton();
     private readonly Button _saveCallButton = CreatePrimaryButton();
@@ -42,7 +43,7 @@ public class LogObjectionsPage : LocalizedContentPage
     private Objection? _selectedObjection;
     private Client? _linkedClient;
     private int? _selectedCategoryId;
-    private string? _selectedOutcome;
+    private string? _selectedOutcome = ObjectionOutcomes.Lost;
     private bool _updatingPickers;
     private bool _showSavedStatus;
 
@@ -78,9 +79,22 @@ public class LogObjectionsPage : LocalizedContentPage
             _leadSearch.Text = "";
             RenderLeadSelection();
         };
+        _newCategoryButton.Clicked += async (_, _) => await AddCategoryAsync();
         _addTypedObjectionButton.Clicked += async (_, _) => await AddTypedObjectionAsync();
         _addToCallButton.Clicked += (_, _) => AddPendingEvent();
         _saveCallButton.Clicked += async (_, _) => await SaveCallAsync();
+
+        var categoryRow = new Grid
+        {
+            ColumnSpacing = 8,
+            ColumnDefinitions =
+            {
+                new ColumnDefinition(GridLength.Star),
+                new ColumnDefinition(GridLength.Auto)
+            }
+        };
+        categoryRow.Add(_categoryPicker, 0, 0);
+        categoryRow.Add(_newCategoryButton, 1, 0);
 
         Content = new ScrollView
         {
@@ -91,7 +105,7 @@ public class LogObjectionsPage : LocalizedContentPage
                 Children =
                 {
                     _leadTypeLabel,
-                    _categoryPicker,
+                    categoryRow,
                     _linkLeadLabel,
                     _leadSearch,
                     _leadResults,
@@ -139,6 +153,7 @@ public class LogObjectionsPage : LocalizedContentPage
         _objectionSearch.Placeholder = AppStrings.ObjectionSearchPlaceholder;
         _wordsEditor.Placeholder = AppStrings.WordsUsedPlaceholder;
         _clearLeadButton.Text = AppStrings.ClearLeadLink;
+        _newCategoryButton.Text = AppStrings.NewLeadType;
         _addToCallButton.Text = AppStrings.AddObjectionToCall;
         _saveCallButton.Text = AppStrings.SaveObjectionCall;
         _savedStatusLabel.Text = _showSavedStatus ? AppStrings.ObjectionCallSaved : "";
@@ -180,6 +195,16 @@ public class LogObjectionsPage : LocalizedContentPage
             _ => -1
         };
         _updatingPickers = false;
+    }
+
+    private async Task AddCategoryAsync()
+    {
+        var created = await CategoryCreationFlow.RunAsync(
+            this, _clientDb, _username);
+        if (created == null) return;
+        _selectedCategoryId = created.Id;
+        _categories = await _clientDb.GetCategoriesAsync(_username);
+        PopulatePickers();
     }
 
     private void RenderLeadResults()
@@ -260,8 +285,9 @@ public class LogObjectionsPage : LocalizedContentPage
         UpdateAddButton();
     }
 
-    private void UpdateAddButton() =>
-        _addToCallButton.IsEnabled = _selectedObjection != null && _selectedOutcome != null;
+    private void UpdateAddButton() => SetActionButtonState(
+        _addToCallButton,
+        _selectedObjection != null && _selectedOutcome != null);
 
     private void AddPendingEvent()
     {
@@ -271,7 +297,7 @@ public class LogObjectionsPage : LocalizedContentPage
             _selectedOutcome,
             _selectedOutcome == ObjectionOutcomes.Passed ? _wordsEditor.Text ?? "" : ""));
         _selectedObjection = null;
-        _selectedOutcome = null;
+        _selectedOutcome = ObjectionOutcomes.Lost;
         _objectionSearch.Text = "";
         _wordsEditor.Text = "";
         _selectedObjectionLabel.IsVisible = false;
@@ -303,7 +329,7 @@ public class LogObjectionsPage : LocalizedContentPage
                 }
             });
         }
-        _saveCallButton.IsEnabled = _pending.Count > 0;
+        SetActionButtonState(_saveCallButton, _pending.Count > 0);
     }
 
     private async Task SaveCallAsync()
@@ -324,7 +350,7 @@ public class LogObjectionsPage : LocalizedContentPage
     {
         _pending.Clear();
         _selectedObjection = null;
-        _selectedOutcome = null;
+        _selectedOutcome = ObjectionOutcomes.Lost;
         _selectedCategoryId = null;
         _linkedClient = null;
         _leadSearch.Text = "";
@@ -363,12 +389,46 @@ public class LogObjectionsPage : LocalizedContentPage
         TitleColor = Color.FromArgb("#AAAAAA")
     };
 
-    private static Button CreatePrimaryButton() => new()
+    private static Button CreatePrimaryButton()
     {
-        BackgroundColor = Color.FromArgb("#1565C0"),
-        TextColor = Colors.White,
-        CornerRadius = 8
-    };
+        var button = new Button
+        {
+            BackgroundColor = Color.FromArgb("#1565C0"),
+            TextColor = Colors.White,
+            CornerRadius = 8
+        };
+        VisualStateManager.SetVisualStateGroups(button, new VisualStateGroupList
+        {
+            new VisualStateGroup
+            {
+                Name = "CommonStates",
+                States =
+                {
+                    new VisualState
+                    {
+                        Name = "Normal",
+                        Setters =
+                        {
+                            new Setter { Property = Button.BackgroundColorProperty, Value = Color.FromArgb("#1565C0") },
+                            new Setter { Property = Button.TextColorProperty, Value = Colors.White },
+                            new Setter { Property = VisualElement.OpacityProperty, Value = 1.0 }
+                        }
+                    },
+                    new VisualState
+                    {
+                        Name = "Disabled",
+                        Setters =
+                        {
+                            new Setter { Property = Button.BackgroundColorProperty, Value = Color.FromArgb("#30303A") },
+                            new Setter { Property = Button.TextColorProperty, Value = Color.FromArgb("#888888") },
+                            new Setter { Property = VisualElement.OpacityProperty, Value = 0.7 }
+                        }
+                    }
+                }
+            }
+        });
+        return button;
+    }
 
     private static Button CreateSecondaryButton() => new()
     {
@@ -385,4 +445,16 @@ public class LogObjectionsPage : LocalizedContentPage
         CornerRadius = 8,
         HorizontalOptions = LayoutOptions.Fill
     };
+
+    private static void SetActionButtonState(Button button, bool isEnabled)
+    {
+        button.IsEnabled = isEnabled;
+        button.BackgroundColor = isEnabled
+            ? Color.FromArgb("#1565C0")
+            : Color.FromArgb("#30303A");
+        button.TextColor = isEnabled
+            ? Colors.White
+            : Color.FromArgb("#888888");
+        button.Opacity = isEnabled ? 1 : 0.7;
+    }
 }

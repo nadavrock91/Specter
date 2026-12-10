@@ -353,9 +353,9 @@ public class ClientsPage : LocalizedContentPage
 
             if (chosen == AppStrings.AddCategory)
             {
-                string? newName = await DisplayPromptAsync(AppStrings.AddCategory, AppStrings.CategoryName);
-                if (string.IsNullOrWhiteSpace(newName)) return;
-                var created = await _clientDb.AddCategoryAsync(_auth.CurrentUsername, newName);
+                var created = await CategoryCreationFlow.RunAsync(
+                    this, _clientDb, _auth.CurrentUsername);
+                if (created == null) return;
                 _categories.Add(created);
                 client.CategoryId = created.Id;
             }
@@ -511,9 +511,9 @@ public class ClientsPage : LocalizedContentPage
         };
         addCategoryBtn.Clicked += async (_, _) =>
         {
-            string? newName = await DisplayPromptAsync(AppStrings.AddCategory, AppStrings.CategoryName);
-            if (string.IsNullOrWhiteSpace(newName)) return;
-            var created = await _clientDb.AddCategoryAsync(_auth.CurrentUsername, newName);
+            var created = await CategoryCreationFlow.RunAsync(
+                this, _clientDb, _auth.CurrentUsername);
+            if (created == null) return;
             categories.Add(created);
             categoryPicker.Items.Add(created.Name);
             categoryPicker.SelectedIndex = categoryPicker.Items.Count - 1;

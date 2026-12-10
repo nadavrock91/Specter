@@ -86,6 +86,7 @@ public static class AppStrings
     public static string LogObjectionsTitle => Language == AppLanguage.English ? "Log objections" : "תיעוד התנגדויות";
     public static string ObjectionsTitle => Language == AppLanguage.English ? "Objections" : "התנגדויות";
     public static string LeadType => Language == AppLanguage.English ? "Lead type" : "סוג ליד";
+    public static string NewLeadType => Language == AppLanguage.English ? "+ New" : "+ חדש";
     public static string AllLeadTypes => Language == AppLanguage.English ? "All" : "הכול";
     public static string NoLeadType => Language == AppLanguage.English ? "None" : "ללא";
     public static string LinkToLead => Language == AppLanguage.English ? "Link to lead (optional)" : "קישור לליד (לא חובה)";
