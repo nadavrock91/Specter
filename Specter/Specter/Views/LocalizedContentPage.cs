@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using Specter.Services;
 
 namespace Specter.Views;
@@ -8,6 +9,11 @@ public abstract class LocalizedContentPage : ContentPage
     private AppToolbar? _toolbar;
 
     protected virtual bool ShowSharedToolbar => true;
+
+    protected LocalizedContentPage()
+    {
+        HandlerChanged += HandleHandlerChanged;
+    }
 
     protected override void OnAppearing()
     {
@@ -48,10 +54,20 @@ public abstract class LocalizedContentPage : ContentPage
         if (!ShowSharedToolbar || _toolbar != null || Content == null)
             return;
 
-        var navigation = Handler?.MauiContext?.Services.GetService(
+        var navigation = MauiProgram.AppServices?.GetService(
             typeof(AppToolbarNavigationService)) as AppToolbarNavigationService;
         if (navigation == null)
+        {
+            const string message =
+                "Unable to add the shared app toolbar because AppToolbarNavigationService " +
+                "could not be resolved from the app service provider.";
+            Debug.WriteLine(message);
+#if DEBUG
+            throw new InvalidOperationException(message);
+#else
             return;
+#endif
+        }
 
         View pageContent = Content;
         Content = null;
@@ -67,6 +83,12 @@ public abstract class LocalizedContentPage : ContentPage
         host.Add(_toolbar, 0, 0);
         host.Add(pageContent, 0, 1);
         Content = host;
+    }
+
+    private void HandleHandlerChanged(object? sender, EventArgs e)
+    {
+        if (_toolbar == null)
+            EnsureSharedToolbar();
     }
 
     private void ApplyPageAndToolbarStrings()

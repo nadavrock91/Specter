@@ -8,6 +8,8 @@ namespace Specter
 {
     public static class MauiProgram
     {
+        internal static IServiceProvider? AppServices { get; private set; }
+
         public static MauiApp CreateMauiApp()
         {
             var builder = MauiApp.CreateBuilder();
@@ -57,7 +59,9 @@ namespace Specter
     		builder.Logging.AddDebug();
 #endif
 
-            return builder.Build();
+            var app = builder.Build();
+            AppServices = app.Services;
+            return app;
         }
     }
 }
