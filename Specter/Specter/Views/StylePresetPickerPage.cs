@@ -5,6 +5,8 @@ namespace Specter.Views;
 
 public class StylePresetPickerPage : LocalizedContentPage
 {
+    protected override bool ShowSharedToolbar => false;
+
     private readonly TaskCompletionSource<StylePreset?> _resultSource =
         new(TaskCreationOptions.RunContinuationsAsynchronously);
     private readonly Button _cancelButton;

@@ -4,6 +4,8 @@ namespace Specter.Views;
 
 public class LoginPage : LocalizedContentPage
 {
+    protected override bool ShowSharedToolbar => false;
+
     private readonly AuthService _auth;
     private readonly BackupService _backup;
     private Entry _usernameEntry = null!;

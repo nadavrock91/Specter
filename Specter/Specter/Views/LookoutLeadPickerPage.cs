@@ -5,6 +5,8 @@ namespace Specter.Views;
 
 public sealed class LookoutLeadPickerPage : LocalizedContentPage
 {
+    protected override bool ShowSharedToolbar => false;
+
     private readonly ClientDatabaseService _clientDb;
     private readonly string _username;
     private readonly Lookout _lookout;

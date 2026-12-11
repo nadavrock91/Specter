@@ -341,6 +341,9 @@ public static class AppStrings
     public static string ToggleLang      => Language == AppLanguage.English ? " עברית"          : " English";
     public static string PrivacyOn       => Language == AppLanguage.English ? " Privacy ON"       : " פרטיות פועל";
     public static string PrivacyOff      => Language == AppLanguage.English ? " Privacy OFF"      : " פרטיות כבוי";
+    public static string ToolbarChecklist => Language == AppLanguage.English ? "Checklist" : "רשימה";
+    public static string ToolbarPrivacyOn => Language == AppLanguage.English ? "Privacy ON" : "פרטיות פעילה";
+    public static string ToolbarPrivacyOff => Language == AppLanguage.English ? "Privacy OFF" : "פרטיות כבויה";
     public static string StatsTitle      => Language == AppLanguage.English ? "Stats"             : "סטטיסטיקות";
     public static string CallsTotal(int total) => Language == AppLanguage.English
         ? $"{total} Calls" : $"{total} שיחות";

@@ -4,6 +4,8 @@ namespace Specter.Views;
 
 public class ConductsPromptPage : LocalizedContentPage
 {
+    protected override bool ShowSharedToolbar => false;
+
     private readonly Entry _entry;
     private readonly Label _promptLabel;
     private readonly Button _okButton;

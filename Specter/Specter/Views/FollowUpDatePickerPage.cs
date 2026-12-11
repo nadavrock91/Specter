@@ -4,6 +4,8 @@ namespace Specter.Views;
 
 public sealed class FollowUpDatePickerPage : LocalizedContentPage
 {
+    protected override bool ShowSharedToolbar => false;
+
     private readonly DatePicker _datePicker;
     private readonly Func<string> _titleFactory;
     private readonly Button _confirmButton;

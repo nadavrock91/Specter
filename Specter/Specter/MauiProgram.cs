@@ -46,6 +46,7 @@ namespace Specter
             builder.Services.AddSingleton<DatabaseService>();
             builder.Services.AddSingleton<ClientDatabaseService>();
             builder.Services.AddSingleton<StylePresetService>();
+            builder.Services.AddSingleton<AppToolbarNavigationService>();
             builder.Services.AddSingleton<AuthService>();
             builder.Services.AddSingleton<BackupService>();
             builder.Services.AddTransient<LoginPage>();

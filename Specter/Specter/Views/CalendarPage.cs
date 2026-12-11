@@ -487,5 +487,8 @@ public class CalendarPage : LocalizedContentPage
             foreach (var button in _postponeButtons)
                 button.Text = AppStrings.Postpone;
         }
+
+        protected override Task RefreshPrivacyContentAsync() =>
+            ReloadClientsAsync(runExpiryCheck: false);
     }
 }

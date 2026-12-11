@@ -10,6 +10,8 @@ public sealed record ColorSelectionResult(
 
 public class ColorSelectionPage : LocalizedContentPage
 {
+    protected override bool ShowSharedToolbar => false;
+
     private static readonly string[] Palette =
     [
         "#1A1A2E", "#2A2A3E", "#1565C0", "#2E7D32", "#C62828",

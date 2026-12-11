@@ -883,6 +883,8 @@ public class ClientsPage : LocalizedContentPage
 
     private sealed class ClientFormPage : LocalizedContentPage
     {
+        protected override bool ShowSharedToolbar => false;
+
         public Action? Localize { get; set; }
 
         protected override void ApplyLocalizedStrings() => Localize?.Invoke();
