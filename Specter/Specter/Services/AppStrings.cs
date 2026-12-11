@@ -444,6 +444,7 @@ public static class AppStrings
     public static string Postpone        => Language == AppLanguage.English ? "Postpone"           : "דחייה";
     public static string Select          => Language == AppLanguage.English ? "Select"             : "בחירה";
     public static string SelectAll       => Language == AppLanguage.English ? "Select all"         : "בחר הכול";
+    public static string Clear           => Language == AppLanguage.English ? "Clear"              : "נקה";
     public static string SelectedCount(int count) => Language == AppLanguage.English
         ? $"Selected: {count}"
         : $"נבחרו: {count}";

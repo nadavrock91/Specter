@@ -49,8 +49,8 @@ public class ExpiredClientsPage : LocalizedContentPage
                 new RowDefinition(GridLength.Star)
             }
         };
-        contentGrid.Add(_searchEntry, 0, 0);
-        contentGrid.Add(_selectionBar, 0, 1);
+        contentGrid.Add(_selectionBar, 0, 0);
+        contentGrid.Add(_searchEntry, 0, 1);
         contentGrid.Add(new ScrollView { Content = _listLayout }, 0, 2);
         Content = contentGrid;
     }
@@ -63,6 +63,7 @@ public class ExpiredClientsPage : LocalizedContentPage
 
     private async Task LoadClientsAsync()
     {
+        _selectionBar.ClearSelection(renderCards: false);
         _clients = await _clientDb.GetExpiredClientsAsync(_username);
         ApplySearchFilter();
     }
@@ -230,22 +231,17 @@ public class ExpiredClientsPage : LocalizedContentPage
                 }
             };
 
-            if (_selectionBar.IsSelectionMode)
-            {
-                cardContent.Children.RemoveAt(cardContent.Children.Count - 1);
-                cardContent.Children.Insert(
-                    0,
-                    _selectionBar.CreateSelectionCheckBox(client));
-            }
-
-            _listLayout.Children.Add(new Frame
+            var card = new Frame
             {
                 BackgroundColor = Color.FromArgb("#2A2A3E"),
+                BorderColor = Color.FromArgb("#424242"),
                 CornerRadius = 8,
                 Padding = new Thickness(12),
                 HasShadow = false,
                 Content = cardContent
-            });
+            };
+            _selectionBar.ConfigureCard(card, client);
+            _listLayout.Children.Add(card);
         }
     }
 

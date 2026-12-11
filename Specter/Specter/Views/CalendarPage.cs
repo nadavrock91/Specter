@@ -357,6 +357,7 @@ public class CalendarPage : LocalizedContentPage
             try
             {
                 if (_isClosing) return;
+                _selectionBar.ClearSelection(renderCards: false);
                 if (runExpiryCheck)
                     await _clientDb.ExpireOverdueLeadsAsync(_username);
 
@@ -392,8 +393,6 @@ public class CalendarPage : LocalizedContentPage
         private View CreateClientCard(Client client)
         {
             var content = new VerticalStackLayout { Spacing = 5 };
-            if (_selectionBar.IsSelectionMode)
-                content.Children.Add(_selectionBar.CreateSelectionCheckBox(client));
             content.Children.Add(new Label
             {
                 Text = $"{client.ClosingChance}% - {client.Title}",
@@ -424,32 +423,32 @@ public class CalendarPage : LocalizedContentPage
                 TextColor = Color.FromArgb("#CCCCCC")
             });
 
-            if (!_selectionBar.IsSelectionMode)
+            var archiveButton = CreateCardActionButton(AppStrings.Archive);
+            archiveButton.Clicked += async (_, _) =>
+                await RunSingleActionAsync(() =>
+                    ArchiveFlow.RunAsync(this, _clientDb, client));
+            var postponeButton = CreateCardActionButton(AppStrings.Postpone);
+            postponeButton.Clicked += async (_, _) =>
+                await RunSingleActionAsync(() =>
+                    PostponeFlow.RunAsync(this, _clientDb, client));
+            content.Children.Add(new HorizontalStackLayout
             {
-                var archiveButton = CreateCardActionButton(AppStrings.Archive);
-                archiveButton.Clicked += async (_, _) =>
-                    await RunSingleActionAsync(() =>
-                        ArchiveFlow.RunAsync(this, _clientDb, client));
-                var postponeButton = CreateCardActionButton(AppStrings.Postpone);
-                postponeButton.Clicked += async (_, _) =>
-                    await RunSingleActionAsync(() =>
-                        PostponeFlow.RunAsync(this, _clientDb, client));
-                content.Children.Add(new HorizontalStackLayout
-                {
-                    Spacing = 8,
-                    HorizontalOptions = LayoutOptions.End,
-                    Children = { archiveButton, postponeButton }
-                });
-            }
+                Spacing = 8,
+                HorizontalOptions = LayoutOptions.End,
+                Children = { archiveButton, postponeButton }
+            });
 
-            return new Frame
+            var card = new Frame
             {
                 BackgroundColor = Color.FromArgb("#2A2A3E"),
+                BorderColor = Color.FromArgb("#424242"),
                 CornerRadius = 8,
                 Padding = new Thickness(12),
                 HasShadow = false,
                 Content = content
             };
+            _selectionBar.ConfigureCard(card, client);
+            return card;
         }
 
         private async Task RunSingleActionAsync(Func<Task<bool>> action)

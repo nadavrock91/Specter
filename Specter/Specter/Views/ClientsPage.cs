@@ -1,3 +1,4 @@
+using Microsoft.Maui.Layouts;
 using Specter.Models;
 using Specter.Services;
 
@@ -100,15 +101,15 @@ public class ClientsPage : LocalizedContentPage
             },
             Children =
             {
-                topRow,
                 _selectionBar,
+                topRow,
                 filterScroll,
                 listScroll
             }
         };
 
-        Grid.SetRow(topRow, 0);
-        Grid.SetRow(_selectionBar, 1);
+        Grid.SetRow(_selectionBar, 0);
+        Grid.SetRow(topRow, 1);
         Grid.SetRow(filterScroll, 2);
         Grid.SetRow(listScroll, 3);
     }
@@ -121,6 +122,7 @@ public class ClientsPage : LocalizedContentPage
 
     private async Task LoadClientsAsync()
     {
+        _selectionBar.ClearSelection(renderCards: false);
         _clients = await _clientDb.GetClientsAsync(_auth.CurrentUsername);
         if (_agingBucket.HasValue)
         {
@@ -231,12 +233,6 @@ public class ClientsPage : LocalizedContentPage
     private View BuildClientCard(Client client)
     {
         var details = new VerticalStackLayout { Spacing = 6 };
-        CheckBox? selectionCheckBox = null;
-        if (_selectionBar.IsSelectionMode)
-        {
-            selectionCheckBox = _selectionBar.CreateSelectionCheckBox(client);
-            details.Children.Add(selectionCheckBox);
-        }
         details.Children.Add(new Label
         {
             Text = AppStrings.CallAttempts(client.CallAttemptCount),
@@ -322,14 +318,6 @@ public class ClientsPage : LocalizedContentPage
             Padding = new Thickness(12),
             Content = details
         };
-
-        if (selectionCheckBox == null)
-        {
-            var tapGesture = new TapGestureRecognizer();
-            tapGesture.Tapped += async (_, _) =>
-                await OnEditClientAsync(client);
-            frame.GestureRecognizers.Add(tapGesture);
-        }
 
         var archiveBtn = new Button
         {
@@ -428,15 +416,26 @@ public class ClientsPage : LocalizedContentPage
             await LoadClientsAsync();
         };
 
-        if (!_selectionBar.IsSelectionMode)
+        var editBtn = new Button
         {
-            details.Children.Add(new HorizontalStackLayout
-            {
-                Spacing = 8,
-                HorizontalOptions = LayoutOptions.End,
-                Children = { categoryBtn, lookoutBtn, archiveBtn }
-            });
-        }
+            Text = AppStrings.Edit,
+            FontSize = 11,
+            HeightRequest = 28,
+            BackgroundColor = Color.FromArgb("#424242"),
+            TextColor = Colors.White,
+            CornerRadius = 6,
+            HorizontalOptions = LayoutOptions.End
+        };
+        editBtn.Clicked += async (_, _) => await OnEditClientAsync(client);
+
+        details.Children.Add(new FlexLayout
+        {
+            Direction = FlexDirection.Row,
+            Wrap = FlexWrap.Wrap,
+            JustifyContent = FlexJustify.End,
+            AlignItems = FlexAlignItems.Center,
+            Children = { categoryBtn, lookoutBtn, archiveBtn, editBtn }
+        });
         if (client.IsArchived && AppStrings.IsSoldArchiveOutcome(client.ArchiveOutcome))
         {
             var editConductsBtn = new Button
@@ -464,6 +463,7 @@ public class ClientsPage : LocalizedContentPage
             };
             details.Children.Add(editConductsBtn);
         }
+        _selectionBar.ConfigureCard(frame, client);
         return frame;
     }
 

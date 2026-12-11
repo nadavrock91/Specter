@@ -11,19 +11,14 @@ public sealed class LeadSelectionBar : ContentView
     private readonly Func<Task> _reloadAfterSave;
     private readonly Dictionary<int, Client> _knownClients = new();
     private readonly HashSet<int> _selectedIds = new();
-    private readonly Button _selectButton;
-    private readonly CheckBox _selectAllCheckBox;
-    private readonly Label _selectAllLabel;
     private readonly Label _selectedCountLabel;
+    private readonly Button _selectAllButton;
     private readonly Button _archiveButton;
     private readonly Button _postponeButton;
-    private readonly Button _cancelButton;
+    private readonly Button _clearButton;
     private readonly VerticalStackLayout _selectionPanel;
     private List<Client> _candidates = new();
-    private bool _isUpdatingSelectAll;
     private bool _isActionRunning;
-
-    public bool IsSelectionMode { get; private set; }
 
     public LeadSelectionBar(
         Action renderCards,
@@ -36,28 +31,19 @@ public sealed class LeadSelectionBar : ContentView
         _postponeSelected = postponeSelected;
         _reloadAfterSave = reloadAfterSave;
 
-        _selectButton = CreateButton("#424242");
-        _selectButton.HorizontalOptions = LayoutOptions.Start;
-        _selectButton.Clicked += (_, _) => EnterSelectionMode();
-
-        _selectAllCheckBox = new CheckBox();
-        _selectAllCheckBox.CheckedChanged += (_, e) => SetAllCandidates(e.Value);
-        _selectAllLabel = new Label
-        {
-            TextColor = Colors.White,
-            VerticalTextAlignment = TextAlignment.Center
-        };
         _selectedCountLabel = new Label
         {
             TextColor = Color.FromArgb("#90CAF9"),
             VerticalTextAlignment = TextAlignment.Center
         };
+        _selectAllButton = CreateButton("#424242");
+        _selectAllButton.Clicked += (_, _) => SelectAllCandidates();
         _archiveButton = CreateButton("#424242");
         _archiveButton.Clicked += async (_, _) => await RunBulkActionAsync(_archiveSelected);
         _postponeButton = CreateButton("#1565C0");
         _postponeButton.Clicked += async (_, _) => await RunBulkActionAsync(_postponeSelected);
-        _cancelButton = CreateButton("#424242");
-        _cancelButton.Clicked += (_, _) => CancelSelection();
+        _clearButton = CreateButton("#424242");
+        _clearButton.Clicked += (_, _) => ClearSelection();
 
         _selectionPanel = new VerticalStackLayout
         {
@@ -68,7 +54,7 @@ public sealed class LeadSelectionBar : ContentView
                 new HorizontalStackLayout
                 {
                     Spacing = 8,
-                    Children = { _selectAllCheckBox, _selectAllLabel, _selectedCountLabel, _cancelButton }
+                    Children = { _selectedCountLabel, _selectAllButton, _clearButton }
                 },
                 new HorizontalStackLayout
                 {
@@ -78,11 +64,7 @@ public sealed class LeadSelectionBar : ContentView
             }
         };
 
-        Content = new VerticalStackLayout
-        {
-            Spacing = 8,
-            Children = { _selectButton, _selectionPanel }
-        };
+        Content = _selectionPanel;
         ApplyLocalizedStrings();
         UpdateState();
     }
@@ -95,68 +77,56 @@ public sealed class LeadSelectionBar : ContentView
         UpdateState();
     }
 
-    public CheckBox CreateSelectionCheckBox(Client client)
+    public bool IsSelected(Client client) => _selectedIds.Contains(client.Id);
+
+    public void ConfigureCard(Frame card, Client client)
     {
         _knownClients[client.Id] = client;
-        var checkBox = new CheckBox
-        {
-            IsChecked = _selectedIds.Contains(client.Id),
-            VerticalOptions = LayoutOptions.Center
-        };
-        checkBox.CheckedChanged += (_, e) =>
-        {
-            if (e.Value)
-                _selectedIds.Add(client.Id);
-            else
-                _selectedIds.Remove(client.Id);
-            UpdateState();
-        };
-        return checkBox;
+        bool selected = IsSelected(client);
+        card.BackgroundColor = selected
+            ? Color.FromArgb("#34345A")
+            : Color.FromArgb("#2A2A3E");
+        card.BorderColor = selected
+            ? Color.FromArgb("#42A5F5")
+            : Color.FromArgb("#424242");
+
+        var tapGesture = new TapGestureRecognizer();
+        tapGesture.Tapped += (_, _) => ToggleSelection(client);
+        card.GestureRecognizers.Add(tapGesture);
+    }
+
+    public void ClearSelection(bool renderCards = true)
+    {
+        if ((_isActionRunning && renderCards) || _selectedIds.Count == 0) return;
+        _selectedIds.Clear();
+        UpdateState();
+        if (renderCards)
+            _renderCards();
     }
 
     public void ApplyLocalizedStrings()
     {
-        _selectButton.Text = AppStrings.Select;
-        _selectAllLabel.Text = AppStrings.SelectAll;
+        _selectAllButton.Text = AppStrings.SelectAll;
         _archiveButton.Text = AppStrings.ArchiveSelected;
         _postponeButton.Text = AppStrings.PostponeSelected;
-        _cancelButton.Text = AppStrings.Cancel;
+        _clearButton.Text = AppStrings.Clear;
         _selectedCountLabel.Text = AppStrings.SelectedCount(_selectedIds.Count);
     }
 
-    private void EnterSelectionMode()
+    private void ToggleSelection(Client client)
     {
-        if (_isActionRunning || IsSelectionMode) return;
-        _selectedIds.Clear();
-        IsSelectionMode = true;
+        if (_isActionRunning) return;
+        if (!_selectedIds.Add(client.Id))
+            _selectedIds.Remove(client.Id);
         UpdateState();
         _renderCards();
     }
 
-    private void CancelSelection()
+    private void SelectAllCandidates()
     {
-        if (_isActionRunning || !IsSelectionMode) return;
-        ExitSelectionMode();
-        _renderCards();
-    }
-
-    private void ExitSelectionMode()
-    {
-        IsSelectionMode = false;
-        _selectedIds.Clear();
-        UpdateState();
-    }
-
-    private void SetAllCandidates(bool selected)
-    {
-        if (_isUpdatingSelectAll || !IsSelectionMode || _isActionRunning) return;
+        if (_isActionRunning) return;
         foreach (var client in _candidates)
-        {
-            if (selected)
-                _selectedIds.Add(client.Id);
-            else
-                _selectedIds.Remove(client.Id);
-        }
+            _selectedIds.Add(client.Id);
         UpdateState();
         _renderCards();
     }
@@ -177,7 +147,8 @@ public sealed class LeadSelectionBar : ContentView
         try
         {
             if (!await action(selectedClients)) return;
-            ExitSelectionMode();
+            _selectedIds.Clear();
+            UpdateState();
             await _reloadAfterSave();
         }
         finally
@@ -189,21 +160,13 @@ public sealed class LeadSelectionBar : ContentView
 
     private void UpdateState()
     {
-        _selectButton.IsVisible = !IsSelectionMode;
-        _selectionPanel.IsVisible = IsSelectionMode;
-        _selectedCountLabel.Text = AppStrings.SelectedCount(_selectedIds.Count);
         bool hasSelection = _selectedIds.Count > 0;
+        _selectionPanel.IsVisible = hasSelection;
+        _selectedCountLabel.Text = AppStrings.SelectedCount(_selectedIds.Count);
         _archiveButton.IsEnabled = hasSelection && !_isActionRunning;
         _postponeButton.IsEnabled = hasSelection && !_isActionRunning;
-        _cancelButton.IsEnabled = !_isActionRunning;
-        _selectButton.IsEnabled = !_isActionRunning;
-        _selectAllCheckBox.IsEnabled = !_isActionRunning;
-
-        bool allSelected = _candidates.Count > 0 &&
-            _candidates.All(client => _selectedIds.Contains(client.Id));
-        _isUpdatingSelectAll = true;
-        _selectAllCheckBox.IsChecked = allSelected;
-        _isUpdatingSelectAll = false;
+        _clearButton.IsEnabled = hasSelection && !_isActionRunning;
+        _selectAllButton.IsEnabled = _candidates.Count > 0 && !_isActionRunning;
     }
 
     private static Button CreateButton(string color) => new()
