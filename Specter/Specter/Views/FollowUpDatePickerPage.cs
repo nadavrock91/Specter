@@ -4,11 +4,14 @@ namespace Specter.Views;
 
 public sealed class FollowUpDatePickerPage : LocalizedContentPage
 {
+    private static DateTime? _lastConfirmedDate;
+
     protected override bool ShowSharedToolbar => false;
 
     private readonly DatePicker _datePicker;
     private readonly Func<string> _titleFactory;
     private readonly Button _confirmButton;
+    private readonly Button _todayButton;
     private readonly Button _tomorrowButton;
     private readonly Button _threeDaysButton;
     private readonly Button _nextWeekButton;
@@ -26,13 +29,20 @@ public sealed class FollowUpDatePickerPage : LocalizedContentPage
         Title = _titleFactory();
         BackgroundColor = Color.FromArgb("#1A1A2E");
 
+        DateTime today = DateTime.Today;
+        DateTime initialDate = _lastConfirmedDate?.Date >= today
+            ? _lastConfirmedDate.Value.Date
+            : today;
         _datePicker = new DatePicker
         {
-            MinimumDate = DateTime.Today,
-            Date = DateTime.Today,
+            MinimumDate = today,
+            Date = initialDate,
             TextColor = Colors.White,
             BackgroundColor = Color.FromArgb("#2A2A3E")
         };
+
+        _todayButton = new Button();
+        _todayButton.Clicked += (_, _) => SelectToday();
 
         _confirmButton = new Button
         {
@@ -84,6 +94,18 @@ public sealed class FollowUpDatePickerPage : LocalizedContentPage
         presetGrid.Add(_minusSevenDaysButton, 2, 1);
         presetGrid.Add(_minusThirtyDaysButton, 3, 1);
 
+        var dateRow = new Grid
+        {
+            ColumnSpacing = 8,
+            ColumnDefinitions =
+            {
+                new ColumnDefinition(GridLength.Star),
+                new ColumnDefinition(GridLength.Auto)
+            }
+        };
+        dateRow.Add(_datePicker, 0, 0);
+        dateRow.Add(_todayButton, 1, 0);
+
         Content = new ScrollView
         {
             Orientation = ScrollOrientation.Vertical,
@@ -94,7 +116,7 @@ public sealed class FollowUpDatePickerPage : LocalizedContentPage
                 Children =
                 {
                     presetGrid,
-                    _datePicker,
+                    dateRow,
                     _confirmButton
                 }
             }
@@ -130,6 +152,7 @@ public sealed class FollowUpDatePickerPage : LocalizedContentPage
         try
         {
             await Navigation.PopAsync();
+            _lastConfirmedDate = date.Date;
             _resultSource.TrySetResult(date.Date);
         }
         catch
@@ -148,10 +171,18 @@ public sealed class FollowUpDatePickerPage : LocalizedContentPage
             : adjustedDate;
     }
 
+    private void SelectToday()
+    {
+        DateTime today = DateTime.Today;
+        _datePicker.MinimumDate = today;
+        _datePicker.Date = today;
+    }
+
     protected override void ApplyLocalizedStrings()
     {
         Title = _titleFactory();
         _confirmButton.Text = AppStrings.Confirm;
+        _todayButton.Text = AppStrings.Today;
         _tomorrowButton.Text = AppStrings.AddOneDay;
         _threeDaysButton.Text = AppStrings.AddThreeDays;
         _nextWeekButton.Text = AppStrings.AddSevenDays;
