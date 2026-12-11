@@ -3,6 +3,14 @@ using SQLite;
 
 namespace Specter.Services;
 
+public enum LeadAgingBucket
+{
+    Today,
+    OneDay,
+    TwoToThreeDays,
+    FourOrMoreDays
+}
+
 public class ClientDatabaseService
 {
     private SQLiteAsyncConnection? _db;
@@ -217,6 +225,20 @@ public class ClientDatabaseService
                         !c.IsExpired &&
                         c.LookoutId == null)
             .ToListAsync();
+    }
+
+    public static LeadAgingBucket GetLeadAgingBucket(
+        Client client,
+        DateTime nowUtc)
+    {
+        if (!client.LastCalledDate.HasValue)
+            return LeadAgingBucket.FourOrMoreDays;
+
+        int days = (int)(nowUtc - client.LastCalledDate.Value).TotalDays;
+        if (days == 0) return LeadAgingBucket.Today;
+        if (days == 1) return LeadAgingBucket.OneDay;
+        if (days <= 3) return LeadAgingBucket.TwoToThreeDays;
+        return LeadAgingBucket.FourOrMoreDays;
     }
 
     public async Task<List<Client>> GetActiveScheduledClientsAsync(

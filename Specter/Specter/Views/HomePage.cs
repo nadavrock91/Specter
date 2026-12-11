@@ -9,7 +9,6 @@ public class HomePage : LocalizedContentPage
     private readonly ClientDatabaseService _clientDb;
     private readonly StylePresetService _stylePresets;
     private readonly Label _welcomeLabel;
-    private readonly Label _comingSoonLabel;
     private Label _lblLeadTotal = null!;
     private Label _lblLeadToday = null!;
     private Label _lblLead1d = null!;
@@ -53,11 +52,6 @@ public class HomePage : LocalizedContentPage
         {
             FontSize = 28,
             FontAttributes = FontAttributes.Bold,
-            HorizontalTextAlignment = TextAlignment.Center
-        };
-
-        _comingSoonLabel = new Label
-        {
             HorizontalTextAlignment = TextAlignment.Center
         };
 
@@ -247,26 +241,35 @@ public class HomePage : LocalizedContentPage
         _barLead3d = CreateLeadBar("#FF5252");
         _barLead7dPlus = CreateLeadBar("#9E9E9E");
 
-        static VerticalStackLayout CreateLeadBucket(
+        VerticalStackLayout CreateLeadBucket(
             Label numberLabel,
             Label captionLabel,
-            BoxView colorBlock) => new()
+            BoxView colorBlock,
+            LeadAgingBucket bucket)
         {
-            WidthRequest = 80,
-            Spacing = 6,
-            HorizontalOptions = LayoutOptions.Center,
-            Children =
+            var layout = new VerticalStackLayout
             {
-                numberLabel,
-                new Grid
+                WidthRequest = 80,
+                Spacing = 6,
+                HorizontalOptions = LayoutOptions.Center,
+                Children =
                 {
-                    HeightRequest = 60,
-                    HorizontalOptions = LayoutOptions.Center,
-                    Children = { colorBlock }
-                },
-                captionLabel
-            }
-        };
+                    numberLabel,
+                    new Grid
+                    {
+                        HeightRequest = 60,
+                        HorizontalOptions = LayoutOptions.Center,
+                        Children = { colorBlock }
+                    },
+                    captionLabel
+                }
+            };
+            var tap = new TapGestureRecognizer();
+            tap.Tapped += async (_, _) => await Navigation.PushAsync(
+                new ClientsPage(_authService, _clientDb, bucket));
+            layout.GestureRecognizers.Add(tap);
+            return layout;
+        }
 
         static Label CreateCaptionLabel() => new()
         {
@@ -294,10 +297,10 @@ public class HomePage : LocalizedContentPage
                     HorizontalOptions = LayoutOptions.Center,
                     Children =
                     {
-                        CreateLeadBucket(_lblLeadToday, _lblLeadTodayCaption, _barLeadToday),
-                        CreateLeadBucket(_lblLead1d, _lblLead1dCaption, _barLead1d),
-                        CreateLeadBucket(_lblLead3d, _lblLead3dCaption, _barLead3d),
-                        CreateLeadBucket(_lblLead7dPlus, _lblLead7dPlusCaption, _barLead7dPlus)
+                        CreateLeadBucket(_lblLeadToday, _lblLeadTodayCaption, _barLeadToday, LeadAgingBucket.Today),
+                        CreateLeadBucket(_lblLead1d, _lblLead1dCaption, _barLead1d, LeadAgingBucket.OneDay),
+                        CreateLeadBucket(_lblLead3d, _lblLead3dCaption, _barLead3d, LeadAgingBucket.TwoToThreeDays),
+                        CreateLeadBucket(_lblLead7dPlus, _lblLead7dPlusCaption, _barLead7dPlus, LeadAgingBucket.FourOrMoreDays)
                     }
                 }
             }
@@ -314,7 +317,6 @@ public class HomePage : LocalizedContentPage
                 Children =
                 {
                     _welcomeLabel,
-                    _comingSoonLabel,
                     leadStatsSection,
                     _clientsBtn,
                     _calendarBtn,
@@ -342,16 +344,15 @@ public class HomePage : LocalizedContentPage
         var clients = await _clientDb.GetActiveClientsAsync(username);
         int total = clients.Count;
         _leadTotal = total;
-        int today = 0, d1 = 0, d3 = 0, d7plus = 0;
+        var counts = Enum.GetValues<LeadAgingBucket>()
+            .ToDictionary(bucket => bucket, _ => 0);
+        DateTime nowUtc = DateTime.UtcNow;
         foreach (var c in clients)
-        {
-            if (!c.LastCalledDate.HasValue) { d7plus++; continue; }
-            int days = (int)(DateTime.UtcNow - c.LastCalledDate.Value).TotalDays;
-            if (days == 0) today++;
-            else if (days == 1) d1++;
-            else if (days <= 3) d3++;
-            else d7plus++;
-        }
+            counts[ClientDatabaseService.GetLeadAgingBucket(c, nowUtc)]++;
+        int today = counts[LeadAgingBucket.Today];
+        int d1 = counts[LeadAgingBucket.OneDay];
+        int d3 = counts[LeadAgingBucket.TwoToThreeDays];
+        int d7plus = counts[LeadAgingBucket.FourOrMoreDays];
         _lblLeadTotal.Text = AppStrings.CallsTotal(total);
         _lblLeadToday.Text = today.ToString();
         _lblLead1d.Text = d1.ToString();
@@ -369,7 +370,6 @@ public class HomePage : LocalizedContentPage
     {
         Title = AppStrings.HomeTitle;
         _welcomeLabel.Text = AppStrings.Welcome(_authService.CurrentUsername ?? "");
-        _comingSoonLabel.Text = AppStrings.ComingSoon;
         _logoutButton.Text = AppStrings.Logout;
         _clientsBtn.Text = AppStrings.ClientsBtn;
         _calendarBtn.Text = AppStrings.CalendarBtn;

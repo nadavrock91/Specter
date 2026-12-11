@@ -319,7 +319,21 @@ public static class AppStrings
         : $"למחוק את {name}? {usageCount} פריטי רשימה או כפתורי משמרת משתמשים בו ויחזרו למראה הרגיל.";
     public static string Welcome(string user) => Language == AppLanguage.English
         ? $"Welcome, {user}" : $"ברוך הבא, {user}";
-    public static string ComingSoon      => Language == AppLanguage.English ? "Sales tools coming soon" : "כלי מכירות בקרוב";
+    public static string LeadAgingBucketTitle(LeadAgingBucket bucket) => bucket switch
+    {
+        LeadAgingBucket.Today => Language == AppLanguage.English
+            ? "Called today"
+            : "התקשרו היום",
+        LeadAgingBucket.OneDay => Language == AppLanguage.English
+            ? "Called 1 day ago"
+            : "התקשרו לפני יום",
+        LeadAgingBucket.TwoToThreeDays => Language == AppLanguage.English
+            ? "Called 2–3 days ago"
+            : "התקשרו לפני 2–3 ימים",
+        _ => Language == AppLanguage.English
+            ? "Called 4+ days ago or no call date"
+            : "התקשרו לפני 4+ ימים או ללא תאריך שיחה"
+    };
     public static string Logout          => Language == AppLanguage.English ? "Logout"            : "התנתק";
     public static string ClientsBtn      => Language == AppLanguage.English ? "＋ Clients"        : "＋ לקוחות";
     public static string CalendarBtn     => Language == AppLanguage.English ? " Calendar"         : " לוח שנה";

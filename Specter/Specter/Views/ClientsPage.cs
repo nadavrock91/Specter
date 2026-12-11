@@ -7,6 +7,7 @@ public class ClientsPage : LocalizedContentPage
 {
     private readonly AuthService _auth;
     private readonly ClientDatabaseService _clientDb;
+    private readonly LeadAgingBucket? _agingBucket;
     private VerticalStackLayout _listLayout = null!;
     private HorizontalStackLayout _filterRow = null!;
     private Entry _searchEntry = null!;
@@ -18,11 +19,15 @@ public class ClientsPage : LocalizedContentPage
     private bool _isLoggingAttempt;
     private bool _isActionRunning;
 
-    public ClientsPage(AuthService auth, ClientDatabaseService clientDb)
+    public ClientsPage(
+        AuthService auth,
+        ClientDatabaseService clientDb,
+        LeadAgingBucket? agingBucket = null)
     {
         _auth = auth;
         _clientDb = clientDb;
-        Title = AppStrings.ClientsTitle;
+        _agingBucket = agingBucket;
+        Title = GetPageTitle();
         BackgroundColor = Color.FromArgb("#1A1A2E");
         BuildUI();
     }
@@ -107,6 +112,14 @@ public class ClientsPage : LocalizedContentPage
     private async Task LoadClientsAsync()
     {
         _clients = await _clientDb.GetClientsAsync(_auth.CurrentUsername);
+        if (_agingBucket.HasValue)
+        {
+            DateTime nowUtc = DateTime.UtcNow;
+            _clients = _clients
+                .Where(client => ClientDatabaseService.GetLeadAgingBucket(
+                    client, nowUtc) == _agingBucket.Value)
+                .ToList();
+        }
         _categories = await _clientDb.GetCategoriesAsync(_auth.CurrentUsername);
         RebuildFilterChips();
         ApplyFilter();
@@ -857,12 +870,16 @@ public class ClientsPage : LocalizedContentPage
     }
     protected override void ApplyLocalizedStrings()
     {
-        Title = AppStrings.ClientsTitle;
+        Title = GetPageTitle();
         _searchEntry.Placeholder = AppStrings.SearchPlaceholder;
         _addButton.Text = AppStrings.AddBtn;
         RebuildFilterChips();
         ApplyFilter();
     }
+
+    private string GetPageTitle() => _agingBucket.HasValue
+        ? AppStrings.LeadAgingBucketTitle(_agingBucket.Value)
+        : AppStrings.ClientsTitle;
 
     private sealed class ClientFormPage : LocalizedContentPage
     {
