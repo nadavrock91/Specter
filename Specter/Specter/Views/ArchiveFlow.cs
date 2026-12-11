@@ -10,7 +10,7 @@ public static class ArchiveFlow
         ClientDatabaseService db,
         Client client)
     {
-        string? outcome = await page.DisplayActionSheet(
+        string? outcomeDisplay = await page.DisplayActionSheet(
             AppStrings.Archive,
             AppStrings.Cancel,
             null,
@@ -18,20 +18,23 @@ public static class ArchiveFlow
             AppStrings.ArchiveOutcomeNotSold,
             AppStrings.ArchiveOutcomeNotALead,
             AppStrings.ArchiveOutcomeSoldByAnother);
-        if (outcome == null || outcome == AppStrings.Cancel)
+        if (outcomeDisplay == null || outcomeDisplay == AppStrings.Cancel)
             return false;
 
+        string outcome = AppStrings.GetArchiveOutcomeValue(outcomeDisplay);
+
         string? conducts = null;
-        if (outcome == AppStrings.ArchiveOutcomeSold)
+        if (outcome == ArchiveOutcomeValues.Sold)
         {
             var promptPage = new ConductsPromptPage("");
             await page.Navigation.PushAsync(promptPage);
             conducts = await promptPage.WaitForResultAsync();
         }
 
-        await db.ArchiveClientAsync(client.Id, client.Username, outcome);
-        if (!string.IsNullOrWhiteSpace(conducts))
-            await db.UpdateSaleConductsAsync(client.Id, client.Username, conducts.Trim());
+        await db.ArchiveLeadsAsync(
+        [
+            new ArchiveLeadChange(client, false, outcome, conducts ?? "")
+        ]);
 
         return true;
     }

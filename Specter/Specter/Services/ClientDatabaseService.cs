@@ -11,6 +11,25 @@ public enum LeadAgingBucket
     FourOrMoreDays
 }
 
+public static class ArchiveOutcomeValues
+{
+    public const string Sold = "sold";
+    public const string NotSold = "not_sold";
+    public const string NotALead = "not_a_lead";
+    public const string SoldByAnother = "sold_by_another";
+}
+
+public sealed record ArchiveLeadChange(
+    Client Client,
+    bool Called,
+    string Outcome,
+    string Conducts);
+
+public sealed record PostponeLeadChange(
+    Client Client,
+    bool Called,
+    DateTime ScheduledDate);
+
 public class ClientDatabaseService
 {
     private SQLiteAsyncConnection? _db;
@@ -326,16 +345,106 @@ public class ClientDatabaseService
             .Where(c => c.Id == id && c.Username == username)
             .FirstOrDefaultAsync();
         if (client == null) return;
-        client.IsArchived = true;
-        client.ArchivedAt = DateTime.UtcNow;
-        client.IsExpired = false;
-        client.ExpiredAt = null;
-        client.LookoutId = null;
-        client.LookoutAddedAt = null;
-        client.LookoutNote = "";
-        client.ScheduledDate = null;
-        client.ArchiveOutcome = outcome;
-        await conn.UpdateAsync(client);
+        await ArchiveLeadsAsync(
+        [
+            new ArchiveLeadChange(
+                client,
+                false,
+                AppStrings.GetArchiveOutcomeValue(outcome),
+                client.SaleConducs)
+        ]);
+    }
+
+    public async Task ArchiveLeadsAsync(IReadOnlyList<ArchiveLeadChange> changes)
+    {
+        if (changes.Count == 0) return;
+
+        var conn = await GetConnectionAsync();
+        DateTime changedAt = DateTime.UtcNow;
+        await conn.RunInTransactionAsync(database =>
+        {
+            foreach (var change in changes)
+            {
+                if (change.Called)
+                    LogCallAttempt(database, change.Client.Id, change.Client.Username, changedAt);
+
+                int updated = database.Execute(
+                    "UPDATE clients SET IsArchived = 1, ArchivedAt = ?, IsExpired = 0, ExpiredAt = NULL, LookoutId = NULL, LookoutAddedAt = NULL, LookoutNote = '', ScheduledDate = NULL, ArchiveOutcome = ?, SaleConducs = ?, UpdatedAt = ? WHERE Id = ? AND Username = ?",
+                    changedAt,
+                    change.Outcome,
+                    change.Outcome == ArchiveOutcomeValues.Sold
+                        ? change.Conducts.Trim()
+                        : "",
+                    changedAt,
+                    change.Client.Id,
+                    change.Client.Username);
+                if (updated != 1)
+                    throw new InvalidOperationException("The client no longer exists.");
+            }
+        });
+
+        foreach (var change in changes)
+        {
+            if (change.Called)
+            {
+                change.Client.CallAttemptCount++;
+                change.Client.LastCalledDate = changedAt;
+            }
+            change.Client.IsArchived = true;
+            change.Client.ArchivedAt = changedAt;
+            change.Client.IsExpired = false;
+            change.Client.ExpiredAt = null;
+            change.Client.LookoutId = null;
+            change.Client.LookoutAddedAt = null;
+            change.Client.LookoutNote = "";
+            change.Client.ScheduledDate = null;
+            change.Client.ArchiveOutcome = change.Outcome;
+            change.Client.SaleConducs = change.Outcome == ArchiveOutcomeValues.Sold
+                ? change.Conducts.Trim()
+                : "";
+            change.Client.UpdatedAt = changedAt;
+        }
+    }
+
+    public async Task PostponeLeadsAsync(IReadOnlyList<PostponeLeadChange> changes)
+    {
+        if (changes.Count == 0) return;
+
+        var conn = await GetConnectionAsync();
+        DateTime changedAt = DateTime.UtcNow;
+        await conn.RunInTransactionAsync(database =>
+        {
+            foreach (var change in changes)
+            {
+                if (change.Called)
+                    LogCallAttempt(database, change.Client.Id, change.Client.Username, changedAt);
+
+                int updated = database.Execute(
+                    "UPDATE clients SET ScheduledDate = ?, IsExpired = 0, ExpiredAt = NULL, LookoutId = NULL, LookoutAddedAt = NULL, LookoutNote = '', UpdatedAt = ? WHERE Id = ? AND Username = ? AND IsArchived = 0",
+                    change.ScheduledDate.Date,
+                    changedAt,
+                    change.Client.Id,
+                    change.Client.Username);
+                if (updated != 1)
+                    throw new InvalidOperationException("The client no longer exists or is archived.");
+            }
+        });
+
+        foreach (var change in changes)
+        {
+            if (change.Called)
+            {
+                change.Client.CallAttemptCount++;
+                change.Client.LastCalledDate = changedAt;
+            }
+            change.Client.ScheduledDate = change.ScheduledDate.Date;
+            change.Client.IsExpired = false;
+            change.Client.ExpiredAt = null;
+            change.Client.LookoutId = null;
+            change.Client.LookoutAddedAt = null;
+            change.Client.LookoutNote = "";
+            change.Client.UpdatedAt = changedAt;
+        }
     }
 
     public async Task RestoreClientAsync(int id, string username, DateTime scheduledDate)
@@ -887,15 +996,26 @@ public class ClientDatabaseService
         int total = 0;
         await conn.RunInTransactionAsync(db =>
         {
-            int changed = db.Execute(
-                "UPDATE clients SET CallAttemptCount = CallAttemptCount + 1, UpdatedAt = ? WHERE Id = ? AND Username = ?",
-                DateTime.UtcNow, clientId, username);
-            if (changed != 1)
-                throw new InvalidOperationException("The client no longer exists.");
-            db.Execute("UPDATE clients SET LastCalledDate = ? WHERE Id = ?", DateTime.UtcNow, clientId);
+            LogCallAttempt(db, clientId, username, DateTime.UtcNow);
             total = db.ExecuteScalar<int>("SELECT CallAttemptCount FROM clients WHERE Id = ?", clientId);
         });
         return total;
+    }
+
+    private static void LogCallAttempt(
+        SQLiteConnection database,
+        int clientId,
+        string username,
+        DateTime calledAt)
+    {
+        int changed = database.Execute(
+            "UPDATE clients SET CallAttemptCount = CallAttemptCount + 1, UpdatedAt = ? WHERE Id = ? AND Username = ?",
+            calledAt, clientId, username);
+        if (changed != 1)
+            throw new InvalidOperationException("The client no longer exists.");
+        database.Execute(
+            "UPDATE clients SET LastCalledDate = ? WHERE Id = ? AND Username = ?",
+            calledAt, clientId, username);
     }
 
     public async Task DeleteClientAsync(int id)

@@ -1,0 +1,228 @@
+using Specter.Models;
+using Specter.Services;
+
+namespace Specter.Views;
+
+public sealed class BulkPostponePage : LocalizedContentPage
+{
+    protected override bool ShowSharedToolbar => false;
+
+    private readonly ClientDatabaseService _clientDb;
+    private readonly List<RowState> _rows;
+    private readonly Button _setAllDatesButton;
+    private readonly Button _postponeButton;
+    private readonly Button _cancelButton;
+    private readonly TaskCompletionSource<bool> _resultSource = new();
+    private bool _isCompleting;
+    private bool _isPickingDate;
+
+    private BulkPostponePage(
+        ClientDatabaseService clientDb,
+        IReadOnlyList<Client> clients)
+    {
+        _clientDb = clientDb;
+        _rows = clients.Select(CreateRow).ToList();
+        BackgroundColor = Color.FromArgb("#1A1A2E");
+
+        _setAllDatesButton = CreateActionButton("#424242");
+        _setAllDatesButton.Clicked += async (_, _) => await SetAllDatesAsync();
+        _postponeButton = CreateActionButton("#1565C0");
+        _postponeButton.Clicked += async (_, _) => await SaveAsync();
+        _cancelButton = CreateActionButton("#424242");
+        _cancelButton.Clicked += async (_, _) => await CloseAsync(false);
+
+        var content = new VerticalStackLayout
+        {
+            Padding = new Thickness(16),
+            Spacing = 12,
+            Children = { _setAllDatesButton }
+        };
+        foreach (var row in _rows)
+            content.Children.Add(row.Card);
+        content.Children.Add(new HorizontalStackLayout
+        {
+            Spacing = 10,
+            Children = { _postponeButton, _cancelButton }
+        });
+        Content = new ScrollView { Content = content };
+
+        NavigatedFrom += (_, _) =>
+        {
+            if (!_isCompleting && !_isPickingDate)
+                _resultSource.TrySetResult(false);
+        };
+        ApplyLocalizedStrings();
+    }
+
+    public static async Task<bool> RunAsync(
+        INavigation navigation,
+        ClientDatabaseService clientDb,
+        IReadOnlyList<Client> clients)
+    {
+        var page = new BulkPostponePage(clientDb, clients);
+        await navigation.PushAsync(page);
+        return await page._resultSource.Task;
+    }
+
+    private static RowState CreateRow(Client client)
+    {
+        var calledCheckBox = new CheckBox();
+        var calledLabel = new Label
+        {
+            TextColor = Colors.White,
+            VerticalTextAlignment = TextAlignment.Center
+        };
+        var datePicker = new DatePicker
+        {
+            MinimumDate = DateTime.Today,
+            Date = FollowUpDatePickerPage.GetInitialDate(),
+            Format = "dd/MM/yyyy",
+            BackgroundColor = Color.FromArgb("#2A2A3E"),
+            TextColor = Colors.White
+        };
+        var nameLabel = new Label { TextColor = Colors.White };
+        var card = new Frame
+        {
+            BackgroundColor = Color.FromArgb("#24243A"),
+            BorderColor = Color.FromArgb("#424242"),
+            CornerRadius = 8,
+            Padding = new Thickness(12),
+            HasShadow = false,
+            Content = new VerticalStackLayout
+            {
+                Spacing = 8,
+                Children =
+                {
+                    new Label
+                    {
+                        Text = client.Title,
+                        TextColor = Colors.White,
+                        FontSize = 16,
+                        FontAttributes = FontAttributes.Bold
+                    },
+                    nameLabel,
+                    new HorizontalStackLayout
+                    {
+                        Spacing = 6,
+                        Children = { calledCheckBox, calledLabel }
+                    },
+                    datePicker
+                }
+            }
+        };
+        return new RowState(client, calledCheckBox, calledLabel, datePicker, nameLabel, card);
+    }
+
+    private async Task SetAllDatesAsync()
+    {
+        if (_isCompleting || _isPickingDate) return;
+        _isPickingDate = true;
+        _setAllDatesButton.IsEnabled = false;
+        try
+        {
+            DateTime? date = await FollowUpDatePickerPage.PickAsync(
+                Navigation,
+                () => AppStrings.SetAllDatesTo);
+            if (date == null) return;
+            foreach (var row in _rows)
+                row.DatePicker.Date = date.Value.Date;
+        }
+        finally
+        {
+            _isPickingDate = false;
+            _setAllDatesButton.IsEnabled = !_isCompleting;
+        }
+    }
+
+    private async Task SaveAsync()
+    {
+        if (_isCompleting || _isPickingDate) return;
+        _isCompleting = true;
+        SetControlsEnabled(false);
+        try
+        {
+            await _clientDb.PostponeLeadsAsync(_rows.Select(row =>
+                new PostponeLeadChange(
+                    row.Client,
+                    row.CalledCheckBox.IsChecked,
+                    row.DatePicker.Date)).ToList());
+            await Navigation.PopAsync();
+            _resultSource.TrySetResult(true);
+        }
+        catch
+        {
+            _isCompleting = false;
+            SetControlsEnabled(true);
+            throw;
+        }
+    }
+
+    private async Task CloseAsync(bool result)
+    {
+        if (_isCompleting || _isPickingDate) return;
+        _isCompleting = true;
+        SetControlsEnabled(false);
+        try
+        {
+            await Navigation.PopAsync();
+            _resultSource.TrySetResult(result);
+        }
+        catch
+        {
+            _isCompleting = false;
+            SetControlsEnabled(true);
+            throw;
+        }
+    }
+
+    private void SetControlsEnabled(bool enabled)
+    {
+        _setAllDatesButton.IsEnabled = enabled;
+        _postponeButton.IsEnabled = enabled;
+        _cancelButton.IsEnabled = enabled;
+        foreach (var row in _rows)
+        {
+            row.CalledCheckBox.IsEnabled = enabled;
+            row.DatePicker.IsEnabled = enabled;
+        }
+    }
+
+    private static Button CreateActionButton(string color) => new()
+    {
+        BackgroundColor = Color.FromArgb(color),
+        TextColor = Colors.White,
+        CornerRadius = 8,
+        HorizontalOptions = LayoutOptions.Fill
+    };
+
+    protected override void ApplyLocalizedStrings()
+    {
+        Title = AppStrings.BulkPostponeTitle;
+        _setAllDatesButton.Text = AppStrings.SetAllDatesTo;
+        _postponeButton.Text = AppStrings.Postpone;
+        _cancelButton.Text = AppStrings.Cancel;
+        foreach (var row in _rows)
+        {
+            row.CalledLabel.Text = AppStrings.Called;
+            row.NameLabel.Text = AppStrings.PrivacyMode
+                ? AppStrings.Mask(row.Client.Name)
+                : row.Client.Name;
+        }
+    }
+
+    private sealed class RowState(
+        Client client,
+        CheckBox calledCheckBox,
+        Label calledLabel,
+        DatePicker datePicker,
+        Label nameLabel,
+        Frame card)
+    {
+        public Client Client { get; } = client;
+        public CheckBox CalledCheckBox { get; } = calledCheckBox;
+        public Label CalledLabel { get; } = calledLabel;
+        public DatePicker DatePicker { get; } = datePicker;
+        public Label NameLabel { get; } = nameLabel;
+        public Frame Card { get; } = card;
+    }
+}

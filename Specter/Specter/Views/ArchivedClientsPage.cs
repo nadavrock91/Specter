@@ -107,7 +107,7 @@ public class ArchivedClientsPage : LocalizedContentPage
                     new Label { Text = client.Notes, TextColor = Color.FromArgb("#CCCCCC") },
                     new Label
                     {
-                        Text = string.IsNullOrEmpty(client.ArchiveOutcome) ? "" : client.ArchiveOutcome,
+                        Text = AppStrings.GetArchiveOutcomeDisplay(client.ArchiveOutcome),
                 TextColor = AppStrings.IsSoldArchiveOutcome(client.ArchiveOutcome)
                             ? Color.FromArgb("#4CAF50")
                     : AppStrings.IsSoldByAnotherArchiveOutcome(client.ArchiveOutcome)

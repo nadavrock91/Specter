@@ -30,9 +30,7 @@ public sealed class FollowUpDatePickerPage : LocalizedContentPage
         BackgroundColor = Color.FromArgb("#1A1A2E");
 
         DateTime today = DateTime.Today;
-        DateTime initialDate = _lastConfirmedDate?.Date >= today
-            ? _lastConfirmedDate.Value.Date
-            : today;
+        DateTime initialDate = GetInitialDate();
         _datePicker = new DatePicker
         {
             MinimumDate = today,
@@ -134,6 +132,14 @@ public sealed class FollowUpDatePickerPage : LocalizedContentPage
         var page = new FollowUpDatePickerPage(titleFactory);
         await navigation.PushAsync(page);
         return await page._resultSource.Task;
+    }
+
+    internal static DateTime GetInitialDate()
+    {
+        DateTime today = DateTime.Today;
+        return _lastConfirmedDate?.Date >= today
+            ? _lastConfirmedDate.Value.Date
+            : today;
     }
 
     private static Button CreatePresetButton() => new()

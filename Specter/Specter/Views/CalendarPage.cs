@@ -301,13 +301,13 @@ public class CalendarPage : LocalizedContentPage
 
     private sealed class ClientsForDatePage : LocalizedContentPage
     {
-        private readonly List<Button> _archiveButtons = new();
-        private readonly List<Button> _postponeButtons = new();
         private readonly DateTime _date;
         private readonly string _username;
         private readonly ClientDatabaseService _clientDb;
         private readonly VerticalStackLayout _list;
+        private readonly LeadSelectionBar _selectionBar;
         private readonly SemaphoreSlim _reloadLock = new(1, 1);
+        private List<Client> _clients = new();
         private bool _isActionRunning;
         private bool _isClosing;
 
@@ -319,15 +319,28 @@ public class CalendarPage : LocalizedContentPage
             _date = date.Date;
             _username = username;
             _clientDb = clientDb;
-            _list = new VerticalStackLayout
-            {
-                Padding = new Thickness(16),
-                Spacing = 10
-            };
+            _list = new VerticalStackLayout { Spacing = 10 };
+            _selectionBar = new LeadSelectionBar(
+                RenderClients,
+                selected => BulkArchivePage.RunAsync(Navigation, _clientDb, selected),
+                selected => BulkPostponePage.RunAsync(Navigation, _clientDb, selected),
+                () => ReloadClientsAsync(runExpiryCheck: false, closeIfEmpty: true));
 
             Title = date.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture);
             BackgroundColor = Color.FromArgb("#1A1A2E");
-            Content = new ScrollView { Content = _list };
+            var contentGrid = new Grid
+            {
+                Padding = new Thickness(16),
+                RowSpacing = 10,
+                RowDefinitions =
+                {
+                    new RowDefinition(GridLength.Auto),
+                    new RowDefinition(GridLength.Star)
+                }
+            };
+            contentGrid.Add(_selectionBar, 0, 0);
+            contentGrid.Add(new ScrollView { Content = _list }, 0, 1);
+            Content = contentGrid;
         }
 
         protected override async void OnAppearing()
@@ -343,130 +356,18 @@ public class CalendarPage : LocalizedContentPage
             await _reloadLock.WaitAsync();
             try
             {
-                if (_isClosing)
-                    return;
-
+                if (_isClosing) return;
                 if (runExpiryCheck)
                     await _clientDb.ExpireOverdueLeadsAsync(_username);
 
-                var scheduled = await _clientDb.GetActiveScheduledClientsAsync(
-                    _username, _date, _date);
-                var clients = scheduled
-                    .OrderBy(c => c.Name)
+                _clients = (await _clientDb.GetActiveScheduledClientsAsync(
+                    _username, _date, _date))
+                    .OrderBy(client => client.Name)
                     .ToList();
-
-                _archiveButtons.Clear();
-                _postponeButtons.Clear();
-                _list.Children.Clear();
-
-                foreach (var client in clients)
-                {
-                    var archiveBtn = new Button
-                    {
-                        Text = AppStrings.Archive,
-                        FontSize = 11,
-                        HeightRequest = 28,
-                        BackgroundColor = Color.FromArgb("#424242"),
-                        TextColor = Color.FromArgb("#AAAAAA"),
-                        CornerRadius = 6
-                    };
-                    _archiveButtons.Add(archiveBtn);
-
-                    var postponeBtn = new Button
-                    {
-                        Text = AppStrings.Postpone,
-                        FontSize = 11,
-                        HeightRequest = 28,
-                        BackgroundColor = Color.FromArgb("#424242"),
-                        TextColor = Color.FromArgb("#AAAAAA"),
-                        CornerRadius = 6
-                    };
-                    _postponeButtons.Add(postponeBtn);
-
-                    var scheduledDateLabel = new Label
-                    {
-                        Text = "",
-                        TextColor = Color.FromArgb("#90CAF9"),
-                        FontSize = 12
-                    };
-
-                    var actionButtons = new HorizontalStackLayout
-                    {
-                        Spacing = 8,
-                        HorizontalOptions = LayoutOptions.End,
-                        Children =
-                        {
-                            archiveBtn,
-                            postponeBtn
-                        }
-                    };
-
-                    var clientFrame = new Frame
-                    {
-                        BackgroundColor = Color.FromArgb("#2A2A3E"),
-                        CornerRadius = 8,
-                        Padding = new Thickness(12),
-                        HasShadow = false,
-                        Content = new VerticalStackLayout
-                        {
-                            Spacing = 5,
-                            Children =
-                            {
-                                new Label
-                                {
-                                    Text = $"{client.ClosingChance}% - {client.Title}",
-                                    TextColor = Colors.White,
-                                    FontSize = 16,
-                                    FontAttributes = FontAttributes.Bold
-                                },
-                                new Label { Text = AppStrings.PrivacyMode ? AppStrings.Mask(client.PhoneNumber) : client.PhoneNumber, TextColor = Color.FromArgb("#90CAF9") },
-                                new Label { Text = client.ClientNumber, TextColor = Color.FromArgb("#CCCCCC") },
-                                new Label { Text = client.Notes, TextColor = Color.FromArgb("#CCCCCC") },
-                                scheduledDateLabel,
-                                actionButtons
-                            }
-                        }
-                    };
-
-                    archiveBtn.Clicked += async (_, _) =>
-                    {
-                        if (_isActionRunning || _isClosing) return;
-                        _isActionRunning = true;
-                        try
-                        {
-                            if (!await ArchiveFlow.RunAsync(this, _clientDb, client)) return;
-                            await ReloadClientsAsync(
-                                runExpiryCheck: false,
-                                closeIfEmpty: true);
-                        }
-                        finally
-                        {
-                            _isActionRunning = false;
-                        }
-                    };
-
-                    postponeBtn.Clicked += async (_, _) =>
-                    {
-                        if (_isActionRunning || _isClosing) return;
-                        _isActionRunning = true;
-                        try
-                        {
-                            if (!await PostponeFlow.RunAsync(this, _clientDb, client)) return;
-                            await ReloadClientsAsync(
-                                runExpiryCheck: false,
-                                closeIfEmpty: true);
-                        }
-                        finally
-                        {
-                            _isActionRunning = false;
-                        }
-                    };
-
-                    _list.Children.Add(clientFrame);
-                }
+                RenderClients();
 
                 if (closeIfEmpty &&
-                    _list.Children.Count == 0 &&
+                    _clients.Count == 0 &&
                     !_isClosing &&
                     Navigation.NavigationStack.LastOrDefault() == this)
                 {
@@ -480,12 +381,106 @@ public class CalendarPage : LocalizedContentPage
             }
         }
 
+        private void RenderClients()
+        {
+            _selectionBar.SetCandidates(_clients);
+            _list.Children.Clear();
+            foreach (var client in _clients)
+                _list.Children.Add(CreateClientCard(client));
+        }
+
+        private View CreateClientCard(Client client)
+        {
+            var content = new VerticalStackLayout { Spacing = 5 };
+            if (_selectionBar.IsSelectionMode)
+                content.Children.Add(_selectionBar.CreateSelectionCheckBox(client));
+            content.Children.Add(new Label
+            {
+                Text = $"{client.ClosingChance}% - {client.Title}",
+                TextColor = Colors.White,
+                FontSize = 16,
+                FontAttributes = FontAttributes.Bold
+            });
+            content.Children.Add(new Label
+            {
+                Text = AppStrings.PrivacyMode ? AppStrings.Mask(client.Name) : client.Name,
+                TextColor = Colors.White
+            });
+            content.Children.Add(new Label
+            {
+                Text = AppStrings.PrivacyMode
+                    ? AppStrings.Mask(client.PhoneNumber)
+                    : client.PhoneNumber,
+                TextColor = Color.FromArgb("#90CAF9")
+            });
+            content.Children.Add(new Label
+            {
+                Text = client.ClientNumber,
+                TextColor = Color.FromArgb("#CCCCCC")
+            });
+            content.Children.Add(new Label
+            {
+                Text = client.Notes,
+                TextColor = Color.FromArgb("#CCCCCC")
+            });
+
+            if (!_selectionBar.IsSelectionMode)
+            {
+                var archiveButton = CreateCardActionButton(AppStrings.Archive);
+                archiveButton.Clicked += async (_, _) =>
+                    await RunSingleActionAsync(() =>
+                        ArchiveFlow.RunAsync(this, _clientDb, client));
+                var postponeButton = CreateCardActionButton(AppStrings.Postpone);
+                postponeButton.Clicked += async (_, _) =>
+                    await RunSingleActionAsync(() =>
+                        PostponeFlow.RunAsync(this, _clientDb, client));
+                content.Children.Add(new HorizontalStackLayout
+                {
+                    Spacing = 8,
+                    HorizontalOptions = LayoutOptions.End,
+                    Children = { archiveButton, postponeButton }
+                });
+            }
+
+            return new Frame
+            {
+                BackgroundColor = Color.FromArgb("#2A2A3E"),
+                CornerRadius = 8,
+                Padding = new Thickness(12),
+                HasShadow = false,
+                Content = content
+            };
+        }
+
+        private async Task RunSingleActionAsync(Func<Task<bool>> action)
+        {
+            if (_isActionRunning || _isClosing) return;
+            _isActionRunning = true;
+            try
+            {
+                if (!await action()) return;
+                await ReloadClientsAsync(runExpiryCheck: false, closeIfEmpty: true);
+            }
+            finally
+            {
+                _isActionRunning = false;
+            }
+        }
+
+        private static Button CreateCardActionButton(string text) => new()
+        {
+            Text = text,
+            FontSize = 11,
+            HeightRequest = 28,
+            BackgroundColor = Color.FromArgb("#424242"),
+            TextColor = Color.FromArgb("#AAAAAA"),
+            CornerRadius = 6
+        };
+
         protected override void ApplyLocalizedStrings()
         {
-            foreach (var button in _archiveButtons)
-                button.Text = AppStrings.Archive;
-            foreach (var button in _postponeButtons)
-                button.Text = AppStrings.Postpone;
+            _selectionBar.ApplyLocalizedStrings();
+            RenderClients();
         }
 
         protected override Task RefreshPrivacyContentAsync() =>

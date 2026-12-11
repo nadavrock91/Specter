@@ -12,6 +12,7 @@ public class ClientsPage : LocalizedContentPage
     private HorizontalStackLayout _filterRow = null!;
     private Entry _searchEntry = null!;
     private Button _addButton = null!;
+    private LeadSelectionBar _selectionBar = null!;
     private List<Client> _clients = new();
     private List<ClientCategory> _categories = new();
     private int? _activeCategoryFilter = null; // null means "All"
@@ -54,6 +55,12 @@ public class ClientsPage : LocalizedContentPage
         };
         _addButton.Clicked += async (_, _) => await OnAddClientAsync();
 
+        _selectionBar = new LeadSelectionBar(
+            ApplyFilter,
+            selected => BulkArchivePage.RunAsync(Navigation, _clientDb, selected),
+            selected => BulkPostponePage.RunAsync(Navigation, _clientDb, selected),
+            LoadClientsAsync);
+
         var topRow = new HorizontalStackLayout
         {
             Spacing = 12,
@@ -88,19 +95,22 @@ public class ClientsPage : LocalizedContentPage
             {
                 new RowDefinition { Height = GridLength.Auto },
                 new RowDefinition { Height = GridLength.Auto },
+                new RowDefinition { Height = GridLength.Auto },
                 new RowDefinition { Height = GridLength.Star }
             },
             Children =
             {
                 topRow,
+                _selectionBar,
                 filterScroll,
                 listScroll
             }
         };
 
         Grid.SetRow(topRow, 0);
-        Grid.SetRow(filterScroll, 1);
-        Grid.SetRow(listScroll, 2);
+        Grid.SetRow(_selectionBar, 1);
+        Grid.SetRow(filterScroll, 2);
+        Grid.SetRow(listScroll, 3);
     }
 
     protected override async void OnAppearing()
@@ -127,20 +137,7 @@ public class ClientsPage : LocalizedContentPage
 
     private void OnSearchChanged(object? sender, TextChangedEventArgs e)
     {
-        string q = _searchEntry.Text?.Trim() ?? "";
-        var filtered = q.Length == 0
-            ? _clients
-            : _clients.Where(c =>
-                c.Name.Contains(q, StringComparison.OrdinalIgnoreCase) ||
-                c.PhoneNumber.Contains(q, StringComparison.OrdinalIgnoreCase) ||
-                c.ClientNumber.Contains(q, StringComparison.OrdinalIgnoreCase) ||
-                c.Notes.Contains(q, StringComparison.OrdinalIgnoreCase))
-                .ToList();
-
-        if (_activeCategoryFilter.HasValue)
-            filtered = filtered.Where(c => c.CategoryId == _activeCategoryFilter).ToList();
-
-        RenderList(filtered);
+        ApplyFilter();
     }
 
     private void RebuildFilterChips()
@@ -179,14 +176,25 @@ public class ClientsPage : LocalizedContentPage
 
     private void ApplyFilter()
     {
-        var filtered = _activeCategoryFilter == null
+        string query = _searchEntry.Text?.Trim() ?? "";
+        var filtered = query.Length == 0
             ? _clients
-            : _clients.Where(c => c.CategoryId == _activeCategoryFilter).ToList();
+            : _clients.Where(client =>
+                client.Name.Contains(query, StringComparison.OrdinalIgnoreCase) ||
+                client.PhoneNumber.Contains(query, StringComparison.OrdinalIgnoreCase) ||
+                client.ClientNumber.Contains(query, StringComparison.OrdinalIgnoreCase) ||
+                client.Notes.Contains(query, StringComparison.OrdinalIgnoreCase))
+                .ToList();
+        if (_activeCategoryFilter.HasValue)
+            filtered = filtered
+                .Where(client => client.CategoryId == _activeCategoryFilter)
+                .ToList();
         RenderList(filtered);
     }
 
     private void RenderList(List<Client> clients)
     {
+        _selectionBar.SetCandidates(clients);
         _listLayout.Children.Clear();
         if (clients.Count == 0)
         {
@@ -223,6 +231,12 @@ public class ClientsPage : LocalizedContentPage
     private View BuildClientCard(Client client)
     {
         var details = new VerticalStackLayout { Spacing = 6 };
+        CheckBox? selectionCheckBox = null;
+        if (_selectionBar.IsSelectionMode)
+        {
+            selectionCheckBox = _selectionBar.CreateSelectionCheckBox(client);
+            details.Children.Add(selectionCheckBox);
+        }
         details.Children.Add(new Label
         {
             Text = AppStrings.CallAttempts(client.CallAttemptCount),
@@ -309,9 +323,13 @@ public class ClientsPage : LocalizedContentPage
             Content = details
         };
 
-        var tapGesture = new TapGestureRecognizer();
-        tapGesture.Tapped += async (_, _) => await OnEditClientAsync(client);
-        frame.GestureRecognizers.Add(tapGesture);
+        if (selectionCheckBox == null)
+        {
+            var tapGesture = new TapGestureRecognizer();
+            tapGesture.Tapped += async (_, _) =>
+                await OnEditClientAsync(client);
+            frame.GestureRecognizers.Add(tapGesture);
+        }
 
         var archiveBtn = new Button
         {
@@ -410,12 +428,15 @@ public class ClientsPage : LocalizedContentPage
             await LoadClientsAsync();
         };
 
-        details.Children.Add(new HorizontalStackLayout
+        if (!_selectionBar.IsSelectionMode)
         {
-            Spacing = 8,
-            HorizontalOptions = LayoutOptions.End,
-            Children = { categoryBtn, lookoutBtn, archiveBtn }
-        });
+            details.Children.Add(new HorizontalStackLayout
+            {
+                Spacing = 8,
+                HorizontalOptions = LayoutOptions.End,
+                Children = { categoryBtn, lookoutBtn, archiveBtn }
+            });
+        }
         if (client.IsArchived && AppStrings.IsSoldArchiveOutcome(client.ArchiveOutcome))
         {
             var editConductsBtn = new Button
@@ -873,6 +894,7 @@ public class ClientsPage : LocalizedContentPage
         Title = GetPageTitle();
         _searchEntry.Placeholder = AppStrings.SearchPlaceholder;
         _addButton.Text = AppStrings.AddBtn;
+        _selectionBar.ApplyLocalizedStrings();
         RebuildFilterChips();
         ApplyFilter();
     }

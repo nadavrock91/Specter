@@ -10,6 +10,7 @@ public class ExpiredClientsPage : LocalizedContentPage
     private readonly string _username;
     private readonly Entry _searchEntry;
     private readonly VerticalStackLayout _listLayout;
+    private readonly LeadSelectionBar _selectionBar;
     private List<Client> _clients = new();
     private bool _isActionRunning;
 
@@ -31,6 +32,11 @@ public class ExpiredClientsPage : LocalizedContentPage
         _searchEntry.TextChanged += (_, _) => ApplySearchFilter();
 
         _listLayout = new VerticalStackLayout { Spacing = 10 };
+        _selectionBar = new LeadSelectionBar(
+            ApplySearchFilter,
+            selected => BulkArchivePage.RunAsync(Navigation, _clientDb, selected),
+            selected => BulkPostponePage.RunAsync(Navigation, _clientDb, selected),
+            LoadClientsAsync);
 
         var contentGrid = new Grid
         {
@@ -39,11 +45,13 @@ public class ExpiredClientsPage : LocalizedContentPage
             RowDefinitions =
             {
                 new RowDefinition(GridLength.Auto),
+                new RowDefinition(GridLength.Auto),
                 new RowDefinition(GridLength.Star)
             }
         };
         contentGrid.Add(_searchEntry, 0, 0);
-        contentGrid.Add(new ScrollView { Content = _listLayout }, 0, 1);
+        contentGrid.Add(_selectionBar, 0, 1);
+        contentGrid.Add(new ScrollView { Content = _listLayout }, 0, 2);
         Content = contentGrid;
     }
 
@@ -73,6 +81,7 @@ public class ExpiredClientsPage : LocalizedContentPage
 
     private void RenderList(List<Client> clients)
     {
+        _selectionBar.SetCandidates(clients);
         _listLayout.Children.Clear();
 
         foreach (var client in clients)
@@ -221,6 +230,14 @@ public class ExpiredClientsPage : LocalizedContentPage
                 }
             };
 
+            if (_selectionBar.IsSelectionMode)
+            {
+                cardContent.Children.RemoveAt(cardContent.Children.Count - 1);
+                cardContent.Children.Insert(
+                    0,
+                    _selectionBar.CreateSelectionCheckBox(client));
+            }
+
             _listLayout.Children.Add(new Frame
             {
                 BackgroundColor = Color.FromArgb("#2A2A3E"),
@@ -236,6 +253,7 @@ public class ExpiredClientsPage : LocalizedContentPage
     {
         Title = AppStrings.ExpiredClients;
         _searchEntry.Placeholder = AppStrings.SearchPlaceholder;
+        _selectionBar.ApplyLocalizedStrings();
         RenderList(_clients);
     }
 }

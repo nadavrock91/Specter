@@ -21,41 +21,16 @@ public static class PostponeFlow
         if (called == null || called == AppStrings.Cancel)
             return false;
 
-        if (called == yes)
-        {
-            client.CallAttemptCount += 1;
-            client.CallAttemptCount = await db.LogCallAttemptAsync(
-                client.Id, client.Username);
-        }
-
         DateTime? newDate = await FollowUpDatePickerPage.PickAsync(
             page.Navigation,
             () => AppStrings.PickDate);
         if (newDate == null)
             return false;
 
-        if (client.LookoutId.HasValue)
-        {
-            await db.RemoveClientFromLookoutAsync(
-                client.Id, client.Username, newDate.Value);
-            client.LookoutId = null;
-            client.LookoutAddedAt = null;
-            client.LookoutNote = "";
-        }
-        else if (client.IsExpired)
-        {
-            await db.RestoreExpiredClientAsync(
-                client.Id, client.Username, newDate.Value);
-            client.IsExpired = false;
-            client.ExpiredAt = null;
-        }
-        else
-        {
-            client.ScheduledDate = newDate.Value.Date;
-            await db.SaveClientAsync(client);
-        }
-
-        client.ScheduledDate = newDate.Value.Date;
+        await db.PostponeLeadsAsync(
+        [
+            new PostponeLeadChange(client, called == yes, newDate.Value)
+        ]);
         return true;
     }
 }

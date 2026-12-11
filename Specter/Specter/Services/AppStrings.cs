@@ -386,10 +386,34 @@ public static class AppStrings
     public static string ArchiveOutcomeNotALead  => Language == AppLanguage.English ? ArchiveOutcomeNotALeadEnglish : ArchiveOutcomeNotALeadHebrew;
     public static string ArchiveOutcomeSoldByAnother =>
         Language == AppLanguage.English ? ArchiveOutcomeSoldByAnotherEnglish : ArchiveOutcomeSoldByAnotherHebrew;
+    public static string GetArchiveOutcomeValue(string outcome) => outcome switch
+    {
+        ArchiveOutcomeSoldEnglish or ArchiveOutcomeSoldHebrew or ArchiveOutcomeValues.Sold =>
+            ArchiveOutcomeValues.Sold,
+        ArchiveOutcomeNotSoldEnglish or ArchiveOutcomeNotSoldHebrew or ArchiveOutcomeValues.NotSold =>
+            ArchiveOutcomeValues.NotSold,
+        ArchiveOutcomeNotALeadEnglish or ArchiveOutcomeNotALeadHebrew or ArchiveOutcomeValues.NotALead =>
+            ArchiveOutcomeValues.NotALead,
+        ArchiveOutcomeSoldByAnotherEnglish or ArchiveOutcomeSoldByAnotherHebrew or ArchiveOutcomeValues.SoldByAnother =>
+            ArchiveOutcomeValues.SoldByAnother,
+        _ => throw new ArgumentOutOfRangeException(nameof(outcome))
+    };
+    public static string GetArchiveOutcomeDisplay(string? outcome) => outcome switch
+    {
+        ArchiveOutcomeValues.Sold or ArchiveOutcomeSoldEnglish or ArchiveOutcomeSoldHebrew =>
+            ArchiveOutcomeSold,
+        ArchiveOutcomeValues.NotSold or ArchiveOutcomeNotSoldEnglish or ArchiveOutcomeNotSoldHebrew =>
+            ArchiveOutcomeNotSold,
+        ArchiveOutcomeValues.NotALead or ArchiveOutcomeNotALeadEnglish or ArchiveOutcomeNotALeadHebrew =>
+            ArchiveOutcomeNotALead,
+        ArchiveOutcomeValues.SoldByAnother or ArchiveOutcomeSoldByAnotherEnglish or ArchiveOutcomeSoldByAnotherHebrew =>
+            ArchiveOutcomeSoldByAnother,
+        _ => ""
+    };
     public static bool IsSoldArchiveOutcome(string? outcome) =>
-        outcome is ArchiveOutcomeSoldEnglish or ArchiveOutcomeSoldHebrew;
+        outcome is ArchiveOutcomeValues.Sold or ArchiveOutcomeSoldEnglish or ArchiveOutcomeSoldHebrew;
     public static bool IsSoldByAnotherArchiveOutcome(string? outcome) =>
-        outcome is ArchiveOutcomeSoldByAnotherEnglish or ArchiveOutcomeSoldByAnotherHebrew;
+        outcome is ArchiveOutcomeValues.SoldByAnother or ArchiveOutcomeSoldByAnotherEnglish or ArchiveOutcomeSoldByAnotherHebrew;
     public static string SaleConductsPrompt =>
         Language == AppLanguage.English
             ? "What contributed to this sale? (separate multiple with comma)"
@@ -418,6 +442,31 @@ public static class AppStrings
     public static string LeadThreeDays(int count) => Language == AppLanguage.English ? $"3d: {count}" : $"3י: {count}";
     public static string LeadSevenDaysPlus(int count) => Language == AppLanguage.English ? $"7d+: {count}" : $"7י+: {count}";
     public static string Postpone        => Language == AppLanguage.English ? "Postpone"           : "דחייה";
+    public static string Select          => Language == AppLanguage.English ? "Select"             : "בחירה";
+    public static string SelectAll       => Language == AppLanguage.English ? "Select all"         : "בחר הכול";
+    public static string SelectedCount(int count) => Language == AppLanguage.English
+        ? $"Selected: {count}"
+        : $"נבחרו: {count}";
+    public static string ArchiveSelected => Language == AppLanguage.English
+        ? "Archive selected"
+        : "העבר נבחרים לארכיון";
+    public static string PostponeSelected => Language == AppLanguage.English
+        ? "Postpone selected"
+        : "דחה נבחרים";
+    public static string BulkArchiveTitle => Language == AppLanguage.English
+        ? "Archive selected leads"
+        : "העברת לידים נבחרים לארכיון";
+    public static string BulkPostponeTitle => Language == AppLanguage.English
+        ? "Postpone selected leads"
+        : "דחיית לידים נבחרים";
+    public static string Called          => Language == AppLanguage.English ? "Called"             : "בוצעה שיחה";
+    public static string ChooseOutcome   => Language == AppLanguage.English ? "Choose outcome"     : "בחר תוצאה";
+    public static string SetAllOutcomesTo => Language == AppLanguage.English
+        ? "Set all outcomes to"
+        : "הגדר את כל התוצאות ל";
+    public static string SetAllDatesTo => Language == AppLanguage.English
+        ? "Set all dates to"
+        : "הגדר את כל התאריכים ל";
     public static string Yes             => Language == AppLanguage.English ? "Yes"                : "כן";
     public static string No              => Language == AppLanguage.English ? "No"                 : "לא";
     public static string DidYouCall      => Language == AppLanguage.English ? "Did you call?"      : "התקשרת?";
