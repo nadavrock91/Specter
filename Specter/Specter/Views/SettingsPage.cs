@@ -6,6 +6,7 @@ namespace Specter.Views;
 public class SettingsPage : LocalizedContentPage
 {
     private readonly StylePresetService _stylePresets;
+    private readonly ClientDatabaseService _clientDb;
     private readonly string _username;
     private readonly Label _leadsHeading;
     private readonly Label _calendarExpiryLabel;
@@ -15,11 +16,24 @@ public class SettingsPage : LocalizedContentPage
     private readonly Label _stylePresetsHeading;
     private readonly Button _addStylePresetButton;
     private readonly VerticalStackLayout _stylePresetList;
+    private readonly Label _toolbarHeading;
+    private readonly VerticalStackLayout _toolbarList;
+    private readonly Button _resetToolbarButton;
+    private readonly Label _categoriesHeading;
+    private readonly Button _addCategoryButton;
+    private readonly VerticalStackLayout _categoryList;
     private List<StylePreset> _presets = new();
+    private List<AppToolbarItem> _toolbarItems = new();
+    private List<ClientCategory> _categories = new();
+    private bool _isCategoryActionRunning;
 
-    public SettingsPage(StylePresetService stylePresets, string username)
+    public SettingsPage(
+        StylePresetService stylePresets,
+        ClientDatabaseService clientDb,
+        string username)
     {
         _stylePresets = stylePresets;
+        _clientDb = clientDb;
         _username = username;
         BackgroundColor = Color.FromArgb("#1A1A2E");
 
@@ -119,6 +133,35 @@ public class SettingsPage : LocalizedContentPage
         _addStylePresetButton.Clicked += async (_, _) => await AddPresetAsync();
         _stylePresetList = new VerticalStackLayout { Spacing = 10 };
 
+        _toolbarHeading = CreateSectionHeading();
+        _toolbarList = new VerticalStackLayout { Spacing = 8 };
+        _resetToolbarButton = new Button
+        {
+            BackgroundColor = Color.FromArgb("#424242"),
+            TextColor = Colors.White,
+            CornerRadius = 8,
+            HorizontalOptions = LayoutOptions.Start
+        };
+        _resetToolbarButton.Clicked += (_, _) =>
+        {
+            AppToolbarConfiguration.Reset();
+            _toolbarItems = AppToolbarConfiguration.GetItems().ToList();
+            RenderToolbarOptions();
+        };
+
+        _categoriesHeading = CreateSectionHeading();
+        _addCategoryButton = new Button
+        {
+            BackgroundColor = Color.FromArgb("#1565C0"),
+            TextColor = Colors.White,
+            CornerRadius = 8,
+            HorizontalOptions = LayoutOptions.Start
+        };
+        _addCategoryButton.Clicked += async (_, _) => await AddCategoryAsync();
+        _categoryList = new VerticalStackLayout { Spacing = 8 };
+
+        _toolbarItems = AppToolbarConfiguration.GetItems().ToList();
+
         Content = new ScrollView
         {
             Orientation = ScrollOrientation.Vertical,
@@ -130,6 +173,12 @@ public class SettingsPage : LocalizedContentPage
                 {
                     _leadsHeading,
                     calendarExpirySection,
+                    _toolbarHeading,
+                    _toolbarList,
+                    _resetToolbarButton,
+                    _categoriesHeading,
+                    _addCategoryButton,
+                    _categoryList,
                     _stylePresetsHeading,
                     _addStylePresetButton,
                     _stylePresetList
@@ -144,6 +193,7 @@ public class SettingsPage : LocalizedContentPage
     {
         base.OnAppearing();
         await LoadPresetsAsync();
+        await LoadCategoriesAsync();
     }
 
     protected override void ApplyLocalizedStrings()
@@ -153,8 +203,230 @@ public class SettingsPage : LocalizedContentPage
         _calendarExpiryLabel.Text = AppStrings.ExpireOverdueCalendarLeads;
         _stylePresetsHeading.Text = AppStrings.StylePresetsHeading;
         _addStylePresetButton.Text = AppStrings.AddStylePreset;
+        _toolbarHeading.Text = AppStrings.ToolbarSettingsHeading;
+        _resetToolbarButton.Text = AppStrings.ResetToDefault;
+        _categoriesHeading.Text = AppStrings.CategoriesSettingsHeading;
+        _addCategoryButton.Text = AppStrings.AddCategory;
         UpdateCalendarExpiryStatus();
+        RenderToolbarOptions();
+        RenderCategories();
         RenderPresets();
+    }
+
+    private void RenderToolbarOptions()
+    {
+        _toolbarList.Children.Clear();
+        _toolbarList.Children.Add(CreateToolbarRow(
+            AppStrings.HomeTitle,
+            isVisible: true,
+            canChangeVisibility: false,
+            canMoveUp: false,
+            canMoveDown: false,
+            onVisibilityChanged: null,
+            onMoveUp: null,
+            onMoveDown: null));
+
+        for (int index = 0; index < _toolbarItems.Count; index++)
+        {
+            int itemIndex = index;
+            var item = _toolbarItems[index];
+            _toolbarList.Children.Add(CreateToolbarRow(
+                AppStrings.ToolbarDestination(item.Code),
+                item.IsVisible,
+                canChangeVisibility: true,
+                canMoveUp: index > 0,
+                canMoveDown: index < _toolbarItems.Count - 1,
+                onVisibilityChanged: isVisible =>
+                {
+                    _toolbarItems[itemIndex] = item with { IsVisible = isVisible };
+                    AppToolbarConfiguration.Save(_toolbarItems);
+                },
+                onMoveUp: () => MoveToolbarItem(itemIndex, -1),
+                onMoveDown: () => MoveToolbarItem(itemIndex, 1)));
+        }
+    }
+
+    private View CreateToolbarRow(
+        string label,
+        bool isVisible,
+        bool canChangeVisibility,
+        bool canMoveUp,
+        bool canMoveDown,
+        Action<bool>? onVisibilityChanged,
+        Action? onMoveUp,
+        Action? onMoveDown)
+    {
+        var visibleCheckBox = new CheckBox
+        {
+            IsChecked = isVisible,
+            IsEnabled = canChangeVisibility,
+            VerticalOptions = LayoutOptions.Center
+        };
+        if (onVisibilityChanged != null)
+            visibleCheckBox.CheckedChanged += (_, e) => onVisibilityChanged(e.Value);
+
+        var upButton = CreatePresetActionButton(AppStrings.MoveUp);
+        upButton.IsEnabled = canMoveUp;
+        if (onMoveUp != null)
+            upButton.Clicked += (_, _) => onMoveUp();
+
+        var downButton = CreatePresetActionButton(AppStrings.MoveDown);
+        downButton.IsEnabled = canMoveDown;
+        if (onMoveDown != null)
+            downButton.Clicked += (_, _) => onMoveDown();
+
+        var row = new Grid
+        {
+            ColumnSpacing = 8,
+            ColumnDefinitions =
+            {
+                new ColumnDefinition(GridLength.Auto),
+                new ColumnDefinition(GridLength.Star),
+                new ColumnDefinition(GridLength.Auto)
+            }
+        };
+        row.Add(visibleCheckBox, 0, 0);
+        row.Add(new Label
+        {
+            Text = label,
+            TextColor = Colors.White,
+            VerticalTextAlignment = TextAlignment.Center
+        }, 1, 0);
+        row.Add(new HorizontalStackLayout
+        {
+            Spacing = 4,
+            Children = { upButton, downButton }
+        }, 2, 0);
+        return row;
+    }
+
+    private void MoveToolbarItem(int index, int direction)
+    {
+        int targetIndex = index + direction;
+        if (index < 0 || targetIndex < 0 || targetIndex >= _toolbarItems.Count)
+            return;
+
+        (_toolbarItems[index], _toolbarItems[targetIndex]) =
+            (_toolbarItems[targetIndex], _toolbarItems[index]);
+        AppToolbarConfiguration.Save(_toolbarItems);
+        RenderToolbarOptions();
+    }
+
+    private async Task LoadCategoriesAsync()
+    {
+        _categories = await _clientDb.GetCategoriesAsync(_username);
+        RenderCategories();
+    }
+
+    private void RenderCategories()
+    {
+        _categoryList.Children.Clear();
+        if (_categories.Count == 0)
+        {
+            _categoryList.Children.Add(new Label
+            {
+                Text = AppStrings.NoCategories,
+                TextColor = Color.FromArgb("#AAAAAA")
+            });
+            return;
+        }
+
+        foreach (var category in _categories)
+        {
+            var renameButton = CreatePresetActionButton(AppStrings.Rename);
+            renameButton.Clicked += async (_, _) => await RenameCategoryAsync(category);
+            var deleteButton = CreatePresetActionButton(AppStrings.Delete);
+            deleteButton.Clicked += async (_, _) => await DeleteCategoryAsync(category);
+
+            var row = new Grid
+            {
+                ColumnSpacing = 8,
+                ColumnDefinitions =
+                {
+                    new ColumnDefinition(GridLength.Star),
+                    new ColumnDefinition(GridLength.Auto)
+                }
+            };
+            row.Add(new Label
+            {
+                Text = category.Name,
+                TextColor = Colors.White,
+                VerticalTextAlignment = TextAlignment.Center
+            }, 0, 0);
+            row.Add(new HorizontalStackLayout
+            {
+                Spacing = 4,
+                Children = { renameButton, deleteButton }
+            }, 1, 0);
+            _categoryList.Children.Add(row);
+        }
+    }
+
+    private async Task AddCategoryAsync()
+    {
+        if (_isCategoryActionRunning) return;
+        _isCategoryActionRunning = true;
+        try
+        {
+            var created = await CategoryCreationFlow.RunAsync(
+                this, _clientDb, _username);
+            if (created != null)
+                await LoadCategoriesAsync();
+        }
+        finally
+        {
+            _isCategoryActionRunning = false;
+        }
+    }
+
+    private async Task RenameCategoryAsync(ClientCategory category)
+    {
+        if (_isCategoryActionRunning) return;
+        _isCategoryActionRunning = true;
+        try
+        {
+            string? name = await DisplayPromptAsync(
+                AppStrings.RenameCategory,
+                AppStrings.CategoryName,
+                AppStrings.Save,
+                AppStrings.Cancel,
+                initialValue: category.Name);
+            if (name == null || string.IsNullOrWhiteSpace(name)) return;
+
+            await _clientDb.RenameCategoryAsync(category.Id, _username, name);
+            await LoadCategoriesAsync();
+        }
+        finally
+        {
+            _isCategoryActionRunning = false;
+        }
+    }
+
+    private async Task DeleteCategoryAsync(ClientCategory category)
+    {
+        if (_isCategoryActionRunning) return;
+        _isCategoryActionRunning = true;
+        try
+        {
+            var usage = await _clientDb.GetCategoryUsageCountsAsync(
+                category.Id, _username);
+            bool delete = await DisplayAlert(
+                AppStrings.DeleteCategoryTitle,
+                AppStrings.DeleteCategoryMessage(
+                    category.Name,
+                    usage.LeadCount,
+                    usage.ObjectionCallCount),
+                AppStrings.Delete,
+                AppStrings.Cancel);
+            if (!delete) return;
+
+            await _clientDb.DeleteCategoryAsync(category.Id, _username);
+            await LoadCategoriesAsync();
+        }
+        finally
+        {
+            _isCategoryActionRunning = false;
+        }
     }
 
     private void OnCalendarExpiryToggled(object? sender, ToggledEventArgs e)
@@ -330,5 +602,12 @@ public class SettingsPage : LocalizedContentPage
         BackgroundColor = Color.FromArgb("#424242"),
         TextColor = Colors.White,
         CornerRadius = 6
+    };
+
+    private static Label CreateSectionHeading() => new()
+    {
+        FontSize = 22,
+        FontAttributes = FontAttributes.Bold,
+        TextColor = Colors.White
     };
 }

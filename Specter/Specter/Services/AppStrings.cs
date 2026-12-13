@@ -79,6 +79,15 @@ public static class AppStrings
     public static string SettingsTitle   => Language == AppLanguage.English ? "Settings"          : "הגדרות";
     public static string SettingsButton  => Language == AppLanguage.English ? "Settings"          : "הגדרות";
     public static string LeadsSettingsHeading => Language == AppLanguage.English ? "Leads"        : "לידים";
+    public static string ToolbarSettingsHeading => Language == AppLanguage.English ? "Toolbar" : "סרגל כלים";
+    public static string CategoriesSettingsHeading => Language == AppLanguage.English ? "Categories" : "קטגוריות";
+    public static string NoCategories => Language == AppLanguage.English ? "No categories yet." : "אין עדיין קטגוריות.";
+    public static string RenameCategory => Language == AppLanguage.English ? "Rename category" : "שינוי שם קטגוריה";
+    public static string DeleteCategoryTitle => Language == AppLanguage.English ? "Delete category" : "מחיקת קטגוריה";
+    public static string DeleteCategoryMessage(string name, int leadCount, int objectionCallCount) =>
+        Language == AppLanguage.English
+            ? $"Delete “{name}”? {leadCount} leads and {objectionCallCount} objection calls will move to None."
+            : $"למחוק את „{name}”? {leadCount} לידים ו-{objectionCallCount} שיחות התנגדות יעברו לללא קטגוריה.";
     public static string ShiftChecklistTitle => Language == AppLanguage.English ? "Shift Checklist" : "רשימת משמרת";
     public static string ShiftChecklistButton => Language == AppLanguage.English ? "Shift Checklist" : "רשימת משמרת";
     public static string LogObjectionsButton => Language == AppLanguage.English ? "Log objections" : "תיעוד התנגדויות";
@@ -319,6 +328,19 @@ public static class AppStrings
         : $"למחוק את {name}? {usageCount} פריטי רשימה או כפתורי משמרת משתמשים בו ויחזרו למראה הרגיל.";
     public static string Welcome(string user) => Language == AppLanguage.English
         ? $"Welcome, {user}" : $"ברוך הבא, {user}";
+    public static string TodaysQueue => Language == AppLanguage.English ? "Today's queue" : "התור של היום";
+    public static string NothingDueToday => Language == AppLanguage.English ? "Nothing due today." : "אין משימות להיום.";
+    public static string LogCall => Language == AppLanguage.English ? "Log call" : "רישום שיחה";
+    public static string ClosingChancePercent(int chance) => Language == AppLanguage.English
+        ? $"Closing chance: {chance}%"
+        : $"סיכוי סגירה: {chance}%";
+    public static string DaysSinceLastCall(int? days) => Language == AppLanguage.English
+        ? days.HasValue
+            ? (days.Value == 0 ? "Last call: today" : $"Last call: {days.Value} days ago")
+            : "Never called"
+        : days.HasValue
+            ? (days.Value == 0 ? "שיחה אחרונה: היום" : $"שיחה אחרונה: לפני {days.Value} ימים")
+            : "לא בוצעה שיחה";
     public static string LeadAgingBucketTitle(LeadAgingBucket bucket) => bucket switch
     {
         LeadAgingBucket.Today => Language == AppLanguage.English
@@ -344,6 +366,21 @@ public static class AppStrings
     public static string ToolbarChecklist => Language == AppLanguage.English ? "Checklist" : "רשימה";
     public static string ToolbarPrivacyOn => Language == AppLanguage.English ? "Privacy ON" : "פרטיות פעילה";
     public static string ToolbarPrivacyOff => Language == AppLanguage.English ? "Privacy OFF" : "פרטיות כבויה";
+    public static string ToolbarDestination(string code) => code switch
+    {
+        AppToolbarConfiguration.ClientsCode => ClientsTitle,
+        AppToolbarConfiguration.CalendarCode => CalendarTitle,
+        AppToolbarConfiguration.LogObjectionsCode => LogObjectionsButton,
+        AppToolbarConfiguration.ObjectionsCode => ObjectionsButton,
+        AppToolbarConfiguration.ShiftChecklistCode => ToolbarChecklist,
+        AppToolbarConfiguration.ExpiredCode => ExpiredClients,
+        AppToolbarConfiguration.ArchivedCode => ArchivedClients,
+        AppToolbarConfiguration.LookoutsCode => LookoutsButton,
+        AppToolbarConfiguration.StatsCode => StatsTitle,
+        AppToolbarConfiguration.SettingsCode => SettingsButton,
+        AppToolbarConfiguration.PrivacyCode => Language == AppLanguage.English ? "Privacy" : "פרטיות",
+        _ => code
+    };
     public static string StatsTitle      => Language == AppLanguage.English ? "Stats"             : "סטטיסטיקות";
     public static string CallsTotal(int total) => Language == AppLanguage.English
         ? $"{total} Calls" : $"{total} שיחות";

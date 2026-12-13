@@ -30,6 +30,8 @@ public sealed record PostponeLeadChange(
     bool Called,
     DateTime ScheduledDate);
 
+public sealed record CategoryUsageCounts(int LeadCount, int ObjectionCallCount);
+
 public class ClientDatabaseService
 {
     private SQLiteAsyncConnection? _db;
@@ -211,10 +213,48 @@ public class ClientDatabaseService
         return cat;
     }
 
-    public async Task DeleteCategoryAsync(int id)
+    public async Task RenameCategoryAsync(int id, string username, string name)
     {
         var conn = await GetConnectionAsync();
-        await conn.DeleteAsync<ClientCategory>(id);
+        await conn.ExecuteAsync(
+            "UPDATE client_categories SET Name = ? WHERE Id = ? AND Username = ?",
+            name, id, username);
+    }
+
+    public async Task<CategoryUsageCounts> GetCategoryUsageCountsAsync(
+        int id,
+        string username)
+    {
+        var conn = await GetConnectionAsync();
+        int leadCount = await conn.ExecuteScalarAsync<int>(
+            "SELECT COUNT(*) FROM clients WHERE CategoryId = ? AND Username = ?",
+            id, username);
+        int objectionCallCount = await conn.ExecuteScalarAsync<int>(
+            "SELECT COUNT(*) FROM objection_calls WHERE CategoryId = ? AND Username = ?",
+            id, username);
+        return new CategoryUsageCounts(leadCount, objectionCallCount);
+    }
+
+    public async Task DeleteCategoryAsync(int id, string username)
+    {
+        var conn = await GetConnectionAsync();
+        await conn.RunInTransactionAsync(database =>
+        {
+            int ownedCategoryCount = database.ExecuteScalar<int>(
+                "SELECT COUNT(*) FROM client_categories WHERE Id = ? AND Username = ?",
+                id, username);
+            if (ownedCategoryCount == 0) return;
+
+            database.Execute(
+                "UPDATE clients SET CategoryId = NULL, UpdatedAt = ? WHERE CategoryId = ? AND Username = ?",
+                DateTime.UtcNow, id, username);
+            database.Execute(
+                "UPDATE objection_calls SET CategoryId = NULL WHERE CategoryId = ? AND Username = ?",
+                id, username);
+            database.Execute(
+                "DELETE FROM client_categories WHERE Id = ? AND Username = ?",
+                id, username);
+        });
     }
 
     public async Task<ClientCategory?> GetCategoryAsync(int id)
@@ -244,6 +284,21 @@ public class ClientDatabaseService
                         !c.IsExpired &&
                         c.LookoutId == null)
             .ToListAsync();
+    }
+
+    public async Task<List<Client>> GetDueClientsAsync(
+        string username,
+        DateTime? today = null)
+    {
+        DateTime dueThrough = (today ?? DateTime.Today).Date;
+        var active = await GetActiveClientsAsync(username);
+        return active
+            .Where(client => client.ScheduledDate.HasValue &&
+                client.ScheduledDate.Value.Date <= dueThrough)
+            .OrderByDescending(client => client.ClosingChance)
+            .ThenBy(client => client.ScheduledDate)
+            .ThenBy(client => client.Id)
+            .ToList();
     }
 
     public static LeadAgingBucket GetLeadAgingBucket(

@@ -1,3 +1,4 @@
+using Specter.Models;
 using Specter.Services;
 
 namespace Specter.Views;
@@ -36,6 +37,10 @@ public class HomePage : LocalizedContentPage
     private Button _lookoutsBtn = null!;
     private Button _settingsBtn = null!;
     private Button _privacyBtn = null!;
+    private readonly Label _queueHeading;
+    private readonly VerticalStackLayout _queueList;
+    private List<Client> _dueClients = new();
+    private bool _isQueueActionRunning;
 
     public HomePage(
         AuthService authService,
@@ -47,6 +52,14 @@ public class HomePage : LocalizedContentPage
         _backup = backup;
         _clientDb = clientDb;
         _stylePresets = stylePresets;
+
+        _queueHeading = new Label
+        {
+            FontSize = 22,
+            FontAttributes = FontAttributes.Bold,
+            TextColor = Colors.White
+        };
+        _queueList = new VerticalStackLayout { Spacing = 8 };
 
         _welcomeLabel = new Label
         {
@@ -177,7 +190,7 @@ public class HomePage : LocalizedContentPage
         };
         _settingsBtn.Clicked += async (_, _) =>
             await Navigation.PushAsync(new SettingsPage(
-                _stylePresets, _authService.CurrentUsername ?? ""));
+                _stylePresets, _clientDb, _authService.CurrentUsername ?? ""));
 
         _langToggleBtn = new Button
         {
@@ -306,6 +319,16 @@ public class HomePage : LocalizedContentPage
             }
         };
 
+        var queueSection = new VerticalStackLayout
+        {
+            Spacing = 10,
+            Children =
+            {
+                _queueHeading,
+                _queueList
+            }
+        };
+
         Content = new ScrollView
         {
             Orientation = ScrollOrientation.Vertical,
@@ -318,6 +341,7 @@ public class HomePage : LocalizedContentPage
                 {
                     _welcomeLabel,
                     leadStatsSection,
+                    queueSection,
                     _clientsBtn,
                     _calendarBtn,
                     _archivedBtn,
@@ -338,10 +362,11 @@ public class HomePage : LocalizedContentPage
         ApplyLocalizedStrings();
     }
 
-    private async Task RefreshLeadStatsAsync()
+    private async Task RefreshHomeDataAsync()
     {
         var username = _authService.CurrentUsername ?? "";
         var clients = await _clientDb.GetActiveClientsAsync(username);
+        _dueClients = await _clientDb.GetDueClientsAsync(username);
         int total = clients.Count;
         _leadTotal = total;
         var counts = Enum.GetValues<LeadAgingBucket>()
@@ -364,7 +389,136 @@ public class HomePage : LocalizedContentPage
         _barLead1d.HeightRequest = Math.Max(8, (int)(d1 / (double)max * 60));
         _barLead3d.HeightRequest = Math.Max(8, (int)(d3 / (double)max * 60));
         _barLead7dPlus.HeightRequest = Math.Max(8, (int)(d7plus / (double)max * 60));
+        RenderTodayQueue();
     }
+
+    private void RenderTodayQueue()
+    {
+        _queueList.Children.Clear();
+        if (_dueClients.Count == 0)
+        {
+            _queueList.Children.Add(new Label
+            {
+                Text = AppStrings.NothingDueToday,
+                TextColor = Color.FromArgb("#AAAAAA")
+            });
+            return;
+        }
+
+        foreach (var client in _dueClients)
+            _queueList.Children.Add(CreateQueueCard(client));
+    }
+
+    private View CreateQueueCard(Client client)
+    {
+        DateTime scheduledDate = client.ScheduledDate!.Value.Date;
+        int daysOverdue = Math.Max(0, (DateTime.Today - scheduledDate).Days);
+        int? daysSinceLastCall = client.LastCalledDate.HasValue
+            ? Math.Max(0, (int)(DateTime.UtcNow - client.LastCalledDate.Value).TotalDays)
+            : null;
+
+        var logCallButton = CreateQueueButton(AppStrings.LogCall, "#2E7D32");
+        logCallButton.Clicked += async (_, _) => await RunQueueActionAsync(async () =>
+        {
+            await _clientDb.LogCallAttemptAsync(client.Id, client.Username);
+            return true;
+        });
+
+        var postponeButton = CreateQueueButton(AppStrings.Postpone, "#1565C0");
+        postponeButton.Clicked += async (_, _) => await RunQueueActionAsync(
+            () => PostponeFlow.RunAsync(this, _clientDb, client));
+
+        var archiveButton = CreateQueueButton(AppStrings.Archive, "#424242");
+        archiveButton.Clicked += async (_, _) => await RunQueueActionAsync(
+            () => ArchiveFlow.RunAsync(this, _clientDb, client));
+
+        return new Frame
+        {
+            BackgroundColor = Color.FromArgb("#2A2A3E"),
+            BorderColor = Color.FromArgb("#424242"),
+            CornerRadius = 8,
+            Padding = new Thickness(12),
+            HasShadow = false,
+            Content = new VerticalStackLayout
+            {
+                Spacing = 6,
+                Children =
+                {
+                    new Label
+                    {
+                        Text = AppStrings.PrivacyMode
+                            ? AppStrings.Mask(client.Name)
+                            : client.Name,
+                        TextColor = Colors.White,
+                        FontSize = 16,
+                        FontAttributes = FontAttributes.Bold
+                    },
+                    new Label
+                    {
+                        Text = client.Title,
+                        TextColor = Color.FromArgb("#CCCCCC")
+                    },
+                    new HorizontalStackLayout
+                    {
+                        Spacing = 12,
+                        Children =
+                        {
+                            new Label
+                            {
+                                Text = AppStrings.ClosingChancePercent(client.ClosingChance),
+                                TextColor = Color.FromArgb("#90CAF9")
+                            },
+                            new Label
+                            {
+                                Text = daysOverdue == 0
+                                    ? AppStrings.Today
+                                    : AppStrings.DaysOverdue(daysOverdue),
+                                TextColor = daysOverdue == 0
+                                    ? Color.FromArgb("#4CAF50")
+                                    : Color.FromArgb("#FF7043")
+                            },
+                            new Label
+                            {
+                                Text = AppStrings.DaysSinceLastCall(daysSinceLastCall),
+                                TextColor = Color.FromArgb("#AAAAAA")
+                            }
+                        }
+                    },
+                    new HorizontalStackLayout
+                    {
+                        Spacing = 8,
+                        Children = { logCallButton, postponeButton, archiveButton }
+                    }
+                }
+            }
+        };
+    }
+
+    private async Task RunQueueActionAsync(Func<Task<bool>> action)
+    {
+        if (_isQueueActionRunning) return;
+        _isQueueActionRunning = true;
+        try
+        {
+            if (await action())
+                await RefreshHomeDataAsync();
+        }
+        finally
+        {
+            _isQueueActionRunning = false;
+        }
+    }
+
+    private static Button CreateQueueButton(string text, string backgroundColor) => new()
+    {
+        Text = text,
+        FontSize = 11,
+        HeightRequest = 30,
+        Padding = new Thickness(8, 0),
+        BackgroundColor = Color.FromArgb(backgroundColor),
+        TextColor = Colors.White,
+        CornerRadius = 6
+    };
 
     protected override void ApplyLocalizedStrings()
     {
@@ -388,6 +542,14 @@ public class HomePage : LocalizedContentPage
         _lblLead3dCaption.Text = AppStrings.ThreeDays;
         _lblLead7dPlusCaption.Text = AppStrings.SevenDaysPlus;
         _lblLeadTotal.Text = AppStrings.CallsTotal(_leadTotal);
+        _queueHeading.Text = AppStrings.TodaysQueue;
+        RenderTodayQueue();
+    }
+
+    protected override Task RefreshPrivacyContentAsync()
+    {
+        RenderTodayQueue();
+        return Task.CompletedTask;
     }
 
     protected override async void OnAppearing()
@@ -396,7 +558,7 @@ public class HomePage : LocalizedContentPage
         await _clientDb.ExpireOverdueLeadsAsync(
             _authService.CurrentUsername ?? "");
         await _backup.AutoBackupAsync("login");
-        await RefreshLeadStatsAsync();
+        await RefreshHomeDataAsync();
     }
 
     private async void OnLogoutClicked(object? sender, EventArgs e)

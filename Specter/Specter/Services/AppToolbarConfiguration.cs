@@ -1,0 +1,113 @@
+using Microsoft.Maui.Storage;
+
+namespace Specter.Services;
+
+public sealed record AppToolbarItem(string Code, AppToolbarDestination Destination, bool IsVisible);
+
+public static class AppToolbarConfiguration
+{
+    private const string PreferenceKey = "app_toolbar_items_v1";
+
+    public const string ClientsCode = "clients";
+    public const string CalendarCode = "calendar";
+    public const string LogObjectionsCode = "log_objections";
+    public const string ObjectionsCode = "objections";
+    public const string ShiftChecklistCode = "shift_checklist";
+    public const string ExpiredCode = "expired";
+    public const string ArchivedCode = "archived";
+    public const string LookoutsCode = "lookouts";
+    public const string StatsCode = "stats";
+    public const string SettingsCode = "settings";
+    public const string PrivacyCode = "privacy";
+
+    private static readonly IReadOnlyList<(string Code, AppToolbarDestination Destination, bool DefaultVisible)>
+        Available =
+        [
+            (ClientsCode, AppToolbarDestination.Clients, true),
+            (CalendarCode, AppToolbarDestination.Calendar, true),
+            (LogObjectionsCode, AppToolbarDestination.LogObjections, true),
+            (ObjectionsCode, AppToolbarDestination.Objections, false),
+            (ShiftChecklistCode, AppToolbarDestination.ShiftChecklist, true),
+            (ExpiredCode, AppToolbarDestination.Expired, false),
+            (ArchivedCode, AppToolbarDestination.Archived, false),
+            (LookoutsCode, AppToolbarDestination.Lookouts, false),
+            (StatsCode, AppToolbarDestination.Stats, false),
+            (SettingsCode, AppToolbarDestination.Settings, false),
+            (PrivacyCode, AppToolbarDestination.Privacy, true)
+        ];
+
+    public static event Action? Changed;
+
+    public static IReadOnlyList<AppToolbarItem> GetItems()
+    {
+        string saved = Preferences.Get(PreferenceKey, "");
+        if (string.IsNullOrWhiteSpace(saved))
+            return CreateDefaults();
+
+        var definitions = Available.ToDictionary(item => item.Code, StringComparer.Ordinal);
+        var items = new List<AppToolbarItem>();
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        foreach (string entry in saved.Split(',', StringSplitOptions.RemoveEmptyEntries))
+        {
+            string[] parts = entry.Split(':', 2);
+            if (parts.Length != 2 ||
+                !definitions.TryGetValue(parts[0], out var definition) ||
+                !seen.Add(parts[0]))
+            {
+                continue;
+            }
+
+            items.Add(new AppToolbarItem(
+                definition.Code,
+                definition.Destination,
+                parts[1] == "1"));
+        }
+
+        foreach (var definition in Available)
+        {
+            if (seen.Add(definition.Code))
+            {
+                items.Add(new AppToolbarItem(
+                    definition.Code,
+                    definition.Destination,
+                    false));
+            }
+        }
+
+        return items;
+    }
+
+    public static void Save(IReadOnlyList<AppToolbarItem> items)
+    {
+        var availableCodes = Available.Select(item => item.Code).ToHashSet(StringComparer.Ordinal);
+        var normalized = items
+            .Where(item => availableCodes.Contains(item.Code))
+            .DistinctBy(item => item.Code)
+            .ToList();
+        foreach (var definition in Available)
+        {
+            if (normalized.All(item => item.Code != definition.Code))
+            {
+                normalized.Add(new AppToolbarItem(
+                    definition.Code,
+                    definition.Destination,
+                    false));
+            }
+        }
+
+        Preferences.Set(
+            PreferenceKey,
+            string.Join(',', normalized.Select(item => $"{item.Code}:{(item.IsVisible ? 1 : 0)}")));
+        Changed?.Invoke();
+    }
+
+    public static void Reset()
+    {
+        Preferences.Remove(PreferenceKey);
+        Changed?.Invoke();
+    }
+
+    private static IReadOnlyList<AppToolbarItem> CreateDefaults() => Available
+        .Select(item => new AppToolbarItem(item.Code, item.Destination, item.DefaultVisible))
+        .ToList();
+}

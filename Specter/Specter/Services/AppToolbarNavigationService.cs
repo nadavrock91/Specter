@@ -8,7 +8,14 @@ public enum AppToolbarDestination
     Clients,
     Calendar,
     LogObjections,
-    ShiftChecklist
+    Objections,
+    ShiftChecklist,
+    Expired,
+    Archived,
+    Lookouts,
+    Stats,
+    Settings,
+    Privacy
 }
 
 public sealed class AppToolbarNavigationService
@@ -85,9 +92,21 @@ public sealed class AppToolbarNavigationService
                 new CalendarPage(_clientDb, username),
             AppToolbarDestination.LogObjections =>
                 new LogObjectionsPage(_clientDb, username),
+            AppToolbarDestination.Objections =>
+                new ObjectionsPage(_clientDb, username),
             AppToolbarDestination.ShiftChecklist =>
                 new ShiftChecklistPage(
                     _clientDb, _stylePresets, username),
+            AppToolbarDestination.Expired =>
+                new ExpiredClientsPage(_clientDb, username),
+            AppToolbarDestination.Archived =>
+                new ArchivedClientsPage(_clientDb, username),
+            AppToolbarDestination.Lookouts =>
+                new LookoutsPage(_clientDb, username),
+            AppToolbarDestination.Stats =>
+                new StatsPage(_clientDb, username),
+            AppToolbarDestination.Settings =>
+                new SettingsPage(_stylePresets, _clientDb, username),
             _ => throw new ArgumentOutOfRangeException(nameof(destination))
         };
     }
@@ -100,7 +119,13 @@ public sealed class AppToolbarNavigationService
             AppToolbarDestination.Clients => page is ClientsPage,
             AppToolbarDestination.Calendar => page is CalendarPage,
             AppToolbarDestination.LogObjections => page is LogObjectionsPage,
+            AppToolbarDestination.Objections => page is ObjectionsPage,
             AppToolbarDestination.ShiftChecklist => page is ShiftChecklistPage,
+            AppToolbarDestination.Expired => page is ExpiredClientsPage,
+            AppToolbarDestination.Archived => page is ArchivedClientsPage,
+            AppToolbarDestination.Lookouts => page is LookoutsPage,
+            AppToolbarDestination.Stats => page is StatsPage,
+            AppToolbarDestination.Settings => page is SettingsPage,
             _ => false
         };
 }

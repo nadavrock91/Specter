@@ -7,13 +7,9 @@ public sealed class AppToolbar : ContentView
     private readonly LocalizedContentPage _owner;
     private readonly AppToolbarNavigationService _navigation;
     private readonly List<Button> _buttons = new();
-    private readonly Button _homeButton;
-    private readonly Button _clientsButton;
-    private readonly Button _calendarButton;
-    private readonly Button _logObjectionsButton;
-    private readonly Button _checklistButton;
-    private readonly Button _privacyButton;
+    private readonly HorizontalStackLayout _buttonRow;
     private bool _isActionRunning;
+    private bool _isListeningForConfigurationChanges;
 
     public AppToolbar(
         LocalizedContentPage owner,
@@ -24,58 +20,71 @@ public sealed class AppToolbar : ContentView
         BackgroundColor = Color.FromArgb("#24243A");
         Padding = new Thickness(6, 4);
 
-        _homeButton = CreateButton();
-        _clientsButton = CreateButton();
-        _calendarButton = CreateButton();
-        _logObjectionsButton = CreateButton();
-        _checklistButton = CreateButton();
-        _privacyButton = CreateButton();
-
-        _homeButton.Clicked += async (_, _) => await NavigateAsync(
-            AppToolbarDestination.Home);
-        _clientsButton.Clicked += async (_, _) => await NavigateAsync(
-            AppToolbarDestination.Clients);
-        _calendarButton.Clicked += async (_, _) => await NavigateAsync(
-            AppToolbarDestination.Calendar);
-        _logObjectionsButton.Clicked += async (_, _) => await NavigateAsync(
-            AppToolbarDestination.LogObjections);
-        _checklistButton.Clicked += async (_, _) => await NavigateAsync(
-            AppToolbarDestination.ShiftChecklist);
-        _privacyButton.Clicked += async (_, _) => await RunActionAsync(
-            () => _navigation.TogglePrivacyAsync(_owner));
-
-        var row = new HorizontalStackLayout
-        {
-            Spacing = 6,
-            Children =
-            {
-                _homeButton,
-                _clientsButton,
-                _calendarButton,
-                _logObjectionsButton,
-                _checklistButton,
-                _privacyButton
-            }
-        };
+        _buttonRow = new HorizontalStackLayout { Spacing = 6 };
         Content = new ScrollView
         {
             Orientation = ScrollOrientation.Horizontal,
             HorizontalScrollBarVisibility = ScrollBarVisibility.Never,
-            Content = row
+            Content = _buttonRow
         };
-        ApplyLocalizedStrings();
+
+        Loaded += (_, _) => StartListening();
+        Unloaded += (_, _) => StopListening();
+        BuildButtons();
     }
 
-    public void ApplyLocalizedStrings()
+    public void ApplyLocalizedStrings() => BuildButtons();
+
+    private void StartListening()
     {
-        _homeButton.Text = AppStrings.HomeTitle;
-        _clientsButton.Text = AppStrings.ClientsTitle;
-        _calendarButton.Text = AppStrings.CalendarTitle;
-        _logObjectionsButton.Text = AppStrings.LogObjectionsButton;
-        _checklistButton.Text = AppStrings.ToolbarChecklist;
-        _privacyButton.Text = AppStrings.PrivacyMode
-            ? AppStrings.ToolbarPrivacyOn
-            : AppStrings.ToolbarPrivacyOff;
+        if (_isListeningForConfigurationChanges) return;
+        AppToolbarConfiguration.Changed += HandleConfigurationChanged;
+        _isListeningForConfigurationChanges = true;
+    }
+
+    private void StopListening()
+    {
+        if (!_isListeningForConfigurationChanges) return;
+        AppToolbarConfiguration.Changed -= HandleConfigurationChanged;
+        _isListeningForConfigurationChanges = false;
+    }
+
+    private void HandleConfigurationChanged() =>
+        MainThread.BeginInvokeOnMainThread(BuildButtons);
+
+    private void BuildButtons()
+    {
+        _buttonRow.Children.Clear();
+        _buttons.Clear();
+
+        AddDestinationButton(AppStrings.HomeTitle, AppToolbarDestination.Home);
+        foreach (var item in AppToolbarConfiguration.GetItems().Where(item => item.IsVisible))
+        {
+            if (item.Destination == AppToolbarDestination.Privacy)
+            {
+                var privacyButton = CreateButton(
+                    AppStrings.PrivacyMode
+                        ? AppStrings.ToolbarPrivacyOn
+                        : AppStrings.ToolbarPrivacyOff);
+                privacyButton.Clicked += async (_, _) => await RunActionAsync(
+                    () => _navigation.TogglePrivacyAsync(_owner));
+                _buttonRow.Children.Add(privacyButton);
+                continue;
+            }
+
+            AddDestinationButton(
+                AppStrings.ToolbarDestination(item.Code),
+                item.Destination);
+        }
+
+        SetButtonsEnabled(!_isActionRunning);
+    }
+
+    private void AddDestinationButton(string text, AppToolbarDestination destination)
+    {
+        var button = CreateButton(text);
+        button.Clicked += async (_, _) => await NavigateAsync(destination);
+        _buttonRow.Children.Add(button);
     }
 
     private async Task NavigateAsync(AppToolbarDestination destination) =>
@@ -83,8 +92,7 @@ public sealed class AppToolbar : ContentView
 
     private async Task RunActionAsync(Func<Task> action)
     {
-        if (_isActionRunning)
-            return;
+        if (_isActionRunning) return;
 
         _isActionRunning = true;
         SetButtonsEnabled(false);
@@ -94,8 +102,8 @@ public sealed class AppToolbar : ContentView
         }
         finally
         {
-            SetButtonsEnabled(true);
             _isActionRunning = false;
+            BuildButtons();
         }
     }
 
@@ -105,10 +113,11 @@ public sealed class AppToolbar : ContentView
             button.IsEnabled = enabled;
     }
 
-    private Button CreateButton()
+    private Button CreateButton(string text)
     {
         var button = new Button
         {
+            Text = text,
             FontSize = 11,
             HeightRequest = 34,
             Padding = new Thickness(10, 0),
