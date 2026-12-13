@@ -7,6 +7,7 @@ public enum AppToolbarDestination
     Home,
     Clients,
     Calendar,
+    Queue,
     LogObjections,
     Objections,
     ShiftChecklist,
@@ -90,6 +91,8 @@ public sealed class AppToolbarNavigationService
                 new ClientsPage(_authService, _clientDb),
             AppToolbarDestination.Calendar =>
                 new CalendarPage(_clientDb, username),
+            AppToolbarDestination.Queue =>
+                new TodayQueuePage(_clientDb, username),
             AppToolbarDestination.LogObjections =>
                 new LogObjectionsPage(_clientDb, username),
             AppToolbarDestination.Objections =>
@@ -118,6 +121,7 @@ public sealed class AppToolbarNavigationService
             AppToolbarDestination.Home => page is HomePage,
             AppToolbarDestination.Clients => page is ClientsPage,
             AppToolbarDestination.Calendar => page is CalendarPage,
+            AppToolbarDestination.Queue => page is TodayQueuePage,
             AppToolbarDestination.LogObjections => page is LogObjectionsPage,
             AppToolbarDestination.Objections => page is ObjectionsPage,
             AppToolbarDestination.ShiftChecklist => page is ShiftChecklistPage,

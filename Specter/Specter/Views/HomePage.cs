@@ -39,8 +39,10 @@ public class HomePage : LocalizedContentPage
     private Button _privacyBtn = null!;
     private readonly Label _queueHeading;
     private readonly VerticalStackLayout _queueList;
+    private readonly Button _openQueueButton;
     private List<Client> _dueClients = new();
     private bool _isQueueActionRunning;
+    private bool _isOpeningQueue;
 
     public HomePage(
         AuthService authService,
@@ -60,6 +62,15 @@ public class HomePage : LocalizedContentPage
             TextColor = Colors.White
         };
         _queueList = new VerticalStackLayout { Spacing = 8 };
+        _openQueueButton = new Button
+        {
+            BackgroundColor = Color.FromArgb("#1565C0"),
+            TextColor = Colors.White,
+            CornerRadius = 6,
+            HeightRequest = 36,
+            HorizontalOptions = LayoutOptions.Start
+        };
+        _openQueueButton.Clicked += async (_, _) => await OpenQueueAsync();
 
         _welcomeLabel = new Label
         {
@@ -325,7 +336,8 @@ public class HomePage : LocalizedContentPage
             Children =
             {
                 _queueHeading,
-                _queueList
+                _queueList,
+                _openQueueButton
             }
         };
 
@@ -341,7 +353,6 @@ public class HomePage : LocalizedContentPage
                 {
                     _welcomeLabel,
                     leadStatsSection,
-                    queueSection,
                     _clientsBtn,
                     _calendarBtn,
                     _archivedBtn,
@@ -354,7 +365,8 @@ public class HomePage : LocalizedContentPage
                     _settingsBtn,
                     _logoutButton,
                     _langToggleBtn,
-                    _privacyBtn
+                    _privacyBtn,
+                    queueSection
                 }
             }
         };
@@ -397,6 +409,8 @@ public class HomePage : LocalizedContentPage
         _queueList.Children.Clear();
         if (_dueClients.Count == 0)
         {
+            _queueHeading.IsVisible = false;
+            _openQueueButton.IsVisible = false;
             _queueList.Children.Add(new Label
             {
                 Text = AppStrings.NothingDueToday,
@@ -405,93 +419,41 @@ public class HomePage : LocalizedContentPage
             return;
         }
 
-        foreach (var client in _dueClients)
-            _queueList.Children.Add(CreateQueueCard(client));
+        _queueHeading.IsVisible = true;
+        _queueHeading.Text = AppStrings.TodaysQueueCount(_dueClients.Count);
+        _openQueueButton.IsVisible = true;
+        _openQueueButton.Text = AppStrings.OpenQueue(_dueClients.Count);
+        foreach (var client in _dueClients.Take(3))
+        {
+            _queueList.Children.Add(new TodayQueueRow(
+                client,
+                () => RunQueueActionAsync(async () =>
+                {
+                    await _clientDb.LogCallAttemptAsync(client.Id, client.Username);
+                    return true;
+                }),
+                () => RunQueueActionAsync(
+                    () => PostponeFlow.RunAsync(this, _clientDb, client)),
+                () => RunQueueActionAsync(
+                    () => ArchiveFlow.RunAsync(this, _clientDb, client))));
+        }
     }
 
-    private View CreateQueueCard(Client client)
+    private async Task OpenQueueAsync()
     {
-        DateTime scheduledDate = client.ScheduledDate!.Value.Date;
-        int daysOverdue = Math.Max(0, (DateTime.Today - scheduledDate).Days);
-        int? daysSinceLastCall = client.LastCalledDate.HasValue
-            ? Math.Max(0, (int)(DateTime.UtcNow - client.LastCalledDate.Value).TotalDays)
-            : null;
-
-        var logCallButton = CreateQueueButton(AppStrings.LogCall, "#2E7D32");
-        logCallButton.Clicked += async (_, _) => await RunQueueActionAsync(async () =>
+        if (_isOpeningQueue) return;
+        _isOpeningQueue = true;
+        _openQueueButton.IsEnabled = false;
+        try
         {
-            await _clientDb.LogCallAttemptAsync(client.Id, client.Username);
-            return true;
-        });
-
-        var postponeButton = CreateQueueButton(AppStrings.Postpone, "#1565C0");
-        postponeButton.Clicked += async (_, _) => await RunQueueActionAsync(
-            () => PostponeFlow.RunAsync(this, _clientDb, client));
-
-        var archiveButton = CreateQueueButton(AppStrings.Archive, "#424242");
-        archiveButton.Clicked += async (_, _) => await RunQueueActionAsync(
-            () => ArchiveFlow.RunAsync(this, _clientDb, client));
-
-        return new Frame
+            await Navigation.PushAsync(new TodayQueuePage(
+                _clientDb, _authService.CurrentUsername ?? ""));
+        }
+        finally
         {
-            BackgroundColor = Color.FromArgb("#2A2A3E"),
-            BorderColor = Color.FromArgb("#424242"),
-            CornerRadius = 8,
-            Padding = new Thickness(12),
-            HasShadow = false,
-            Content = new VerticalStackLayout
-            {
-                Spacing = 6,
-                Children =
-                {
-                    new Label
-                    {
-                        Text = AppStrings.PrivacyMode
-                            ? AppStrings.Mask(client.Name)
-                            : client.Name,
-                        TextColor = Colors.White,
-                        FontSize = 16,
-                        FontAttributes = FontAttributes.Bold
-                    },
-                    new Label
-                    {
-                        Text = client.Title,
-                        TextColor = Color.FromArgb("#CCCCCC")
-                    },
-                    new HorizontalStackLayout
-                    {
-                        Spacing = 12,
-                        Children =
-                        {
-                            new Label
-                            {
-                                Text = AppStrings.ClosingChancePercent(client.ClosingChance),
-                                TextColor = Color.FromArgb("#90CAF9")
-                            },
-                            new Label
-                            {
-                                Text = daysOverdue == 0
-                                    ? AppStrings.Today
-                                    : AppStrings.DaysOverdue(daysOverdue),
-                                TextColor = daysOverdue == 0
-                                    ? Color.FromArgb("#4CAF50")
-                                    : Color.FromArgb("#FF7043")
-                            },
-                            new Label
-                            {
-                                Text = AppStrings.DaysSinceLastCall(daysSinceLastCall),
-                                TextColor = Color.FromArgb("#AAAAAA")
-                            }
-                        }
-                    },
-                    new HorizontalStackLayout
-                    {
-                        Spacing = 8,
-                        Children = { logCallButton, postponeButton, archiveButton }
-                    }
-                }
-            }
-        };
+            _openQueueButton.IsEnabled = true;
+            _isOpeningQueue = false;
+        }
     }
 
     private async Task RunQueueActionAsync(Func<Task<bool>> action)
@@ -508,17 +470,6 @@ public class HomePage : LocalizedContentPage
             _isQueueActionRunning = false;
         }
     }
-
-    private static Button CreateQueueButton(string text, string backgroundColor) => new()
-    {
-        Text = text,
-        FontSize = 11,
-        HeightRequest = 30,
-        Padding = new Thickness(8, 0),
-        BackgroundColor = Color.FromArgb(backgroundColor),
-        TextColor = Colors.White,
-        CornerRadius = 6
-    };
 
     protected override void ApplyLocalizedStrings()
     {
@@ -542,7 +493,6 @@ public class HomePage : LocalizedContentPage
         _lblLead3dCaption.Text = AppStrings.ThreeDays;
         _lblLead7dPlusCaption.Text = AppStrings.SevenDaysPlus;
         _lblLeadTotal.Text = AppStrings.CallsTotal(_leadTotal);
-        _queueHeading.Text = AppStrings.TodaysQueue;
         RenderTodayQueue();
     }
 

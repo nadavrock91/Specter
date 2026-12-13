@@ -329,6 +329,13 @@ public static class AppStrings
     public static string Welcome(string user) => Language == AppLanguage.English
         ? $"Welcome, {user}" : $"ברוך הבא, {user}";
     public static string TodaysQueue => Language == AppLanguage.English ? "Today's queue" : "התור של היום";
+    public static string QueueToolbarLabel => Language == AppLanguage.English ? "Queue" : "תור";
+    public static string TodaysQueueCount(int count) => Language == AppLanguage.English
+        ? $"Today's queue: {count} leads"
+        : $"התור של היום: {count} לידים";
+    public static string OpenQueue(int count) => Language == AppLanguage.English
+        ? $"Open queue ({count})"
+        : $"פתח תור ({count})";
     public static string NothingDueToday => Language == AppLanguage.English ? "Nothing due today." : "אין משימות להיום.";
     public static string LogCall => Language == AppLanguage.English ? "Log call" : "רישום שיחה";
     public static string ClosingChancePercent(int chance) => Language == AppLanguage.English
@@ -341,6 +348,17 @@ public static class AppStrings
         : days.HasValue
             ? (days.Value == 0 ? "שיחה אחרונה: היום" : $"שיחה אחרונה: לפני {days.Value} ימים")
             : "לא בוצעה שיחה";
+    public static string QueueClosingChance(int chance) => $"{chance}%";
+    public static string QueueDaysOverdue(int days) => Language == AppLanguage.English
+        ? $"{days}d overdue"
+        : $"באיחור {days} ימים";
+    public static string QueueLastCallAge(int? days) => Language == AppLanguage.English
+        ? days.HasValue
+            ? (days.Value == 0 ? "Called today" : $"{days.Value}d since call")
+            : "Never called"
+        : days.HasValue
+            ? (days.Value == 0 ? "שיחה היום" : $"{days.Value} ימים משיחה")
+            : "טרם בוצעה שיחה";
     public static string LeadAgingBucketTitle(LeadAgingBucket bucket) => bucket switch
     {
         LeadAgingBucket.Today => Language == AppLanguage.English
@@ -370,6 +388,7 @@ public static class AppStrings
     {
         AppToolbarConfiguration.ClientsCode => ClientsTitle,
         AppToolbarConfiguration.CalendarCode => CalendarTitle,
+        AppToolbarConfiguration.QueueCode => QueueToolbarLabel,
         AppToolbarConfiguration.LogObjectionsCode => LogObjectionsButton,
         AppToolbarConfiguration.ObjectionsCode => ObjectionsButton,
         AppToolbarConfiguration.ShiftChecklistCode => ToolbarChecklist,
