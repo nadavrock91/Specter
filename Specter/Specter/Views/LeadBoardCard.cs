@@ -26,7 +26,7 @@ public sealed class LeadBoardCard : Frame
                 actionButton.FontSize = 10;
                 actionButton.HeightRequest = 28;
                 actionButton.Padding = new Thickness(6, 0);
-                actionButton.MaximumWidthRequest = 280;
+                actionButton.MaximumWidthRequest = 210;
             }
             actions.Children.Add(button);
         }

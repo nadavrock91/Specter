@@ -183,16 +183,20 @@ public sealed class LeadBoardViewControls : ContentView
 
 public sealed class LeadBoard : ContentView
 {
-    private const double ColumnWidth = 340;
+    private const double MinimumColumnWidth = 260;
+    private const double MaximumColumnWidth = 340;
+    private const double ColumnSpacing = 12;
+    private const double OverflowEndPadding = 16;
     private readonly HorizontalStackLayout _columns;
     private readonly ScrollView _boardScroll;
+    private readonly List<Frame> _columnFrames = new();
 
     public LeadBoard()
     {
         _columns = new HorizontalStackLayout
         {
-            Spacing = 12,
-            Padding = new Thickness(0, 0, 16, 16),
+            Spacing = ColumnSpacing,
+            Padding = new Thickness(0, 0, 0, 16),
             VerticalOptions = LayoutOptions.Start
         };
         _boardScroll = new ScrollView
@@ -205,6 +209,7 @@ public sealed class LeadBoard : ContentView
         };
         Content = _boardScroll;
         VerticalOptions = LayoutOptions.Fill;
+        _boardScroll.SizeChanged += (_, _) => UpdateColumnWidths();
     }
 
     public void Render(
@@ -216,6 +221,7 @@ public sealed class LeadBoard : ContentView
         double horizontalOffset = _boardScroll.ScrollX;
         double verticalOffset = _boardScroll.ScrollY;
         _columns.Children.Clear();
+        _columnFrames.Clear();
         foreach (var group in BuildGroups(clients, categories, groupingMode))
         {
             var cards = new VerticalStackLayout { Spacing = 8 };
@@ -242,7 +248,7 @@ public sealed class LeadBoard : ContentView
 
             var column = new Frame
             {
-                WidthRequest = ColumnWidth,
+                WidthRequest = MaximumColumnWidth,
                 Padding = new Thickness(10),
                 BackgroundColor = Color.FromArgb("#202035"),
                 BorderColor = Color.FromArgb("#424242"),
@@ -251,13 +257,41 @@ public sealed class LeadBoard : ContentView
                 VerticalOptions = LayoutOptions.Start,
                 Content = columnContent
             };
+            _columnFrames.Add(column);
             _columns.Children.Add(column);
         }
+        UpdateColumnWidths();
         Dispatcher.Dispatch(async () =>
             await _boardScroll.ScrollToAsync(
                 horizontalOffset,
                 verticalOffset,
                 animated: false));
+    }
+
+    private void UpdateColumnWidths()
+    {
+        int columnCount = _columnFrames.Count;
+        double availableWidth = _boardScroll.Width;
+        if (columnCount == 0 || availableWidth <= 0)
+            return;
+
+        double totalSpacing = ColumnSpacing * Math.Max(0, columnCount - 1);
+        double widthAtMinimum = MinimumColumnWidth * columnCount + totalSpacing;
+        bool columnsFit = widthAtMinimum <= availableWidth;
+        double columnWidth = columnsFit
+            ? Math.Clamp(
+                (availableWidth - totalSpacing) / columnCount,
+                MinimumColumnWidth,
+                MaximumColumnWidth)
+            : MinimumColumnWidth;
+
+        _columns.Padding = new Thickness(
+            0,
+            0,
+            columnsFit ? 0 : OverflowEndPadding,
+            16);
+        foreach (var column in _columnFrames)
+            column.WidthRequest = columnWidth;
     }
 
     private static IReadOnlyList<LeadBoardGroup> BuildGroups(
