@@ -10,6 +10,9 @@ public class ClientsPage : LocalizedContentPage
     private readonly ClientDatabaseService _clientDb;
     private readonly LeadAgingBucket? _agingBucket;
     private VerticalStackLayout _listLayout = null!;
+    private ScrollView _listScroll = null!;
+    private LeadBoard _board = null!;
+    private LeadBoardViewControls _viewControls = null!;
     private HorizontalStackLayout _filterRow = null!;
     private Entry _searchEntry = null!;
     private Button _addButton = null!;
@@ -62,6 +65,9 @@ public class ClientsPage : LocalizedContentPage
             selected => BulkPostponePage.RunAsync(Navigation, _clientDb, selected),
             LoadClientsAsync);
 
+        _viewControls = new LeadBoardViewControls("clients");
+        _viewControls.Changed += ApplyFilter;
+
         var topRow = new HorizontalStackLayout
         {
             Spacing = 12,
@@ -83,17 +89,23 @@ public class ClientsPage : LocalizedContentPage
             HorizontalScrollBarVisibility = ScrollBarVisibility.Never
         };
 
-        var listScroll = new ScrollView
+        _listScroll = new ScrollView
         {
             Content = _listLayout,
             VerticalOptions = LayoutOptions.Fill
         };
+        _board = new LeadBoard { IsVisible = false };
+
+        var contentViews = new Grid();
+        contentViews.Add(_listScroll);
+        contentViews.Add(_board);
 
         Content = new Grid
         {
             Padding = new Thickness(16),
             RowDefinitions =
             {
+                new RowDefinition { Height = GridLength.Auto },
                 new RowDefinition { Height = GridLength.Auto },
                 new RowDefinition { Height = GridLength.Auto },
                 new RowDefinition { Height = GridLength.Auto },
@@ -104,14 +116,16 @@ public class ClientsPage : LocalizedContentPage
                 _selectionBar,
                 topRow,
                 filterScroll,
-                listScroll
+                _viewControls,
+                contentViews
             }
         };
 
         Grid.SetRow(_selectionBar, 0);
         Grid.SetRow(topRow, 1);
         Grid.SetRow(filterScroll, 2);
-        Grid.SetRow(listScroll, 3);
+        Grid.SetRow(_viewControls, 3);
+        Grid.SetRow(contentViews, 4);
     }
 
     protected override async void OnAppearing()
@@ -197,6 +211,19 @@ public class ClientsPage : LocalizedContentPage
     private void RenderList(List<Client> clients)
     {
         _selectionBar.SetCandidates(clients);
+        bool boardView = _viewControls.ViewMode == LeadListViewMode.Board;
+        _listScroll.IsVisible = !boardView;
+        _board.IsVisible = boardView;
+        if (boardView)
+        {
+            _board.Render(
+                clients,
+                _categories,
+                _viewControls.GroupingMode,
+                BuildBoardCard);
+            return;
+        }
+
         _listLayout.Children.Clear();
         if (clients.Count == 0)
         {
@@ -228,6 +255,117 @@ public class ClientsPage : LocalizedContentPage
             }
             _listLayout.Children.Add(BuildClientCard(client));
         }
+    }
+
+    private View BuildBoardCard(Client client)
+    {
+        var card = new LeadBoardCard(client,
+        [
+            CreateBoardCategoryButton(client),
+            CreateBoardActionButton(
+                AppStrings.LookoutAction,
+                "#90CAF9",
+                async () =>
+                {
+                    if (await LookoutFlow.RunAsync(this, _clientDb, client))
+                        await LoadClientsAsync();
+                }),
+            CreateBoardActionButton(
+                AppStrings.Archive,
+                "#AAAAAA",
+                async () =>
+                {
+                    if (await ArchiveFlow.RunAsync(this, _clientDb, client))
+                        await LoadClientsAsync();
+                }),
+            CreateBoardActionButton(
+                AppStrings.Edit,
+                "#FFFFFF",
+                () => OnEditClientAsync(client))
+        ]);
+        _selectionBar.ConfigureCard(card, client);
+        return card;
+    }
+
+    private Button CreateBoardCategoryButton(Client client)
+    {
+        string label = client.CategoryId.HasValue
+            ? (_categories.FirstOrDefault(category => category.Id == client.CategoryId)?.Name
+                ?? AppStrings.CategoryLabel)
+            : AppStrings.CategoryLabel;
+        var button = CreateBoardButton(label, "#FFD54F");
+        button.BorderColor = Color.FromArgb("#FFD54F");
+        button.BorderWidth = 1;
+        button.Clicked += async (_, _) => await AssignCategoryAsync(client);
+        return button;
+    }
+
+    private Button CreateBoardActionButton(
+        string text,
+        string textColor,
+        Func<Task> action)
+    {
+        var button = CreateBoardButton(text, textColor);
+        button.Clicked += async (_, _) =>
+        {
+            if (_isActionRunning) return;
+            _isActionRunning = true;
+            try
+            {
+                await action();
+            }
+            finally
+            {
+                _isActionRunning = false;
+            }
+        };
+        return button;
+    }
+
+    private static Button CreateBoardButton(string text, string textColor) => new()
+    {
+        Text = text,
+        FontSize = 10,
+        HeightRequest = 28,
+        Padding = new Thickness(7, 0),
+        BackgroundColor = Color.FromArgb("#424242"),
+        TextColor = Color.FromArgb(textColor),
+        CornerRadius = 6
+    };
+
+    private async Task AssignCategoryAsync(Client client)
+    {
+        var categoryOptions = _categories.Select(category => category.Name).ToArray();
+        var allOptions = categoryOptions
+            .Concat([AppStrings.AddCategory, AppStrings.NoCategoryOption])
+            .ToArray();
+        string? chosen = await DisplayActionSheet(
+            AppStrings.CategoryLabel,
+            AppStrings.Cancel,
+            null,
+            allOptions);
+        if (chosen == null || chosen == AppStrings.Cancel) return;
+
+        if (chosen == AppStrings.AddCategory)
+        {
+            var created = await CategoryCreationFlow.RunAsync(
+                this, _clientDb, _auth.CurrentUsername);
+            if (created == null) return;
+            _categories.Add(created);
+            client.CategoryId = created.Id;
+        }
+        else if (chosen == AppStrings.NoCategoryOption)
+        {
+            client.CategoryId = null;
+        }
+        else
+        {
+            client.CategoryId = _categories
+                .FirstOrDefault(category => category.Name == chosen)?.Id;
+        }
+
+        await _clientDb.SaveClientAsync(client);
+        await LoadClientsAsync();
     }
 
     private View BuildClientCard(Client client)
@@ -895,6 +1033,7 @@ public class ClientsPage : LocalizedContentPage
         _searchEntry.Placeholder = AppStrings.SearchPlaceholder;
         _addButton.Text = AppStrings.AddBtn;
         _selectionBar.ApplyLocalizedStrings();
+        _viewControls.ApplyLocalizedStrings();
         RebuildFilterChips();
         ApplyFilter();
     }

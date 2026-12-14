@@ -433,6 +433,30 @@ public static class AppStrings
 
     // ── ClientsPage ───────────────────────────────────────────────────────
     public static string ClientsTitle    => Language == AppLanguage.English ? "Clients"           : "לקוחות";
+    public static string ListView => Language == AppLanguage.English ? "List" : "רשימה";
+    public static string BoardView => Language == AppLanguage.English ? "Board" : "לוח";
+    public static string GroupBy => Language == AppLanguage.English ? "Group by" : "קיבוץ לפי";
+    public static string GroupByScheduledDate => Language == AppLanguage.English ? "Scheduled date" : "תאריך מתוכנן";
+    public static string GroupByLastCalled => Language == AppLanguage.English ? "Last called" : "שיחה אחרונה";
+    public static string GroupByClosingChance => Language == AppLanguage.English ? "Closing chance" : "סיכוי סגירה";
+    public static string GroupByCategory => Language == AppLanguage.English ? "Category" : "קטגוריה";
+    public static string Overdue => Language == AppLanguage.English ? "Overdue" : "באיחור";
+    public static string NoDate => Language == AppLanguage.English ? "No date" : "ללא תאריך";
+    public static string NoCategory => Language == AppLanguage.English ? "No category" : "ללא קטגוריה";
+    public static string Never => Language == AppLanguage.English ? "Never" : "מעולם לא";
+    public static string LastCalledToday => Language == AppLanguage.English ? "Today" : "היום";
+    public static string LastCalledOneDayAgo => Language == AppLanguage.English ? "1 day ago" : "לפני יום";
+    public static string LastCalledTwoToThreeDaysAgo => Language == AppLanguage.English ? "2-3 days ago" : "לפני 2-3 ימים";
+    public static string LastCalledFourPlusDaysAgo => Language == AppLanguage.English ? "4+ days ago" : "לפני 4+ ימים";
+    public static string ClosingChance75To100 => "75-100%";
+    public static string ClosingChance50To74 => "50-74%";
+    public static string ClosingChance25To49 => "25-49%";
+    public static string ClosingChance0To24 => "0-24%";
+    public static string BoardColumnHeader(string name, int count) => $"{name} ({count})";
+    public static string BoardLeadDetails(int chance, string scheduledDate) =>
+        Language == AppLanguage.English
+            ? $"{chance}% · Scheduled: {scheduledDate}"
+            : $"{chance}% · מתוכנן: {scheduledDate}";
     public static string SearchPlaceholder => Language == AppLanguage.English ? "Search..."       : "חפש...";
     public static string AddBtn          => Language == AppLanguage.English ? "＋ Add"            : "＋ הוסף";
     public static string NoClients       => Language == AppLanguage.English ? "No clients yet."   : "אין לקוחות עדיין.";

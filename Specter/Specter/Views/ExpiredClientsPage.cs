@@ -10,8 +10,12 @@ public class ExpiredClientsPage : LocalizedContentPage
     private readonly string _username;
     private readonly Entry _searchEntry;
     private readonly VerticalStackLayout _listLayout;
+    private readonly ScrollView _listScroll;
+    private readonly LeadBoard _board;
+    private readonly LeadBoardViewControls _viewControls;
     private readonly LeadSelectionBar _selectionBar;
     private List<Client> _clients = new();
+    private List<ClientCategory> _categories = new();
     private bool _isActionRunning;
 
     public ExpiredClientsPage(ClientDatabaseService clientDb, string username)
@@ -37,6 +41,13 @@ public class ExpiredClientsPage : LocalizedContentPage
             selected => BulkArchivePage.RunAsync(Navigation, _clientDb, selected),
             selected => BulkPostponePage.RunAsync(Navigation, _clientDb, selected),
             LoadClientsAsync);
+        _viewControls = new LeadBoardViewControls("expired");
+        _viewControls.Changed += ApplySearchFilter;
+        _listScroll = new ScrollView { Content = _listLayout };
+        _board = new LeadBoard { IsVisible = false };
+        var contentViews = new Grid();
+        contentViews.Add(_listScroll);
+        contentViews.Add(_board);
 
         var contentGrid = new Grid
         {
@@ -46,12 +57,14 @@ public class ExpiredClientsPage : LocalizedContentPage
             {
                 new RowDefinition(GridLength.Auto),
                 new RowDefinition(GridLength.Auto),
+                new RowDefinition(GridLength.Auto),
                 new RowDefinition(GridLength.Star)
             }
         };
         contentGrid.Add(_selectionBar, 0, 0);
         contentGrid.Add(_searchEntry, 0, 1);
-        contentGrid.Add(new ScrollView { Content = _listLayout }, 0, 2);
+        contentGrid.Add(_viewControls, 0, 2);
+        contentGrid.Add(contentViews, 0, 3);
         Content = contentGrid;
     }
 
@@ -65,6 +78,7 @@ public class ExpiredClientsPage : LocalizedContentPage
     {
         _selectionBar.ClearSelection(renderCards: false);
         _clients = await _clientDb.GetExpiredClientsAsync(_username);
+        _categories = await _clientDb.GetCategoriesAsync(_username);
         ApplySearchFilter();
     }
 
@@ -83,6 +97,19 @@ public class ExpiredClientsPage : LocalizedContentPage
     private void RenderList(List<Client> clients)
     {
         _selectionBar.SetCandidates(clients);
+        bool boardView = _viewControls.ViewMode == LeadListViewMode.Board;
+        _listScroll.IsVisible = !boardView;
+        _board.IsVisible = boardView;
+        if (boardView)
+        {
+            _board.Render(
+                clients,
+                _categories,
+                _viewControls.GroupingMode,
+                BuildBoardCard);
+            return;
+        }
+
         _listLayout.Children.Clear();
 
         foreach (var client in clients)
@@ -245,11 +272,78 @@ public class ExpiredClientsPage : LocalizedContentPage
         }
     }
 
+    private View BuildBoardCard(Client client)
+    {
+        var card = new LeadBoardCard(client,
+        [
+            CreateBoardActionButton(
+                AppStrings.Postpone,
+                "#FFFFFF",
+                async () =>
+                {
+                    if (await PostponeFlow.RunAsync(this, _clientDb, client))
+                        await LoadClientsAsync();
+                },
+                "#1565C0"),
+            CreateBoardActionButton(
+                AppStrings.LookoutAction,
+                "#90CAF9",
+                async () =>
+                {
+                    if (await LookoutFlow.RunAsync(this, _clientDb, client))
+                        await LoadClientsAsync();
+                }),
+            CreateBoardActionButton(
+                AppStrings.Archive,
+                "#AAAAAA",
+                async () =>
+                {
+                    if (await ArchiveFlow.RunAsync(this, _clientDb, client))
+                        await LoadClientsAsync();
+                })
+        ]);
+        _selectionBar.ConfigureCard(card, client);
+        return card;
+    }
+
+    private Button CreateBoardActionButton(
+        string text,
+        string textColor,
+        Func<Task> action,
+        string backgroundColor = "#424242")
+    {
+        var button = new Button
+        {
+            Text = text,
+            FontSize = 10,
+            HeightRequest = 28,
+            Padding = new Thickness(7, 0),
+            BackgroundColor = Color.FromArgb(backgroundColor),
+            TextColor = Color.FromArgb(textColor),
+            CornerRadius = 6
+        };
+        button.Clicked += async (_, _) =>
+        {
+            if (_isActionRunning) return;
+            _isActionRunning = true;
+            try
+            {
+                await action();
+            }
+            finally
+            {
+                _isActionRunning = false;
+            }
+        };
+        return button;
+    }
+
     protected override void ApplyLocalizedStrings()
     {
         Title = AppStrings.ExpiredClients;
         _searchEntry.Placeholder = AppStrings.SearchPlaceholder;
         _selectionBar.ApplyLocalizedStrings();
-        RenderList(_clients);
+        _viewControls.ApplyLocalizedStrings();
+        ApplySearchFilter();
     }
 }

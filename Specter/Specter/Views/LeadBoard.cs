@@ -1,0 +1,357 @@
+using System.Globalization;
+using Microsoft.Maui.Storage;
+using Specter.Models;
+using Specter.Services;
+
+namespace Specter.Views;
+
+public enum LeadListViewMode
+{
+    List,
+    Board
+}
+
+public enum LeadBoardGroupingMode
+{
+    ScheduledDate,
+    LastCalled,
+    ClosingChance,
+    Category
+}
+
+public static class LeadBoardPreferences
+{
+    public const string ListCode = "list";
+    public const string BoardCode = "board";
+    public const string ScheduledDateCode = "scheduled_date";
+    public const string LastCalledCode = "last_called";
+    public const string ClosingChanceCode = "closing_chance";
+    public const string CategoryCode = "category";
+
+    public static LeadListViewMode GetViewMode(string scope) =>
+        Preferences.Get($"lead_view_{scope}", ListCode) == BoardCode
+            ? LeadListViewMode.Board
+            : LeadListViewMode.List;
+
+    public static void SetViewMode(string scope, LeadListViewMode mode) =>
+        Preferences.Set(
+            $"lead_view_{scope}",
+            mode == LeadListViewMode.Board ? BoardCode : ListCode);
+
+    public static LeadBoardGroupingMode GetGroupingMode(string scope) =>
+        Preferences.Get($"lead_group_{scope}", ScheduledDateCode) switch
+        {
+            LastCalledCode => LeadBoardGroupingMode.LastCalled,
+            ClosingChanceCode => LeadBoardGroupingMode.ClosingChance,
+            CategoryCode => LeadBoardGroupingMode.Category,
+            _ => LeadBoardGroupingMode.ScheduledDate
+        };
+
+    public static void SetGroupingMode(string scope, LeadBoardGroupingMode mode) =>
+        Preferences.Set($"lead_group_{scope}", GetGroupingCode(mode));
+
+    public static string GetGroupingCode(LeadBoardGroupingMode mode) => mode switch
+    {
+        LeadBoardGroupingMode.LastCalled => LastCalledCode,
+        LeadBoardGroupingMode.ClosingChance => ClosingChanceCode,
+        LeadBoardGroupingMode.Category => CategoryCode,
+        _ => ScheduledDateCode
+    };
+}
+
+public sealed class LeadBoardViewControls : ContentView
+{
+    private readonly string _preferenceScope;
+    private readonly Button _listButton;
+    private readonly Button _boardButton;
+    private readonly Label _groupByLabel;
+    private readonly Picker _groupingPicker;
+    private bool _isUpdating;
+
+    public LeadListViewMode ViewMode { get; private set; }
+    public LeadBoardGroupingMode GroupingMode { get; private set; }
+    public event Action? Changed;
+
+    public LeadBoardViewControls(string preferenceScope)
+    {
+        _preferenceScope = preferenceScope;
+        ViewMode = LeadBoardPreferences.GetViewMode(preferenceScope);
+        GroupingMode = LeadBoardPreferences.GetGroupingMode(preferenceScope);
+
+        _listButton = CreateModeButton();
+        _listButton.Clicked += (_, _) => SetViewMode(LeadListViewMode.List);
+        _boardButton = CreateModeButton();
+        _boardButton.Clicked += (_, _) => SetViewMode(LeadListViewMode.Board);
+        _groupByLabel = new Label
+        {
+            TextColor = Color.FromArgb("#AAAAAA"),
+            VerticalTextAlignment = TextAlignment.Center
+        };
+        _groupingPicker = new Picker
+        {
+            WidthRequest = 190,
+            BackgroundColor = Color.FromArgb("#2A2A3E"),
+            TextColor = Colors.White,
+            TitleColor = Color.FromArgb("#888")
+        };
+        _groupingPicker.SelectedIndexChanged += (_, _) => OnGroupingChanged();
+
+        Content = new HorizontalStackLayout
+        {
+            Spacing = 8,
+            Children = { _listButton, _boardButton, _groupByLabel, _groupingPicker }
+        };
+        ApplyLocalizedStrings();
+        UpdateState();
+    }
+
+    public void ApplyLocalizedStrings()
+    {
+        _isUpdating = true;
+        _listButton.Text = AppStrings.ListView;
+        _boardButton.Text = AppStrings.BoardView;
+        _groupByLabel.Text = AppStrings.GroupBy;
+        _groupingPicker.Items.Clear();
+        _groupingPicker.Items.Add(AppStrings.GroupByScheduledDate);
+        _groupingPicker.Items.Add(AppStrings.GroupByLastCalled);
+        _groupingPicker.Items.Add(AppStrings.GroupByClosingChance);
+        _groupingPicker.Items.Add(AppStrings.GroupByCategory);
+        _groupingPicker.SelectedIndex = (int)GroupingMode;
+        _isUpdating = false;
+        UpdateState();
+    }
+
+    private void SetViewMode(LeadListViewMode mode)
+    {
+        if (ViewMode == mode) return;
+        ViewMode = mode;
+        LeadBoardPreferences.SetViewMode(_preferenceScope, mode);
+        UpdateState();
+        Changed?.Invoke();
+    }
+
+    private void OnGroupingChanged()
+    {
+        if (_isUpdating || _groupingPicker.SelectedIndex < 0) return;
+        GroupingMode = (LeadBoardGroupingMode)_groupingPicker.SelectedIndex;
+        LeadBoardPreferences.SetGroupingMode(_preferenceScope, GroupingMode);
+        Changed?.Invoke();
+    }
+
+    private void UpdateState()
+    {
+        bool board = ViewMode == LeadListViewMode.Board;
+        _listButton.BackgroundColor = board
+            ? Color.FromArgb("#424242")
+            : Color.FromArgb("#1565C0");
+        _boardButton.BackgroundColor = board
+            ? Color.FromArgb("#1565C0")
+            : Color.FromArgb("#424242");
+        _groupByLabel.IsVisible = board;
+        _groupingPicker.IsVisible = board;
+    }
+
+    private static Button CreateModeButton() => new()
+    {
+        FontSize = 12,
+        HeightRequest = 36,
+        Padding = new Thickness(12, 0),
+        TextColor = Colors.White,
+        CornerRadius = 6
+    };
+}
+
+public sealed class LeadBoard : ContentView
+{
+    private const double ColumnWidth = 310;
+    private readonly HorizontalStackLayout _columns;
+    private readonly ScrollView _horizontalScroll;
+    private readonly List<Frame> _columnFrames = new();
+
+    public LeadBoard()
+    {
+        _columns = new HorizontalStackLayout
+        {
+            Spacing = 12,
+            VerticalOptions = LayoutOptions.Fill
+        };
+        _horizontalScroll = new ScrollView
+        {
+            Orientation = ScrollOrientation.Horizontal,
+            HorizontalScrollBarVisibility = ScrollBarVisibility.Always,
+            VerticalScrollBarVisibility = ScrollBarVisibility.Never,
+            VerticalOptions = LayoutOptions.Fill,
+            Content = _columns
+        };
+        Content = _horizontalScroll;
+        VerticalOptions = LayoutOptions.Fill;
+        SizeChanged += (_, _) => UpdateColumnHeights();
+    }
+
+    public void Render(
+        IReadOnlyList<Client> clients,
+        IReadOnlyList<ClientCategory> categories,
+        LeadBoardGroupingMode groupingMode,
+        Func<Client, View> createCard)
+    {
+        double horizontalOffset = _horizontalScroll.ScrollX;
+        _columns.Children.Clear();
+        _columnFrames.Clear();
+        foreach (var group in BuildGroups(clients, categories, groupingMode))
+        {
+            var cards = new VerticalStackLayout { Spacing = 8 };
+            foreach (var client in group.Clients
+                         .OrderByDescending(client => client.ClosingChance)
+                         .ThenBy(client => client.Name, StringComparer.OrdinalIgnoreCase)
+                         .ThenBy(client => client.Id))
+            {
+                cards.Children.Add(createCard(client));
+            }
+
+            var columnGrid = new Grid
+            {
+                WidthRequest = ColumnWidth,
+                RowSpacing = 8,
+                RowDefinitions =
+                {
+                    new RowDefinition(GridLength.Auto),
+                    new RowDefinition(GridLength.Star)
+                }
+            };
+            columnGrid.Add(new Label
+            {
+                Text = AppStrings.BoardColumnHeader(group.Name, group.Clients.Count),
+                TextColor = Colors.White,
+                FontAttributes = FontAttributes.Bold,
+                FontSize = 14
+            }, 0, 0);
+            columnGrid.Add(new ScrollView
+            {
+                VerticalOptions = LayoutOptions.Fill,
+                Content = cards
+            }, 0, 1);
+
+            var column = new Frame
+            {
+                WidthRequest = ColumnWidth,
+                Padding = new Thickness(10),
+                BackgroundColor = Color.FromArgb("#202035"),
+                BorderColor = Color.FromArgb("#424242"),
+                CornerRadius = 8,
+                HasShadow = false,
+                VerticalOptions = LayoutOptions.Fill,
+                Content = columnGrid
+            };
+            _columnFrames.Add(column);
+            _columns.Children.Add(column);
+        }
+        UpdateColumnHeights();
+        Dispatcher.Dispatch(async () =>
+            await _horizontalScroll.ScrollToAsync(horizontalOffset, 0, animated: false));
+    }
+
+    private void UpdateColumnHeights()
+    {
+        if (Height <= 0) return;
+        foreach (var column in _columnFrames)
+            column.HeightRequest = Height;
+    }
+
+    private static IReadOnlyList<LeadBoardGroup> BuildGroups(
+        IReadOnlyList<Client> clients,
+        IReadOnlyList<ClientCategory> categories,
+        LeadBoardGroupingMode groupingMode) => groupingMode switch
+        {
+            LeadBoardGroupingMode.LastCalled => BuildLastCalledGroups(clients),
+            LeadBoardGroupingMode.ClosingChance => BuildClosingChanceGroups(clients),
+            LeadBoardGroupingMode.Category => BuildCategoryGroups(clients, categories),
+            _ => BuildScheduledDateGroups(clients)
+        };
+
+    private static IReadOnlyList<LeadBoardGroup> BuildScheduledDateGroups(
+        IReadOnlyList<Client> clients)
+    {
+        DateTime today = DateTime.Today;
+        var groups = new List<LeadBoardGroup>
+        {
+            new(AppStrings.Overdue, clients.Where(client =>
+                client.ScheduledDate.HasValue &&
+                client.ScheduledDate.Value.Date < today).ToList()),
+            new(AppStrings.Today, clients.Where(client =>
+                client.ScheduledDate?.Date == today).ToList())
+        };
+
+        foreach (DateTime date in clients
+                     .Where(client => client.ScheduledDate?.Date > today)
+                     .Select(client => client.ScheduledDate!.Value.Date)
+                     .Distinct()
+                     .OrderBy(date => date))
+        {
+            groups.Add(new LeadBoardGroup(
+                date.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture),
+                clients.Where(client => client.ScheduledDate?.Date == date).ToList()));
+        }
+
+        groups.Add(new LeadBoardGroup(
+            AppStrings.NoDate,
+            clients.Where(client => !client.ScheduledDate.HasValue).ToList()));
+        return groups;
+    }
+
+    private static IReadOnlyList<LeadBoardGroup> BuildLastCalledGroups(
+        IReadOnlyList<Client> clients)
+    {
+        DateTime nowUtc = DateTime.UtcNow;
+        return
+        [
+            AgingGroup(LeadAgingBucket.Today, AppStrings.LastCalledToday),
+            AgingGroup(LeadAgingBucket.OneDay, AppStrings.LastCalledOneDayAgo),
+            AgingGroup(LeadAgingBucket.TwoToThreeDays, AppStrings.LastCalledTwoToThreeDaysAgo),
+            AgingGroup(LeadAgingBucket.FourOrMoreDays, AppStrings.LastCalledFourPlusDaysAgo),
+            new LeadBoardGroup(
+                AppStrings.Never,
+                clients.Where(client => !client.LastCalledDate.HasValue).ToList())
+        ];
+
+        LeadBoardGroup AgingGroup(LeadAgingBucket bucket, string name) => new(
+            name,
+            clients.Where(client => client.LastCalledDate.HasValue &&
+                ClientDatabaseService.GetLeadAgingBucket(client, nowUtc) == bucket).ToList());
+    }
+
+    private static IReadOnlyList<LeadBoardGroup> BuildClosingChanceGroups(
+        IReadOnlyList<Client> clients)
+    {
+        return
+        [
+            ChanceGroup(AppStrings.ClosingChance75To100, 75, 100),
+            ChanceGroup(AppStrings.ClosingChance50To74, 50, 74),
+            ChanceGroup(AppStrings.ClosingChance25To49, 25, 49),
+            ChanceGroup(AppStrings.ClosingChance0To24, 0, 24)
+        ];
+
+        LeadBoardGroup ChanceGroup(string name, int minimum, int maximum) => new(
+            name,
+            clients.Where(client =>
+                client.ClosingChance >= minimum &&
+                client.ClosingChance <= maximum).ToList());
+    }
+
+    private static IReadOnlyList<LeadBoardGroup> BuildCategoryGroups(
+        IReadOnlyList<Client> clients,
+        IReadOnlyList<ClientCategory> categories)
+    {
+        var groups = categories
+            .OrderBy(category => category.Name, StringComparer.OrdinalIgnoreCase)
+            .Select(category => new LeadBoardGroup(
+                category.Name,
+                clients.Where(client => client.CategoryId == category.Id).ToList()))
+            .ToList();
+        groups.Add(new LeadBoardGroup(
+            AppStrings.NoCategory,
+            clients.Where(client => !client.CategoryId.HasValue).ToList()));
+        return groups;
+    }
+
+    private sealed record LeadBoardGroup(string Name, List<Client> Clients);
+}
