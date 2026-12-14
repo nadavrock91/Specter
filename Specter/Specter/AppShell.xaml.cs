@@ -26,11 +26,9 @@
             {
                 foreach (ShellSection section in item.Items)
                 {
+                    AddPages(section.Stack, pages);
                     foreach (ShellContent content in section.Items)
-                    {
-                        if (content.Content is Page page)
-                            AddPage(page, pages);
-                    }
+                        AddPage(content.Content as Page, pages);
                 }
             }
 
@@ -39,18 +37,35 @@
         }
 
         private static void AddPages(
-            IEnumerable<Page> source,
+            IEnumerable<Page?>? source,
             ISet<Page> pages)
         {
+            if (source == null) return;
             foreach (var page in source)
                 AddPage(page, pages);
         }
 
-        private static void AddPage(Page page, ISet<Page> pages)
+        private static void AddPage(Page? page, ISet<Page> pages)
         {
-            if (!pages.Add(page)) return;
+            if (page == null || !pages.Add(page)) return;
             AddPages(page.Navigation.NavigationStack, pages);
             AddPages(page.Navigation.ModalStack, pages);
+
+            if (page is FlyoutPage flyoutPage)
+            {
+                AddPage(flyoutPage.Flyout, pages);
+                AddPage(flyoutPage.Detail, pages);
+            }
+
+            if (page is TabbedPage tabbedPage)
+                AddPages(tabbedPage.Children, pages);
+
+            if (page is IVisualTreeElement visualTreeElement)
+            {
+                AddPages(
+                    visualTreeElement.GetVisualChildren().OfType<Page?>(),
+                    pages);
+            }
         }
     }
 }
