@@ -5,12 +5,15 @@ namespace Specter.Views;
 
 public abstract class LocalizedContentPage : ContentPage
 {
+    private static readonly object LivePagesLock = new();
+    private static readonly List<WeakReference<LocalizedContentPage>> LivePages = new();
     private AppToolbar? _toolbar;
 
     protected virtual bool ShowSharedToolbar => true;
 
     protected LocalizedContentPage()
     {
+        RegisterLivePage(this);
         AppLayout.ApplyDirection(this);
         HandlerChanged += HandleHandlerChanged;
     }
@@ -84,5 +87,37 @@ public abstract class LocalizedContentPage : ContentPage
     {
         AppLayout.ApplyDirection(this);
         ApplyPageAndToolbarStrings();
+    }
+
+    internal static void ApplyLanguageAndDirectionToLivePages()
+    {
+        List<LocalizedContentPage> pages = new();
+        lock (LivePagesLock)
+        {
+            for (int index = LivePages.Count - 1; index >= 0; index--)
+            {
+                if (LivePages[index].TryGetTarget(out var page))
+                    pages.Add(page);
+                else
+                    LivePages.RemoveAt(index);
+            }
+        }
+
+        foreach (var page in pages)
+            page.ApplyLanguageAndDirection();
+    }
+
+    private static void RegisterLivePage(LocalizedContentPage page)
+    {
+        lock (LivePagesLock)
+        {
+            for (int index = LivePages.Count - 1; index >= 0; index--)
+            {
+                if (!LivePages[index].TryGetTarget(out _))
+                    LivePages.RemoveAt(index);
+            }
+
+            LivePages.Add(new WeakReference<LocalizedContentPage>(page));
+        }
     }
 }

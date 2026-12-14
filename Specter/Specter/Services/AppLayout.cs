@@ -1,3 +1,5 @@
+using System.Diagnostics;
+
 namespace Specter.Services;
 
 public static class AppLayout
@@ -30,13 +32,20 @@ public static class AppLayout
     {
         scrollView.Dispatcher.Dispatch(async () =>
         {
-            double horizontalOffset = IsRightToLeft
-                ? Math.Max(0, content.Width - scrollView.Width)
-                : 0;
-            await scrollView.ScrollToAsync(
-                horizontalOffset,
-                scrollView.ScrollY,
-                animated: false);
+            try
+            {
+                double horizontalOffset = IsRightToLeft
+                    ? Math.Max(0, content.Width - scrollView.Width)
+                    : 0;
+                await scrollView.ScrollToAsync(
+                    horizontalOffset,
+                    scrollView.ScrollY,
+                    animated: false);
+            }
+            catch (Exception ex)
+            {
+                Debug.WriteLine($"Failed to scroll to the flow-direction start: {ex}");
+            }
         });
     }
 }
