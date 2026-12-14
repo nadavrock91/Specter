@@ -16,9 +16,9 @@ public sealed class TodayQueueRow : ContentView
     {
         DateTime scheduledDate = client.ScheduledDate!.Value.Date;
         int daysOverdue = Math.Max(0, (DateTime.Today - scheduledDate).Days);
-        int? daysSinceLastCall = client.LastCalledDate.HasValue
-            ? Math.Max(0, (int)(DateTime.UtcNow - client.LastCalledDate.Value).TotalDays)
-            : null;
+        int? daysSinceLastCall = ClientDatabaseService
+            .GetLeadAging(client)
+            .DaysSinceCall;
 
         var grid = new Grid
         {

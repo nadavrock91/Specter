@@ -383,9 +383,8 @@ public class HomePage : LocalizedContentPage
         _leadTotal = total;
         var counts = Enum.GetValues<LeadAgingBucket>()
             .ToDictionary(bucket => bucket, _ => 0);
-        DateTime nowUtc = DateTime.UtcNow;
         foreach (var c in clients)
-            counts[ClientDatabaseService.GetLeadAgingBucket(c, nowUtc)]++;
+            counts[ClientDatabaseService.GetLeadAging(c).Bucket]++;
         int today = counts[LeadAgingBucket.Today];
         int d1 = counts[LeadAgingBucket.OneDay];
         int d3 = counts[LeadAgingBucket.TwoToThreeDays];
@@ -490,8 +489,8 @@ public class HomePage : LocalizedContentPage
         _privacyBtn.Text = AppStrings.PrivacyMode ? AppStrings.PrivacyOn : AppStrings.PrivacyOff;
         _lblLeadTodayCaption.Text = AppStrings.Today;
         _lblLead1dCaption.Text = AppStrings.OneDay;
-        _lblLead3dCaption.Text = AppStrings.ThreeDays;
-        _lblLead7dPlusCaption.Text = AppStrings.SevenDaysPlus;
+        _lblLead3dCaption.Text = AppStrings.TwoToThreeDays;
+        _lblLead7dPlusCaption.Text = AppStrings.FourDaysPlus;
         _lblLeadTotal.Text = AppStrings.CallsTotal(_leadTotal);
         RenderTodayQueue();
     }

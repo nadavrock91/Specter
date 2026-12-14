@@ -361,18 +361,10 @@ public static class AppStrings
             : "טרם בוצעה שיחה";
     public static string LeadAgingBucketTitle(LeadAgingBucket bucket) => bucket switch
     {
-        LeadAgingBucket.Today => Language == AppLanguage.English
-            ? "Called today"
-            : "התקשרו היום",
-        LeadAgingBucket.OneDay => Language == AppLanguage.English
-            ? "Called 1 day ago"
-            : "התקשרו לפני יום",
-        LeadAgingBucket.TwoToThreeDays => Language == AppLanguage.English
-            ? "Called 2–3 days ago"
-            : "התקשרו לפני 2–3 ימים",
-        _ => Language == AppLanguage.English
-            ? "Called 4+ days ago or no call date"
-            : "התקשרו לפני 4+ ימים או ללא תאריך שיחה"
+        LeadAgingBucket.Today => Today,
+        LeadAgingBucket.OneDay => OneDay,
+        LeadAgingBucket.TwoToThreeDays => TwoToThreeDays,
+        _ => FourDaysPlus
     };
     public static string Logout          => Language == AppLanguage.English ? "Logout"            : "התנתק";
     public static string ClientsBtn      => Language == AppLanguage.English ? "＋ Clients"        : "＋ לקוחות";
@@ -405,8 +397,8 @@ public static class AppStrings
         ? $"{total} Calls" : $"{total} שיחות";
     public static string Today           => Language == AppLanguage.English ? "Today"             : "היום";
     public static string OneDay          => Language == AppLanguage.English ? "1d"                : "1י";
-    public static string ThreeDays       => Language == AppLanguage.English ? "3d"                : "3י";
-    public static string SevenDaysPlus   => Language == AppLanguage.English ? "7d+"               : "7י+";
+    public static string TwoToThreeDays  => Language == AppLanguage.English ? "2-3d"              : "2-3י";
+    public static string FourDaysPlus    => Language == AppLanguage.English ? "4d+"               : "4י+";
 
     // ── LoginPage ─────────────────────────────────────────────────────────
     public static string Login           => Language == AppLanguage.English ? "Login"             : "כניסה";
@@ -517,10 +509,10 @@ public static class AppStrings
         ? ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]
         : ["א׳", "ב׳", "ג׳", "ד׳", "ה׳", "ו׳", "ש׳"];
     public static string LeadTotal(int total) => $" {total}";
-    public static string LeadToday(int count) => Language == AppLanguage.English ? $"today: {count}" : $"היום: {count}";
+    public static string LeadToday(int count) => Language == AppLanguage.English ? $"Today: {count}" : $"היום: {count}";
     public static string LeadOneDay(int count) => Language == AppLanguage.English ? $"1d: {count}" : $"1י: {count}";
-    public static string LeadThreeDays(int count) => Language == AppLanguage.English ? $"3d: {count}" : $"3י: {count}";
-    public static string LeadSevenDaysPlus(int count) => Language == AppLanguage.English ? $"7d+: {count}" : $"7י+: {count}";
+    public static string LeadTwoToThreeDays(int count) => Language == AppLanguage.English ? $"2-3d: {count}" : $"2-3י: {count}";
+    public static string LeadFourDaysPlus(int count) => Language == AppLanguage.English ? $"4d+: {count}" : $"4י+: {count}";
     public static string Postpone        => Language == AppLanguage.English ? "Postpone"           : "דחייה";
     public static string Select          => Language == AppLanguage.English ? "Select"             : "בחירה";
     public static string SelectAll       => Language == AppLanguage.English ? "Select all"         : "בחר הכול";
@@ -565,10 +557,10 @@ public static class AppStrings
         Language == AppLanguage.English
             ? (days == 0 ? " today" : $" {days}d ago")
             : (days == 0 ? " היום" : $" לפני {days}י");
-    public static string LeadStatStrip(int total, int today, int d1, int d3, int d7plus) =>
+    public static string LeadStatStrip(int total, int today, int d1, int d2To3, int d4Plus) =>
         Language == AppLanguage.English
-            ? $" {total}  |  today: {today}  |  1d: {d1}  |  3d: {d3}  |  7d+: {d7plus}"
-            : $" {total}  |  היום: {today}  |  1י: {d1}  |  3י: {d3}  |  7י+: {d7plus}";
+            ? $" {total}  |  Today: {today}  |  1d: {d1}  |  2-3d: {d2To3}  |  4d+: {d4Plus}"
+            : $" {total}  |  היום: {today}  |  1י: {d1}  |  2-3י: {d2To3}  |  4י+: {d4Plus}";
     public static string TitlePlaceholder   => Language == AppLanguage.English ? "Title"          : "כותרת";
     public static string NamePlaceholder    => Language == AppLanguage.English ? "Name"           : "שם";
     public static string PhonePlaceholder   => Language == AppLanguage.English ? "Phone number"   : "מספר טלפון";

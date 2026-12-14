@@ -145,12 +145,13 @@ public class CalendarPage : LocalizedContentPage
         int today = 0, d1 = 0, d3 = 0, d7plus = 0;
         foreach (var c in clients)
         {
-            if (!c.LastCalledDate.HasValue) { d7plus++; continue; }
-            int days = (int)(DateTime.UtcNow - c.LastCalledDate.Value).TotalDays;
-            if (days == 0) today++;
-            else if (days == 1) d1++;
-            else if (days <= 3) d3++;
-            else d7plus++;
+            switch (ClientDatabaseService.GetLeadAging(c).Bucket)
+            {
+                case LeadAgingBucket.Today: today++; break;
+                case LeadAgingBucket.OneDay: d1++; break;
+                case LeadAgingBucket.TwoToThreeDays: d3++; break;
+                case LeadAgingBucket.FourOrMoreDays: d7plus++; break;
+            }
         }
         _leadTotal = total;
         _leadToday = today;
@@ -295,8 +296,8 @@ public class CalendarPage : LocalizedContentPage
         _lblLeadTotal.Text = AppStrings.LeadTotal(_leadTotal);
         _lblLeadToday.Text = AppStrings.LeadToday(_leadToday);
         _lblLead1d.Text = AppStrings.LeadOneDay(_leadOneDay);
-        _lblLead3d.Text = AppStrings.LeadThreeDays(_leadThreeDays);
-        _lblLead7dPlus.Text = AppStrings.LeadSevenDaysPlus(_leadSevenDaysPlus);
+        _lblLead3d.Text = AppStrings.LeadTwoToThreeDays(_leadThreeDays);
+        _lblLead7dPlus.Text = AppStrings.LeadFourDaysPlus(_leadSevenDaysPlus);
     }
 
     private sealed class ClientsForDatePage : LocalizedContentPage

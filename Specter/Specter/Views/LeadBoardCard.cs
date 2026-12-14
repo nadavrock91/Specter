@@ -66,9 +66,8 @@ public sealed class LeadBoardCard : Frame
                 },
                 new Label
                 {
-                    Text = AppStrings.QueueLastCallAge(client.LastCalledDate.HasValue
-                        ? Math.Max(0, (int)(DateTime.UtcNow - client.LastCalledDate.Value).TotalDays)
-                        : null),
+                    Text = AppStrings.QueueLastCallAge(
+                        ClientDatabaseService.GetLeadAging(client).DaysSinceCall),
                     TextColor = Color.FromArgb("#AAAAAA"),
                     FontSize = 11
                 },

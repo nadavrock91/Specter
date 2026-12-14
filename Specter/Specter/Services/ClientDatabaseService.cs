@@ -11,6 +11,10 @@ public enum LeadAgingBucket
     FourOrMoreDays
 }
 
+public readonly record struct LeadAging(
+    int? DaysSinceCall,
+    LeadAgingBucket Bucket);
+
 public static class ArchiveOutcomeValues
 {
     public const string Sold = "sold";
@@ -301,18 +305,30 @@ public class ClientDatabaseService
             .ToList();
     }
 
-    public static LeadAgingBucket GetLeadAgingBucket(
+    public static LeadAging GetLeadAging(
         Client client,
-        DateTime nowUtc)
+        DateTime? localToday = null)
     {
         if (!client.LastCalledDate.HasValue)
-            return LeadAgingBucket.FourOrMoreDays;
+            return new LeadAging(null, LeadAgingBucket.FourOrMoreDays);
 
-        int days = (int)(nowUtc - client.LastCalledDate.Value).TotalDays;
-        if (days == 0) return LeadAgingBucket.Today;
-        if (days == 1) return LeadAgingBucket.OneDay;
-        if (days <= 3) return LeadAgingBucket.TwoToThreeDays;
-        return LeadAgingBucket.FourOrMoreDays;
+        DateTime storedCallDate = client.LastCalledDate.Value;
+        DateTime callDateUtc = storedCallDate.Kind switch
+        {
+            DateTimeKind.Utc => storedCallDate,
+            DateTimeKind.Local => storedCallDate.ToUniversalTime(),
+            _ => DateTime.SpecifyKind(storedCallDate, DateTimeKind.Utc)
+        };
+        DateTime today = (localToday ?? DateTime.Today).Date;
+        int days = Math.Max(0, (today - callDateUtc.ToLocalTime().Date).Days);
+        LeadAgingBucket bucket = days switch
+        {
+            0 => LeadAgingBucket.Today,
+            1 => LeadAgingBucket.OneDay,
+            <= 3 => LeadAgingBucket.TwoToThreeDays,
+            _ => LeadAgingBucket.FourOrMoreDays
+        };
+        return new LeadAging(days, bucket);
     }
 
     public async Task<List<Client>> GetActiveScheduledClientsAsync(

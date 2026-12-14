@@ -140,10 +140,9 @@ public class ClientsPage : LocalizedContentPage
         _clients = await _clientDb.GetClientsAsync(_auth.CurrentUsername);
         if (_agingBucket.HasValue)
         {
-            DateTime nowUtc = DateTime.UtcNow;
             _clients = _clients
-                .Where(client => ClientDatabaseService.GetLeadAgingBucket(
-                    client, nowUtc) == _agingBucket.Value)
+                .Where(client => ClientDatabaseService.GetLeadAging(client).Bucket ==
+                    _agingBucket.Value)
                 .ToList();
         }
         _categories = await _clientDb.GetCategoriesAsync(_auth.CurrentUsername);
@@ -435,16 +434,19 @@ public class ClientsPage : LocalizedContentPage
             });
         }
 
-        if (client.LastCalledDate.HasValue)
+        LeadAging aging = ClientDatabaseService.GetLeadAging(client);
+        if (aging.DaysSinceCall is int daysSince)
         {
-            int daysSince = (int)(DateTime.UtcNow - client.LastCalledDate.Value).TotalDays;
             details.Children.Add(new Label
             {
                 Text = AppStrings.DaysSinceCalledLabel(daysSince),
-                TextColor = daysSince == 0 ? Color.FromArgb("#4CAF50")
-                          : daysSince <= 1 ? Color.FromArgb("#FFD54F")
-                          : daysSince <= 3 ? Color.FromArgb("#FF7043")
-                          : Color.FromArgb("#888"),
+                TextColor = aging.Bucket switch
+                {
+                    LeadAgingBucket.Today => Color.FromArgb("#4CAF50"),
+                    LeadAgingBucket.OneDay => Color.FromArgb("#FFD54F"),
+                    LeadAgingBucket.TwoToThreeDays => Color.FromArgb("#FF7043"),
+                    _ => Color.FromArgb("#888")
+                },
                 FontSize = 12
             });
         }

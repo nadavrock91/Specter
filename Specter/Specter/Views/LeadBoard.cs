@@ -338,7 +338,6 @@ public sealed class LeadBoard : ContentView
     private static IReadOnlyList<LeadBoardGroup> BuildLastCalledGroups(
         IReadOnlyList<Client> clients)
     {
-        DateTime nowUtc = DateTime.UtcNow;
         return
         [
             AgingGroup(LeadAgingBucket.Today, AppStrings.LastCalledToday),
@@ -353,7 +352,7 @@ public sealed class LeadBoard : ContentView
         LeadBoardGroup AgingGroup(LeadAgingBucket bucket, string name) => new(
             name,
             clients.Where(client => client.LastCalledDate.HasValue &&
-                ClientDatabaseService.GetLeadAgingBucket(client, nowUtc) == bucket).ToList());
+                ClientDatabaseService.GetLeadAging(client).Bucket == bucket).ToList());
     }
 
     private static IReadOnlyList<LeadBoardGroup> BuildClosingChanceGroups(
