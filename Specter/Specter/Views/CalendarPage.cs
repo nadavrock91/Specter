@@ -305,9 +305,13 @@ public class CalendarPage : LocalizedContentPage
         private readonly string _username;
         private readonly ClientDatabaseService _clientDb;
         private readonly VerticalStackLayout _list;
+        private readonly ScrollView _listScroll;
+        private readonly LeadBoard _board;
+        private readonly LeadBoardViewControls _viewControls;
         private readonly LeadSelectionBar _selectionBar;
         private readonly SemaphoreSlim _reloadLock = new(1, 1);
         private List<Client> _clients = new();
+        private List<ClientCategory> _categories = new();
         private bool _isActionRunning;
         private bool _isClosing;
 
@@ -325,6 +329,19 @@ public class CalendarPage : LocalizedContentPage
                 selected => BulkArchivePage.RunAsync(Navigation, _clientDb, selected),
                 selected => BulkPostponePage.RunAsync(Navigation, _clientDb, selected),
                 () => ReloadClientsAsync(runExpiryCheck: false, closeIfEmpty: true));
+            _viewControls = new LeadBoardViewControls(
+                "calendar_day",
+                [
+                    LeadBoardGroupingMode.ClosingChance,
+                    LeadBoardGroupingMode.LastCalled,
+                    LeadBoardGroupingMode.Category
+                ]);
+            _viewControls.Changed += RenderClients;
+            _listScroll = new ScrollView { Content = _list };
+            _board = new LeadBoard { IsVisible = false };
+            var contentViews = new Grid();
+            contentViews.Add(_listScroll);
+            contentViews.Add(_board);
 
             Title = date.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture);
             BackgroundColor = Color.FromArgb("#1A1A2E");
@@ -335,11 +352,13 @@ public class CalendarPage : LocalizedContentPage
                 RowDefinitions =
                 {
                     new RowDefinition(GridLength.Auto),
+                    new RowDefinition(GridLength.Auto),
                     new RowDefinition(GridLength.Star)
                 }
             };
             contentGrid.Add(_selectionBar, 0, 0);
-            contentGrid.Add(new ScrollView { Content = _list }, 0, 1);
+            contentGrid.Add(_viewControls, 0, 1);
+            contentGrid.Add(contentViews, 0, 2);
             Content = contentGrid;
         }
 
@@ -365,6 +384,7 @@ public class CalendarPage : LocalizedContentPage
                     _username, _date, _date))
                     .OrderBy(client => client.Name)
                     .ToList();
+                _categories = await _clientDb.GetCategoriesAsync(_username);
                 RenderClients();
 
                 if (closeIfEmpty &&
@@ -385,9 +405,40 @@ public class CalendarPage : LocalizedContentPage
         private void RenderClients()
         {
             _selectionBar.SetCandidates(_clients);
+            bool boardView = _viewControls.ViewMode == LeadListViewMode.Board;
+            _listScroll.IsVisible = !boardView;
+            _board.IsVisible = boardView;
+            if (boardView)
+            {
+                _board.Render(
+                    _clients,
+                    _categories,
+                    _viewControls.GroupingMode,
+                    CreateBoardCard);
+                return;
+            }
+
             _list.Children.Clear();
             foreach (var client in _clients)
                 _list.Children.Add(CreateClientCard(client));
+        }
+
+        private View CreateBoardCard(Client client)
+        {
+            var archiveButton = CreateCardActionButton(AppStrings.Archive);
+            archiveButton.Clicked += async (_, _) =>
+                await RunSingleActionAsync(() =>
+                    ArchiveFlow.RunAsync(this, _clientDb, client));
+            var postponeButton = CreateCardActionButton(AppStrings.Postpone);
+            postponeButton.Clicked += async (_, _) =>
+                await RunSingleActionAsync(() =>
+                    PostponeFlow.RunAsync(this, _clientDb, client));
+
+            var card = new LeadBoardCard(
+                client,
+                [archiveButton, postponeButton]);
+            _selectionBar.ConfigureCard(card, client);
+            return card;
         }
 
         private View CreateClientCard(Client client)
@@ -479,6 +530,7 @@ public class CalendarPage : LocalizedContentPage
         protected override void ApplyLocalizedStrings()
         {
             _selectionBar.ApplyLocalizedStrings();
+            _viewControls.ApplyLocalizedStrings();
             RenderClients();
         }
 

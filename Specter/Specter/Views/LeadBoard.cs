@@ -62,6 +62,7 @@ public static class LeadBoardPreferences
 public sealed class LeadBoardViewControls : ContentView
 {
     private readonly string _preferenceScope;
+    private readonly List<LeadBoardGroupingMode> _allowedGroupings;
     private readonly Button _listButton;
     private readonly Button _boardButton;
     private readonly Label _groupByLabel;
@@ -72,11 +73,24 @@ public sealed class LeadBoardViewControls : ContentView
     public LeadBoardGroupingMode GroupingMode { get; private set; }
     public event Action? Changed;
 
-    public LeadBoardViewControls(string preferenceScope)
+    public LeadBoardViewControls(
+        string preferenceScope,
+        IReadOnlyList<LeadBoardGroupingMode>? allowedGroupings = null)
     {
         _preferenceScope = preferenceScope;
+        _allowedGroupings = allowedGroupings?.Distinct().ToList()
+            ?? Enum.GetValues<LeadBoardGroupingMode>().ToList();
+        if (_allowedGroupings.Count == 0)
+            throw new ArgumentException(
+                "At least one board grouping must be allowed.",
+                nameof(allowedGroupings));
         ViewMode = LeadBoardPreferences.GetViewMode(preferenceScope);
         GroupingMode = LeadBoardPreferences.GetGroupingMode(preferenceScope);
+        if (!_allowedGroupings.Contains(GroupingMode))
+        {
+            GroupingMode = _allowedGroupings[0];
+            LeadBoardPreferences.SetGroupingMode(preferenceScope, GroupingMode);
+        }
 
         _listButton = CreateModeButton();
         _listButton.Clicked += (_, _) => SetViewMode(LeadListViewMode.List);
@@ -112,11 +126,9 @@ public sealed class LeadBoardViewControls : ContentView
         _boardButton.Text = AppStrings.BoardView;
         _groupByLabel.Text = AppStrings.GroupBy;
         _groupingPicker.Items.Clear();
-        _groupingPicker.Items.Add(AppStrings.GroupByScheduledDate);
-        _groupingPicker.Items.Add(AppStrings.GroupByLastCalled);
-        _groupingPicker.Items.Add(AppStrings.GroupByClosingChance);
-        _groupingPicker.Items.Add(AppStrings.GroupByCategory);
-        _groupingPicker.SelectedIndex = (int)GroupingMode;
+        foreach (var grouping in _allowedGroupings)
+            _groupingPicker.Items.Add(GetGroupingName(grouping));
+        _groupingPicker.SelectedIndex = _allowedGroupings.IndexOf(GroupingMode);
         _isUpdating = false;
         UpdateState();
     }
@@ -133,10 +145,18 @@ public sealed class LeadBoardViewControls : ContentView
     private void OnGroupingChanged()
     {
         if (_isUpdating || _groupingPicker.SelectedIndex < 0) return;
-        GroupingMode = (LeadBoardGroupingMode)_groupingPicker.SelectedIndex;
+        GroupingMode = _allowedGroupings[_groupingPicker.SelectedIndex];
         LeadBoardPreferences.SetGroupingMode(_preferenceScope, GroupingMode);
         Changed?.Invoke();
     }
+
+    private static string GetGroupingName(LeadBoardGroupingMode grouping) => grouping switch
+    {
+        LeadBoardGroupingMode.LastCalled => AppStrings.GroupByLastCalled,
+        LeadBoardGroupingMode.ClosingChance => AppStrings.GroupByClosingChance,
+        LeadBoardGroupingMode.Category => AppStrings.GroupByCategory,
+        _ => AppStrings.GroupByScheduledDate
+    };
 
     private void UpdateState()
     {
