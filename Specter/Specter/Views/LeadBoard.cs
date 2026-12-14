@@ -29,7 +29,7 @@ public static class LeadBoardPreferences
     public const string CategoryCode = "category";
 
     public static LeadListViewMode GetViewMode(string scope) =>
-        Preferences.Get($"lead_view_{scope}", ListCode) == BoardCode
+        Preferences.Get($"lead_view_{scope}", BoardCode) == BoardCode
             ? LeadListViewMode.Board
             : LeadListViewMode.List;
 
@@ -113,7 +113,7 @@ public sealed class LeadBoardViewControls : ContentView
         Content = new HorizontalStackLayout
         {
             Spacing = 8,
-            Children = { _listButton, _boardButton, _groupByLabel, _groupingPicker }
+            Children = { _boardButton, _listButton, _groupByLabel, _groupingPicker }
         };
         ApplyLocalizedStrings();
         UpdateState();
@@ -183,29 +183,28 @@ public sealed class LeadBoardViewControls : ContentView
 
 public sealed class LeadBoard : ContentView
 {
-    private const double ColumnWidth = 310;
+    private const double ColumnWidth = 340;
     private readonly HorizontalStackLayout _columns;
-    private readonly ScrollView _horizontalScroll;
-    private readonly List<Frame> _columnFrames = new();
+    private readonly ScrollView _boardScroll;
 
     public LeadBoard()
     {
         _columns = new HorizontalStackLayout
         {
             Spacing = 12,
-            VerticalOptions = LayoutOptions.Fill
+            Padding = new Thickness(0, 0, 16, 16),
+            VerticalOptions = LayoutOptions.Start
         };
-        _horizontalScroll = new ScrollView
+        _boardScroll = new ScrollView
         {
-            Orientation = ScrollOrientation.Horizontal,
+            Orientation = ScrollOrientation.Both,
             HorizontalScrollBarVisibility = ScrollBarVisibility.Always,
-            VerticalScrollBarVisibility = ScrollBarVisibility.Never,
+            VerticalScrollBarVisibility = ScrollBarVisibility.Always,
             VerticalOptions = LayoutOptions.Fill,
             Content = _columns
         };
-        Content = _horizontalScroll;
+        Content = _boardScroll;
         VerticalOptions = LayoutOptions.Fill;
-        SizeChanged += (_, _) => UpdateColumnHeights();
     }
 
     public void Render(
@@ -214,9 +213,9 @@ public sealed class LeadBoard : ContentView
         LeadBoardGroupingMode groupingMode,
         Func<Client, View> createCard)
     {
-        double horizontalOffset = _horizontalScroll.ScrollX;
+        double horizontalOffset = _boardScroll.ScrollX;
+        double verticalOffset = _boardScroll.ScrollY;
         _columns.Children.Clear();
-        _columnFrames.Clear();
         foreach (var group in BuildGroups(clients, categories, groupingMode))
         {
             var cards = new VerticalStackLayout { Spacing = 8 };
@@ -228,28 +227,18 @@ public sealed class LeadBoard : ContentView
                 cards.Children.Add(createCard(client));
             }
 
-            var columnGrid = new Grid
+            var columnContent = new VerticalStackLayout
             {
-                WidthRequest = ColumnWidth,
-                RowSpacing = 8,
-                RowDefinitions =
-                {
-                    new RowDefinition(GridLength.Auto),
-                    new RowDefinition(GridLength.Star)
-                }
+                Spacing = 8
             };
-            columnGrid.Add(new Label
+            columnContent.Children.Add(new Label
             {
                 Text = AppStrings.BoardColumnHeader(group.Name, group.Clients.Count),
                 TextColor = Colors.White,
                 FontAttributes = FontAttributes.Bold,
                 FontSize = 14
-            }, 0, 0);
-            columnGrid.Add(new ScrollView
-            {
-                VerticalOptions = LayoutOptions.Fill,
-                Content = cards
-            }, 0, 1);
+            });
+            columnContent.Children.Add(cards);
 
             var column = new Frame
             {
@@ -259,22 +248,16 @@ public sealed class LeadBoard : ContentView
                 BorderColor = Color.FromArgb("#424242"),
                 CornerRadius = 8,
                 HasShadow = false,
-                VerticalOptions = LayoutOptions.Fill,
-                Content = columnGrid
+                VerticalOptions = LayoutOptions.Start,
+                Content = columnContent
             };
-            _columnFrames.Add(column);
             _columns.Children.Add(column);
         }
-        UpdateColumnHeights();
         Dispatcher.Dispatch(async () =>
-            await _horizontalScroll.ScrollToAsync(horizontalOffset, 0, animated: false));
-    }
-
-    private void UpdateColumnHeights()
-    {
-        if (Height <= 0) return;
-        foreach (var column in _columnFrames)
-            column.HeightRequest = Height;
+            await _boardScroll.ScrollToAsync(
+                horizontalOffset,
+                verticalOffset,
+                animated: false));
     }
 
     private static IReadOnlyList<LeadBoardGroup> BuildGroups(

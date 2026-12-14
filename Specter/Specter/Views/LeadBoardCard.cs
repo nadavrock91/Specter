@@ -13,11 +13,23 @@ public sealed class LeadBoardCard : Frame
         {
             Direction = FlexDirection.Row,
             Wrap = FlexWrap.Wrap,
-            JustifyContent = FlexJustify.End,
-            AlignItems = FlexAlignItems.Center
+            JustifyContent = FlexJustify.Start,
+            AlignItems = FlexAlignItems.Center,
+            HorizontalOptions = LayoutOptions.Fill
         };
         foreach (var button in actionButtons)
+        {
+            button.Margin = new Thickness(0, 2, 4, 2);
+            button.HorizontalOptions = LayoutOptions.Start;
+            if (button is Button actionButton)
+            {
+                actionButton.FontSize = 10;
+                actionButton.HeightRequest = 28;
+                actionButton.Padding = new Thickness(6, 0);
+                actionButton.MaximumWidthRequest = 280;
+            }
             actions.Children.Add(button);
+        }
 
         Content = new VerticalStackLayout
         {
