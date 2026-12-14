@@ -185,23 +185,23 @@ public sealed class LookoutLeadPickerPage : LocalizedContentPage
         });
         if (!string.IsNullOrWhiteSpace(client.PhoneNumber))
         {
-            details.Children.Add(new Label
+            details.Children.Add(AppLayout.KeepLeftToRight(new Label
             {
                 Text = AppStrings.PrivacyMode
                     ? AppStrings.Mask(client.PhoneNumber)
                     : client.PhoneNumber,
                 TextColor = Color.FromArgb("#90CAF9")
-            });
+            }));
         }
         if (!string.IsNullOrWhiteSpace(client.ClientNumber))
         {
-            details.Children.Add(new Label
+            details.Children.Add(AppLayout.KeepLeftToRight(new Label
             {
                 Text = AppStrings.PrivacyMode
                     ? AppStrings.Mask(client.ClientNumber)
                     : client.ClientNumber,
                 TextColor = Color.FromArgb("#CCCCCC")
-            });
+            }));
         }
         if (!string.IsNullOrWhiteSpace(client.Notes))
         {

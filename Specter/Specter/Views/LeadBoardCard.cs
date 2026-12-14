@@ -19,7 +19,7 @@ public sealed class LeadBoardCard : Frame
         };
         foreach (var button in actionButtons)
         {
-            button.Margin = new Thickness(0, 2, 4, 2);
+            button.Margin = new Thickness(2);
             button.HorizontalOptions = LayoutOptions.Start;
             if (button is Button actionButton)
             {

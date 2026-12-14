@@ -8,6 +8,7 @@ public sealed class AppToolbar : ContentView
     private readonly AppToolbarNavigationService _navigation;
     private readonly List<Button> _buttons = new();
     private readonly HorizontalStackLayout _buttonRow;
+    private readonly ScrollView _scrollView;
     private bool _isActionRunning;
     private bool _isListeningForConfigurationChanges;
 
@@ -21,14 +22,19 @@ public sealed class AppToolbar : ContentView
         Padding = new Thickness(6, 4);
 
         _buttonRow = new HorizontalStackLayout { Spacing = 6 };
-        Content = new ScrollView
+        _scrollView = new ScrollView
         {
             Orientation = ScrollOrientation.Horizontal,
             HorizontalScrollBarVisibility = ScrollBarVisibility.Never,
             Content = _buttonRow
         };
+        Content = _scrollView;
 
-        Loaded += (_, _) => StartListening();
+        Loaded += (_, _) =>
+        {
+            StartListening();
+            AppLayout.ScrollToFlowStart(_scrollView, _buttonRow);
+        };
         Unloaded += (_, _) => StopListening();
         BuildButtons();
     }
@@ -78,6 +84,7 @@ public sealed class AppToolbar : ContentView
         }
 
         SetButtonsEnabled(!_isActionRunning);
+        AppLayout.ScrollToFlowStart(_scrollView, _buttonRow);
     }
 
     private void AddDestinationButton(string text, AppToolbarDestination destination)

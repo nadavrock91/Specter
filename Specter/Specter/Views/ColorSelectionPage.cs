@@ -65,7 +65,12 @@ public class ColorSelectionPage : LocalizedContentPage
             VerticalTextAlignment = TextAlignment.Center
         };
         _saveAsPresetSwitch = new Switch();
-        _presetNameEntry = CreateHexEntry("");
+        _presetNameEntry = new Entry
+        {
+            TextColor = Colors.White,
+            BackgroundColor = Color.FromArgb("#2A2A3E"),
+            PlaceholderColor = Color.FromArgb("#888")
+        };
         _presetNameEntry.IsVisible = false;
         _saveAsPresetSwitch.Toggled += (_, e) => _presetNameEntry.IsVisible = e.Value;
 
@@ -219,13 +224,13 @@ public class ColorSelectionPage : LocalizedContentPage
         TextColor = Colors.White
     };
 
-    private static Entry CreateHexEntry(string text) => new()
+    private static Entry CreateHexEntry(string text) => AppLayout.KeepLeftToRight(new Entry
     {
         Text = text,
         BackgroundColor = Color.FromArgb("#2A2A3E"),
         TextColor = Colors.White,
         PlaceholderColor = Color.FromArgb("#888888")
-    };
+    });
 
     private static Button CreateActionButton(string backgroundColor) => new()
     {

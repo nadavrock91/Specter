@@ -60,7 +60,7 @@ public class SettingsPage : LocalizedContentPage
             VerticalTextAlignment = TextAlignment.Center
         };
 
-        _calendarExpiryDaysEntry = new Entry
+        _calendarExpiryDaysEntry = AppLayout.KeepLeftToRight(new Entry
         {
             Text = calendarExpiryPreference.Days.ToString(),
             Keyboard = Keyboard.Numeric,
@@ -69,7 +69,7 @@ public class SettingsPage : LocalizedContentPage
             HorizontalTextAlignment = TextAlignment.End,
             WidthRequest = 90,
             IsEnabled = calendarExpiryPreference.ExpireOverdueLeads
-        };
+        });
         _calendarExpiryDaysEntry.Completed += OnCalendarExpiryDaysCommitted;
         _calendarExpiryDaysEntry.Unfocused += OnCalendarExpiryDaysCommitted;
 

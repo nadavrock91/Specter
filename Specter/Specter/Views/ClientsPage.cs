@@ -242,7 +242,7 @@ public class ClientsPage : LocalizedContentPage
             if (dateStr != lastDate)
             {
                 lastDate = dateStr;
-                _listLayout.Children.Add(new Label
+                _listLayout.Children.Add(AppLayout.KeepLeftToRight(new Label
                 {
                     Text = dateStr,
                     TextColor = Color.FromArgb("#888"),
@@ -250,7 +250,7 @@ public class ClientsPage : LocalizedContentPage
                     FontAttributes = FontAttributes.Bold,
                     Margin = new Thickness(0, 8, 0, 2),
                     HorizontalOptions = LayoutOptions.Start
-                });
+                }));
             }
             _listLayout.Children.Add(BuildClientCard(client));
         }
@@ -389,12 +389,12 @@ public class ClientsPage : LocalizedContentPage
                     FontAttributes = FontAttributes.Bold,
                     HorizontalOptions = LayoutOptions.FillAndExpand
                 },
-                new Label
+                AppLayout.KeepLeftToRight(new Label
                 {
                     Text = $"#{client.ClientNumber}",
                     TextColor = Color.FromArgb("#888"),
                     FontSize = 12
-                }
+                })
             }
         });
 
@@ -414,12 +414,12 @@ public class ClientsPage : LocalizedContentPage
 
         if (!string.IsNullOrEmpty(client.PhoneNumber))
         {
-            details.Children.Add(new Label
+            details.Children.Add(AppLayout.KeepLeftToRight(new Label
             {
                 Text = AppStrings.PrivacyMode ? AppStrings.Mask(client.PhoneNumber) : client.PhoneNumber,
                 TextColor = Color.FromArgb("#90CAF9"),
                 FontSize = 13
-            });
+            }));
         }
 
         if (!string.IsNullOrEmpty(client.Notes))
@@ -649,7 +649,7 @@ public class ClientsPage : LocalizedContentPage
             PlaceholderColor = Color.FromArgb("#888")
         };
 
-        var phoneEntry = new Entry
+        var phoneEntry = AppLayout.KeepLeftToRight(new Entry
         {
             Text = client.PhoneNumber,
             Placeholder = AppStrings.PhonePlaceholder,
@@ -657,16 +657,16 @@ public class ClientsPage : LocalizedContentPage
             BackgroundColor = Color.FromArgb("#2A2A3E"),
             TextColor = Colors.White,
             PlaceholderColor = Color.FromArgb("#888")
-        };
+        });
 
-        var clientNumEntry = new Entry
+        var clientNumEntry = AppLayout.KeepLeftToRight(new Entry
         {
             Text = client.ClientNumber,
             Placeholder = AppStrings.ClientNumPlaceholder,
             BackgroundColor = Color.FromArgb("#2A2A3E"),
             TextColor = Colors.White,
             PlaceholderColor = Color.FromArgb("#888")
-        };
+        });
 
         // Category label
         var categoryLabel = new Label
@@ -749,7 +749,7 @@ public class ClientsPage : LocalizedContentPage
             TextColor = Color.FromArgb("#AAAAAA"),
             FontSize = 13
         };
-        var closingEntry = new Entry
+        var closingEntry = AppLayout.KeepLeftToRight(new Entry
         {
             Text = client.ClosingChance.ToString(),
             Placeholder = "0-100",
@@ -757,7 +757,7 @@ public class ClientsPage : LocalizedContentPage
             BackgroundColor = Color.FromArgb("#2A2A3E"),
             TextColor = Colors.White,
             PlaceholderColor = Color.FromArgb("#888")
-        };
+        });
 
         var scheduledDateLabel = new Label
         {
@@ -766,13 +766,13 @@ public class ClientsPage : LocalizedContentPage
             FontSize = 13
         };
 
-        var scheduledDatePicker = new DatePicker
+        var scheduledDatePicker = AppLayout.KeepLeftToRight(new DatePicker
         {
             Format = "dd/MM/yyyy",
             BackgroundColor = Color.FromArgb("#2A2A3E"),
             TextColor = Colors.White,
             MinimumDate = DateTime.Today
-        };
+        });
         if (client.ScheduledDate.HasValue)
             scheduledDatePicker.Date = client.ScheduledDate.Value;
         else
@@ -785,7 +785,7 @@ public class ClientsPage : LocalizedContentPage
         {
             var btn = new Button
             {
-                Text = label,
+                Text = days == 0 ? label : AppLayout.FixedText(label),
                 FontSize = 12,
                 HeightRequest = 32,
                 Padding = new Thickness(8, 0),

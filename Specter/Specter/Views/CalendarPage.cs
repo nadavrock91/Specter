@@ -9,6 +9,8 @@ public class CalendarPage : LocalizedContentPage
     private readonly ClientDatabaseService _clientDb;
     private readonly string _username;
     private readonly Label _monthLabel;
+    private readonly Button _previousButton;
+    private readonly Button _nextButton;
     private Label _lblLeadTotal = null!;
     private Label _lblLeadToday = null!;
     private Label _lblLead1d = null!;
@@ -32,25 +34,23 @@ public class CalendarPage : LocalizedContentPage
         Title = AppStrings.CalendarTitle;
         BackgroundColor = Color.FromArgb("#1A1A2E");
 
-        var previousButton = new Button
+        _previousButton = new Button
         {
-            Text = "‹",
             FontSize = 24,
             BackgroundColor = Colors.Transparent,
             TextColor = Colors.White,
             WidthRequest = 48
         };
-        previousButton.Clicked += async (_, _) => await ChangeMonthAsync(-1);
+        _previousButton.Clicked += async (_, _) => await ChangeMonthAsync(-1);
 
-        var nextButton = new Button
+        _nextButton = new Button
         {
-            Text = "›",
             FontSize = 24,
             BackgroundColor = Colors.Transparent,
             TextColor = Colors.White,
             WidthRequest = 48
         };
-        nextButton.Clicked += async (_, _) => await ChangeMonthAsync(1);
+        _nextButton.Clicked += async (_, _) => await ChangeMonthAsync(1);
 
         _monthLabel = new Label
         {
@@ -70,9 +70,9 @@ public class CalendarPage : LocalizedContentPage
                 new ColumnDefinition(GridLength.Auto)
             }
         };
-        topBar.Add(previousButton, 0, 0);
+        topBar.Add(_previousButton, 0, 0);
         topBar.Add(_monthLabel, 1, 0);
-        topBar.Add(nextButton, 2, 0);
+        topBar.Add(_nextButton, 2, 0);
 
         _calendarGrid = new Grid
         {
@@ -181,10 +181,7 @@ public class CalendarPage : LocalizedContentPage
         await _clientDb.ExpireOverdueLeadsAsync(_username);
         await RefreshLeadStatsAsync();
         DateTime monthToLoad = _displayedMonth;
-        _monthLabel.Text = monthToLoad.ToString("MMMM yyyy",
-            AppStrings.Language == AppLanguage.English
-                ? CultureInfo.GetCultureInfo("en-US")
-                : CultureInfo.GetCultureInfo("he-IL"));
+        _monthLabel.Text = FormatMonth(monthToLoad);
 
         DateTime firstOfMonth = new(monthToLoad.Year, monthToLoad.Month, 1);
         DateTime firstVisibleDate = firstOfMonth.AddDays(-(int)firstOfMonth.DayOfWeek);
@@ -210,7 +207,7 @@ public class CalendarPage : LocalizedContentPage
                 Spacing = 3,
                 Children =
                 {
-                    new Label
+                    AppLayout.KeepLeftToRight(new Label
                     {
                         Text = date.Day.ToString(CultureInfo.InvariantCulture),
                         TextColor = date.Month == monthToLoad.Month
@@ -218,7 +215,7 @@ public class CalendarPage : LocalizedContentPage
                             : Color.FromArgb("#555555"),
                         FontSize = 12,
                         HorizontalTextAlignment = TextAlignment.Start
-                    }
+                    })
                 }
             };
 
@@ -232,7 +229,7 @@ public class CalendarPage : LocalizedContentPage
                     HasShadow = false,
                     Content = new Label
                     {
-                        Text = $"{client.ClosingChance}% - {client.Title}",
+                        Text = $"{AppLayout.FixedText($"{client.ClosingChance}%")} - {client.Title}",
                         TextColor = Colors.White,
                         FontSize = 11,
                         LineBreakMode = LineBreakMode.TailTruncation
@@ -280,15 +277,22 @@ public class CalendarPage : LocalizedContentPage
     protected override void ApplyLocalizedStrings()
     {
         Title = AppStrings.CalendarTitle;
+        _previousButton.Text = AppLayout.PreviousSymbol;
+        _nextButton.Text = AppLayout.NextSymbol;
         var headers = AppStrings.DayHeaders;
         for (int index = 0; index < _dayHeaderLabels.Count; index++)
             _dayHeaderLabels[index].Text = headers[index];
 
-        _monthLabel.Text = _displayedMonth.ToString("MMMM yyyy",
-            AppStrings.Language == AppLanguage.English
-                ? CultureInfo.GetCultureInfo("en-US")
-                : CultureInfo.GetCultureInfo("he-IL"));
+        _monthLabel.Text = FormatMonth(_displayedMonth);
         ApplyLeadStatsStrings();
+    }
+
+    private static string FormatMonth(DateTime month)
+    {
+        var culture = AppStrings.Language == AppLanguage.English
+            ? CultureInfo.GetCultureInfo("en-US")
+            : CultureInfo.GetCultureInfo("he-IL");
+        return $"{month.ToString("MMMM", culture)} {AppLayout.FixedText(month.Year)}";
     }
 
     private void ApplyLeadStatsStrings()
@@ -344,7 +348,8 @@ public class CalendarPage : LocalizedContentPage
             contentViews.Add(_listScroll);
             contentViews.Add(_board);
 
-            Title = date.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture);
+            Title = AppLayout.FixedText(
+                date.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture));
             BackgroundColor = Color.FromArgb("#1A1A2E");
             var contentGrid = new Grid
             {
@@ -447,7 +452,7 @@ public class CalendarPage : LocalizedContentPage
             var content = new VerticalStackLayout { Spacing = 5 };
             content.Children.Add(new Label
             {
-                Text = $"{client.ClosingChance}% - {client.Title}",
+                Text = $"{AppLayout.FixedText($"{client.ClosingChance}%")} - {client.Title}",
                 TextColor = Colors.White,
                 FontSize = 16,
                 FontAttributes = FontAttributes.Bold
@@ -457,18 +462,18 @@ public class CalendarPage : LocalizedContentPage
                 Text = AppStrings.PrivacyMode ? AppStrings.Mask(client.Name) : client.Name,
                 TextColor = Colors.White
             });
-            content.Children.Add(new Label
+            content.Children.Add(AppLayout.KeepLeftToRight(new Label
             {
                 Text = AppStrings.PrivacyMode
                     ? AppStrings.Mask(client.PhoneNumber)
                     : client.PhoneNumber,
                 TextColor = Color.FromArgb("#90CAF9")
-            });
-            content.Children.Add(new Label
+            }));
+            content.Children.Add(AppLayout.KeepLeftToRight(new Label
             {
                 Text = client.ClientNumber,
                 TextColor = Color.FromArgb("#CCCCCC")
-            });
+            }));
             content.Children.Add(new Label
             {
                 Text = client.Notes,

@@ -31,13 +31,13 @@ public sealed class FollowUpDatePickerPage : LocalizedContentPage
 
         DateTime today = DateTime.Today;
         DateTime initialDate = GetInitialDate();
-        _datePicker = new DatePicker
+        _datePicker = AppLayout.KeepLeftToRight(new DatePicker
         {
             MinimumDate = today,
             Date = initialDate,
             TextColor = Colors.White,
             BackgroundColor = Color.FromArgb("#2A2A3E")
-        };
+        });
 
         _todayButton = new Button();
         _todayButton.Clicked += (_, _) => SelectToday();

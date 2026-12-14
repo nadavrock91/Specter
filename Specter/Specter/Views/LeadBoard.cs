@@ -190,6 +190,7 @@ public sealed class LeadBoard : ContentView
     private readonly HorizontalStackLayout _columns;
     private readonly ScrollView _boardScroll;
     private readonly List<Frame> _columnFrames = new();
+    private FlowDirection? _lastRenderedDirection;
 
     public LeadBoard()
     {
@@ -210,6 +211,11 @@ public sealed class LeadBoard : ContentView
         Content = _boardScroll;
         VerticalOptions = LayoutOptions.Fill;
         _boardScroll.SizeChanged += (_, _) => UpdateColumnWidths();
+        _boardScroll.Loaded += (_, _) =>
+        {
+            if (AppLayout.IsRightToLeft)
+                AppLayout.ScrollToFlowStart(_boardScroll, _columns);
+        };
     }
 
     public void Render(
@@ -218,6 +224,8 @@ public sealed class LeadBoard : ContentView
         LeadBoardGroupingMode groupingMode,
         Func<Client, View> createCard)
     {
+        FlowDirection direction = AppLayout.CurrentFlowDirection;
+        bool directionChanged = _lastRenderedDirection != direction;
         double horizontalOffset = _boardScroll.ScrollX;
         double verticalOffset = _boardScroll.ScrollY;
         _columns.Children.Clear();
@@ -261,11 +269,19 @@ public sealed class LeadBoard : ContentView
             _columns.Children.Add(column);
         }
         UpdateColumnWidths();
+        _lastRenderedDirection = direction;
         Dispatcher.Dispatch(async () =>
+        {
+            if (directionChanged)
+            {
+                AppLayout.ScrollToFlowStart(_boardScroll, _columns);
+                return;
+            }
             await _boardScroll.ScrollToAsync(
                 horizontalOffset,
                 verticalOffset,
-                animated: false));
+                animated: false);
+        });
     }
 
     private void UpdateColumnWidths()
@@ -285,10 +301,11 @@ public sealed class LeadBoard : ContentView
                 MaximumColumnWidth)
             : MinimumColumnWidth;
 
+        double horizontalPadding = columnsFit ? 0 : OverflowEndPadding;
         _columns.Padding = new Thickness(
+            horizontalPadding,
             0,
-            0,
-            columnsFit ? 0 : OverflowEndPadding,
+            horizontalPadding,
             16);
         foreach (var column in _columnFrames)
             column.WidthRequest = columnWidth;
@@ -325,7 +342,8 @@ public sealed class LeadBoard : ContentView
                      .OrderBy(date => date))
         {
             groups.Add(new LeadBoardGroup(
-                date.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture),
+                AppLayout.FixedText(date.ToString(
+                    "dd/MM/yyyy", CultureInfo.InvariantCulture)),
                 clients.Where(client => client.ScheduledDate?.Date == date).ToList()));
         }
 

@@ -240,7 +240,7 @@ public class HomePage : LocalizedContentPage
         _lblLead3d = CreateLeadNumberLabel();
         _lblLead7dPlus = CreateLeadNumberLabel();
 
-        static Label CreateLeadNumberLabel() => new()
+        static Label CreateLeadNumberLabel() => AppLayout.KeepLeftToRight(new Label
         {
             Text = "0",
             FontSize = 22,
@@ -248,7 +248,7 @@ public class HomePage : LocalizedContentPage
             TextColor = Color.FromArgb("#212121"),
             HorizontalTextAlignment = TextAlignment.Center,
             HorizontalOptions = LayoutOptions.Fill
-        };
+        });
 
         static BoxView CreateLeadBar(string color) => new()
         {

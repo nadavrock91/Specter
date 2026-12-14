@@ -339,20 +339,20 @@ public sealed class LookoutDetailPage : LocalizedContentPage
             Text = AppStrings.PrivacyMode ? AppStrings.Mask(client.Name) : client.Name,
             TextColor = Colors.White
         });
-        content.Children.Add(new Label
+        content.Children.Add(AppLayout.KeepLeftToRight(new Label
         {
             Text = AppStrings.PrivacyMode ? AppStrings.Mask(client.PhoneNumber) : client.PhoneNumber,
             TextColor = Color.FromArgb("#90CAF9")
-        });
+        }));
         if (!string.IsNullOrWhiteSpace(client.ClientNumber))
         {
-            content.Children.Add(new Label
+            content.Children.Add(AppLayout.KeepLeftToRight(new Label
             {
                 Text = AppStrings.PrivacyMode
                     ? AppStrings.Mask(client.ClientNumber)
                     : client.ClientNumber,
                 TextColor = Color.FromArgb("#CCCCCC")
-            });
+            }));
         }
         if (!string.IsNullOrWhiteSpace(client.Notes))
         {

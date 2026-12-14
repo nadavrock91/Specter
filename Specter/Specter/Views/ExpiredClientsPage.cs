@@ -219,18 +219,18 @@ public class ExpiredClientsPage : LocalizedContentPage
                             : client.Name,
                         TextColor = Colors.White
                     },
-                    new Label
+                    AppLayout.KeepLeftToRight(new Label
                     {
                         Text = AppStrings.PrivacyMode
                             ? AppStrings.Mask(client.PhoneNumber)
                             : client.PhoneNumber,
                         TextColor = Color.FromArgb("#90CAF9")
-                    },
-                    new Label
+                    }),
+                    AppLayout.KeepLeftToRight(new Label
                     {
                         Text = client.ClientNumber,
                         TextColor = Color.FromArgb("#CCCCCC")
-                    },
+                    }),
                     new Label
                     {
                         Text = client.Notes,

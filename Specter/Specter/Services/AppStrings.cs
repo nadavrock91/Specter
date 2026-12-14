@@ -28,8 +28,8 @@ public static class AppStrings
         ? "Off"
         : "כבוי";
     public static string CalendarLeadExpiryOn(int days) => Language == AppLanguage.English
-        ? $"Days: {days}"
-        : $"ימים: {days}";
+        ? $"Days: {AppLayout.FixedText(days)}"
+        : $"ימים: {AppLayout.FixedText(days)}";
 
     public static string ExpiredBtn => Language == AppLanguage.English
         ? " Expired"
@@ -38,14 +38,14 @@ public static class AppStrings
         ? "Expired Leads"
         : "לידים שפג תוקפם";
     public static string ExpiredOn(string date) => Language == AppLanguage.English
-        ? $"Expired: {date}"
-        : $"פג תוקף: {date}";
+        ? $"Expired: {AppLayout.FixedText(date)}"
+        : $"פג תוקף: {AppLayout.FixedText(date)}";
     public static string OriginalScheduledDate(string date) => Language == AppLanguage.English
-        ? $"Original scheduled date: {date}"
-        : $"תאריך מתוכנן מקורי: {date}";
+        ? $"Original scheduled date: {AppLayout.FixedText(date)}"
+        : $"תאריך מתוכנן מקורי: {AppLayout.FixedText(date)}";
     public static string DaysOverdue(int days) => Language == AppLanguage.English
-        ? $"{days} days overdue"
-        : $"איחור של {days} ימים";
+        ? $"{AppLayout.FixedText(days)} days overdue"
+        : $"איחור של {AppLayout.FixedText(days)} ימים";
 
     public static void Initialize()
     {
@@ -246,8 +246,8 @@ public static class AppStrings
     public static string NoResponse => Language == AppLanguage.English ? "No response" : "ללא תגובה";
     public static string ResponseEffectivenessCounts(int worked, int didntWork, double workedRate) =>
         Language == AppLanguage.English
-            ? $"Worked: {worked}  |  Didn't work: {didntWork}  |  {workedRate:P0} worked"
-            : $"עבדה: {worked}  |  לא עבדה: {didntWork}  |  {workedRate:P0} הצלחה";
+            ? $"Worked: {AppLayout.FixedText(worked)}  |  Didn't work: {AppLayout.FixedText(didntWork)}  |  {AppLayout.FixedText(workedRate.ToString("P0"))} worked"
+            : $"עבדה: {AppLayout.FixedText(worked)}  |  לא עבדה: {AppLayout.FixedText(didntWork)}  |  {AppLayout.FixedText(workedRate.ToString("P0"))} הצלחה";
     public static string LowData => Language == AppLanguage.English ? "Low data (fewer than 3 uses)" : "מעט נתונים (פחות מ-3 שימושים)";
     public static string RenameResponse => Language == AppLanguage.English ? "Rename response" : "שינוי שם התגובה";
     public static string ResponseText => Language == AppLanguage.English ? "Response text" : "טקסט התגובה";
@@ -270,7 +270,9 @@ public static class AppStrings
         ? "No history for this response."
         : "אין היסטוריה לתגובה זו.";
     public static string CountsByLeadType => Language == AppLanguage.English ? "Counts by lead type" : "ספירות לפי סוג ליד";
-    public static string ObjectionDetailDate(string date) => Language == AppLanguage.English ? $"Date: {date}" : $"תאריך: {date}";
+    public static string ObjectionDetailDate(string date) => Language == AppLanguage.English
+        ? $"Date: {AppLayout.FixedText(date)}"
+        : $"תאריך: {AppLayout.FixedText(date)}";
     public static string ObjectionDetailLead(string name) => Language == AppLanguage.English ? $"Lead: {name}" : $"ליד: {name}";
     public static string NoObjectionsFound => Language == AppLanguage.English ? "No objections found." : "לא נמצאו התנגדויות.";
     public static string StartOfShift => Language == AppLanguage.English ? "Start of shift" : "תחילת משמרת";
@@ -339,25 +341,26 @@ public static class AppStrings
     public static string NothingDueToday => Language == AppLanguage.English ? "Nothing due today." : "אין משימות להיום.";
     public static string LogCall => Language == AppLanguage.English ? "Log call" : "רישום שיחה";
     public static string ClosingChancePercent(int chance) => Language == AppLanguage.English
-        ? $"Closing chance: {chance}%"
-        : $"סיכוי סגירה: {chance}%";
+        ? $"Closing chance: {AppLayout.FixedText($"{chance}%")}"
+        : $"סיכוי סגירה: {AppLayout.FixedText($"{chance}%")}";
     public static string DaysSinceLastCall(int? days) => Language == AppLanguage.English
         ? days.HasValue
-            ? (days.Value == 0 ? "Last call: today" : $"Last call: {days.Value} days ago")
+            ? (days.Value == 0 ? "Last call: today" : $"Last call: {AppLayout.FixedText(days.Value)} days ago")
             : "Never called"
         : days.HasValue
-            ? (days.Value == 0 ? "שיחה אחרונה: היום" : $"שיחה אחרונה: לפני {days.Value} ימים")
+            ? (days.Value == 0 ? "שיחה אחרונה: היום" : $"שיחה אחרונה: לפני {AppLayout.FixedText(days.Value)} ימים")
             : "לא בוצעה שיחה";
-    public static string QueueClosingChance(int chance) => $"{chance}%";
+    public static string QueueClosingChance(int chance) =>
+        AppLayout.FixedText($"{chance}%");
     public static string QueueDaysOverdue(int days) => Language == AppLanguage.English
-        ? $"{days}d overdue"
-        : $"באיחור {days} ימים";
+        ? $"{AppLayout.FixedText($"{days}d")} overdue"
+        : $"באיחור {AppLayout.FixedText(days)} ימים";
     public static string QueueLastCallAge(int? days) => Language == AppLanguage.English
         ? days.HasValue
-            ? (days.Value == 0 ? "Called today" : $"{days.Value}d since call")
+            ? (days.Value == 0 ? "Called today" : $"{AppLayout.FixedText($"{days.Value}d")} since call")
             : "Never called"
         : days.HasValue
-            ? (days.Value == 0 ? "שיחה היום" : $"{days.Value} ימים משיחה")
+            ? (days.Value == 0 ? "שיחה היום" : $"{AppLayout.FixedText(days.Value)} ימים משיחה")
             : "טרם בוצעה שיחה";
     public static string LeadAgingBucketTitle(LeadAgingBucket bucket) => bucket switch
     {
@@ -394,11 +397,11 @@ public static class AppStrings
     };
     public static string StatsTitle      => Language == AppLanguage.English ? "Stats"             : "סטטיסטיקות";
     public static string CallsTotal(int total) => Language == AppLanguage.English
-        ? $"{total} Calls" : $"{total} שיחות";
+        ? $"{AppLayout.FixedText(total)} Calls" : $"{AppLayout.FixedText(total)} שיחות";
     public static string Today           => Language == AppLanguage.English ? "Today"             : "היום";
-    public static string OneDay          => Language == AppLanguage.English ? "1d"                : "1י";
-    public static string TwoToThreeDays  => Language == AppLanguage.English ? "2-3d"              : "2-3י";
-    public static string FourDaysPlus    => Language == AppLanguage.English ? "4d+"               : "4י+";
+    public static string OneDay          => AppLayout.FixedText(Language == AppLanguage.English ? "1d" : "1י");
+    public static string TwoToThreeDays  => AppLayout.FixedText(Language == AppLanguage.English ? "2-3d" : "2-3י");
+    public static string FourDaysPlus    => AppLayout.FixedText(Language == AppLanguage.English ? "4d+" : "4י+");
 
     // ── LoginPage ─────────────────────────────────────────────────────────
     public static string Login           => Language == AppLanguage.English ? "Login"             : "כניסה";
@@ -440,15 +443,21 @@ public static class AppStrings
     public static string LastCalledOneDayAgo => Language == AppLanguage.English ? "1 day ago" : "לפני יום";
     public static string LastCalledTwoToThreeDaysAgo => Language == AppLanguage.English ? "2-3 days ago" : "לפני 2-3 ימים";
     public static string LastCalledFourPlusDaysAgo => Language == AppLanguage.English ? "4+ days ago" : "לפני 4+ ימים";
-    public static string ClosingChance75To100 => "75-100%";
-    public static string ClosingChance50To74 => "50-74%";
-    public static string ClosingChance25To49 => "25-49%";
-    public static string ClosingChance0To24 => "0-24%";
-    public static string BoardColumnHeader(string name, int count) => $"{name} ({count})";
-    public static string BoardLeadDetails(int chance, string scheduledDate) =>
-        Language == AppLanguage.English
-            ? $"{chance}% · Scheduled: {scheduledDate}"
-            : $"{chance}% · מתוכנן: {scheduledDate}";
+    public static string ClosingChance75To100 => AppLayout.FixedText("75-100%");
+    public static string ClosingChance50To74 => AppLayout.FixedText("50-74%");
+    public static string ClosingChance25To49 => AppLayout.FixedText("25-49%");
+    public static string ClosingChance0To24 => AppLayout.FixedText("0-24%");
+    public static string BoardColumnHeader(string name, int count) =>
+        $"{name} ({AppLayout.FixedText(count)})";
+    public static string BoardLeadDetails(int chance, string scheduledDate)
+    {
+        string dateText = scheduledDate == NoDate
+            ? scheduledDate
+            : AppLayout.FixedText(scheduledDate);
+        return Language == AppLanguage.English
+            ? $"{AppLayout.FixedText($"{chance}%")} · Scheduled: {dateText}"
+            : $"{AppLayout.FixedText($"{chance}%")} · מתוכנן: {dateText}";
+    }
     public static string SearchPlaceholder => Language == AppLanguage.English ? "Search..."       : "חפש...";
     public static string AddBtn          => Language == AppLanguage.English ? "＋ Add"            : "＋ הוסף";
     public static string NoClients       => Language == AppLanguage.English ? "No clients yet."   : "אין לקוחות עדיין.";
@@ -508,11 +517,11 @@ public static class AppStrings
     public static IReadOnlyList<string> DayHeaders => Language == AppLanguage.English
         ? ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]
         : ["א׳", "ב׳", "ג׳", "ד׳", "ה׳", "ו׳", "ש׳"];
-    public static string LeadTotal(int total) => $" {total}";
-    public static string LeadToday(int count) => Language == AppLanguage.English ? $"Today: {count}" : $"היום: {count}";
-    public static string LeadOneDay(int count) => Language == AppLanguage.English ? $"1d: {count}" : $"1י: {count}";
-    public static string LeadTwoToThreeDays(int count) => Language == AppLanguage.English ? $"2-3d: {count}" : $"2-3י: {count}";
-    public static string LeadFourDaysPlus(int count) => Language == AppLanguage.English ? $"4d+: {count}" : $"4י+: {count}";
+    public static string LeadTotal(int total) => $" {AppLayout.FixedText(total)}";
+    public static string LeadToday(int count) => Language == AppLanguage.English ? $"Today: {AppLayout.FixedText(count)}" : $"היום: {AppLayout.FixedText(count)}";
+    public static string LeadOneDay(int count) => $"{OneDay}: {AppLayout.FixedText(count)}";
+    public static string LeadTwoToThreeDays(int count) => $"{TwoToThreeDays}: {AppLayout.FixedText(count)}";
+    public static string LeadFourDaysPlus(int count) => $"{FourDaysPlus}: {AppLayout.FixedText(count)}";
     public static string Postpone        => Language == AppLanguage.English ? "Postpone"           : "דחייה";
     public static string Select          => Language == AppLanguage.English ? "Select"             : "בחירה";
     public static string SelectAll       => Language == AppLanguage.English ? "Select all"         : "בחר הכול";
@@ -543,20 +552,20 @@ public static class AppStrings
     public static string Yes             => Language == AppLanguage.English ? "Yes"                : "כן";
     public static string No              => Language == AppLanguage.English ? "No"                 : "לא";
     public static string DidYouCall      => Language == AppLanguage.English ? "Did you call?"      : "התקשרת?";
-    public static string AddOneDay       => Language == AppLanguage.English ? "+1 day"             : "+יום אחד";
-    public static string AddThreeDays    => Language == AppLanguage.English ? "+3 days"            : "+3 ימים";
-    public static string AddSevenDays    => Language == AppLanguage.English ? "+7 days"            : "+7 ימים";
-    public static string AddThirtyDays   => Language == AppLanguage.English ? "+30 days"           : "+30 ימים";
-    public static string SubtractOneDay  => Language == AppLanguage.English ? "-1 day"             : "-יום אחד";
-    public static string SubtractThreeDays => Language == AppLanguage.English ? "-3 days"          : "-3 ימים";
-    public static string SubtractSevenDays => Language == AppLanguage.English ? "-7 days"          : "-7 ימים";
-    public static string SubtractThirtyDays => Language == AppLanguage.English ? "-30 days"        : "-30 ימים";
+    public static string AddOneDay       => $"{AppLayout.FixedText("+1")} " + (Language == AppLanguage.English ? "day" : "יום");
+    public static string AddThreeDays    => $"{AppLayout.FixedText("+3")} " + (Language == AppLanguage.English ? "days" : "ימים");
+    public static string AddSevenDays    => $"{AppLayout.FixedText("+7")} " + (Language == AppLanguage.English ? "days" : "ימים");
+    public static string AddThirtyDays   => $"{AppLayout.FixedText("+30")} " + (Language == AppLanguage.English ? "days" : "ימים");
+    public static string SubtractOneDay  => $"{AppLayout.FixedText("-1")} " + (Language == AppLanguage.English ? "day" : "יום");
+    public static string SubtractThreeDays => $"{AppLayout.FixedText("-3")} " + (Language == AppLanguage.English ? "days" : "ימים");
+    public static string SubtractSevenDays => $"{AppLayout.FixedText("-7")} " + (Language == AppLanguage.English ? "days" : "ימים");
+    public static string SubtractThirtyDays => $"{AppLayout.FixedText("-30")} " + (Language == AppLanguage.English ? "days" : "ימים");
     public static string CallAttempts(int n) => Language == AppLanguage.English
-        ? $"Call attempts: {n}" : $"ניסיונות שיחה: {n}";
+        ? $"Call attempts: {AppLayout.FixedText(n)}" : $"ניסיונות שיחה: {AppLayout.FixedText(n)}";
     public static string DaysSinceCalledLabel(int days) =>
         Language == AppLanguage.English
-            ? (days == 0 ? " today" : $" {days}d ago")
-            : (days == 0 ? " היום" : $" לפני {days}י");
+            ? (days == 0 ? " today" : $" {AppLayout.FixedText($"{days}d")} ago")
+            : (days == 0 ? " היום" : $" לפני {AppLayout.FixedText($"{days}י")}");
     public static string LeadStatStrip(int total, int today, int d1, int d2To3, int d4Plus) =>
         Language == AppLanguage.English
             ? $" {total}  |  Today: {today}  |  1d: {d1}  |  2-3d: {d2To3}  |  4d+: {d4Plus}"

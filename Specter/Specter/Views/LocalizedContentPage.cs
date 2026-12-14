@@ -5,13 +5,13 @@ namespace Specter.Views;
 
 public abstract class LocalizedContentPage : ContentPage
 {
-    private bool _isListeningForLanguageChanges;
     private AppToolbar? _toolbar;
 
     protected virtual bool ShowSharedToolbar => true;
 
     protected LocalizedContentPage()
     {
+        AppLayout.ApplyDirection(this);
         HandlerChanged += HandleHandlerChanged;
     }
 
@@ -19,24 +19,7 @@ public abstract class LocalizedContentPage : ContentPage
     {
         base.OnAppearing();
         EnsureSharedToolbar();
-        if (!_isListeningForLanguageChanges)
-        {
-            AppStrings.LanguageChanged += HandleLanguageChanged;
-            _isListeningForLanguageChanges = true;
-        }
-
-        ApplyPageAndToolbarStrings();
-    }
-
-    protected override void OnDisappearing()
-    {
-        if (_isListeningForLanguageChanges)
-        {
-            AppStrings.LanguageChanged -= HandleLanguageChanged;
-            _isListeningForLanguageChanges = false;
-        }
-
-        base.OnDisappearing();
+        ApplyLanguageAndDirection();
     }
 
     protected abstract void ApplyLocalizedStrings();
@@ -97,6 +80,9 @@ public abstract class LocalizedContentPage : ContentPage
         _toolbar?.ApplyLocalizedStrings();
     }
 
-    private void HandleLanguageChanged() =>
-        MainThread.BeginInvokeOnMainThread(ApplyPageAndToolbarStrings);
+    internal void ApplyLanguageAndDirection()
+    {
+        AppLayout.ApplyDirection(this);
+        ApplyPageAndToolbarStrings();
+    }
 }

@@ -72,14 +72,14 @@ public sealed class BulkPostponePage : LocalizedContentPage
             TextColor = Colors.White,
             VerticalTextAlignment = TextAlignment.Center
         };
-        var datePicker = new DatePicker
+        var datePicker = AppLayout.KeepLeftToRight(new DatePicker
         {
             MinimumDate = DateTime.Today,
             Date = FollowUpDatePickerPage.GetInitialDate(),
             Format = "dd/MM/yyyy",
             BackgroundColor = Color.FromArgb("#2A2A3E"),
             TextColor = Colors.White
-        };
+        });
         var nameLabel = new Label { TextColor = Colors.White };
         var card = new Frame
         {

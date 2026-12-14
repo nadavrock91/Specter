@@ -91,7 +91,7 @@ public class ArchivedClientsPage : LocalizedContentPage
                 {
                     new Label
                     {
-                        Text = $"{AppStrings.ArchivedOn} {client.ArchivedAt?.ToString("dd/MM/yyyy")}",
+                        Text = $"{AppStrings.ArchivedOn} {AppLayout.FixedText(client.ArchivedAt?.ToString("dd/MM/yyyy"))}",
                         TextColor = Color.FromArgb("#888"),
                         FontSize = 12
                     },
@@ -103,7 +103,7 @@ public class ArchivedClientsPage : LocalizedContentPage
                         FontAttributes = FontAttributes.Bold
                     },
                     new Label { Text = AppStrings.PrivacyMode ? AppStrings.Mask(client.Name) : client.Name, TextColor = Colors.White },
-                    new Label { Text = AppStrings.PrivacyMode ? AppStrings.Mask(client.PhoneNumber) : client.PhoneNumber, TextColor = Color.FromArgb("#90CAF9") },
+                    AppLayout.KeepLeftToRight(new Label { Text = AppStrings.PrivacyMode ? AppStrings.Mask(client.PhoneNumber) : client.PhoneNumber, TextColor = Color.FromArgb("#90CAF9") }),
                     new Label { Text = client.Notes, TextColor = Color.FromArgb("#CCCCCC") },
                     new Label
                     {

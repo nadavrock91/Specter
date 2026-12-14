@@ -85,12 +85,15 @@ public class StatsPage : LocalizedContentPage
                 var monthClients = monthGroup.ToList();
                 int monthSold = monthClients.Count(IsSold);
                 int monthNotSold = monthClients.Count - monthSold;
-                string monthName = new DateTime(
+                var monthDate = new DateTime(
                     monthGroup.Key.Year,
                     monthGroup.Key.Month,
-                    1).ToString("MMMM yyyy", AppStrings.Language == AppLanguage.English
-                        ? System.Globalization.CultureInfo.GetCultureInfo("en-US")
-                        : System.Globalization.CultureInfo.GetCultureInfo("he-IL"));
+                    1);
+                var monthCulture = AppStrings.Language == AppLanguage.English
+                    ? System.Globalization.CultureInfo.GetCultureInfo("en-US")
+                    : System.Globalization.CultureInfo.GetCultureInfo("he-IL");
+                string monthName = $"{monthDate.ToString("MMMM", monthCulture)} " +
+                    AppLayout.FixedText(monthDate.Year);
 
                 _contentLayout.Children.Add(new Label
                 {
@@ -133,7 +136,7 @@ public class StatsPage : LocalizedContentPage
                             Text = $"{conduct.Name}: {conduct.Count}",
                             FontSize = 13,
                             TextColor = Colors.White,
-                            Margin = new Thickness(12, 0, 0, 0)
+                            Margin = new Thickness(12, 0)
                         });
                     }
                 }
@@ -168,7 +171,8 @@ public class StatsPage : LocalizedContentPage
             int rangeSold = clientsInRange.Count(IsSold);
             int rangeCorrect = clientsInRange.Count(client =>
                 IsPredictedSale(client) == IsSold(client));
-            string rangeLabel = $"{range.Minimum}–{range.Maximum}%";
+            string rangeLabel = AppLayout.FixedText(
+                $"{range.Minimum}–{range.Maximum}%");
             string rangeValue = AppStrings.RangeStats(
                 clientsInRange.Count,
                 rangeSold,
@@ -231,5 +235,6 @@ public class StatsPage : LocalizedContentPage
     }
 
     private static string Percent(int count, int total) =>
-        total == 0 ? "0%" : $"{count * 100.0 / total:0.#}%";
+        AppLayout.FixedText(
+            total == 0 ? "0%" : $"{count * 100.0 / total:0.#}%");
 }
