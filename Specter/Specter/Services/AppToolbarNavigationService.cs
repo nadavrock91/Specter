@@ -2,25 +2,6 @@ using Specter.Views;
 
 namespace Specter.Services;
 
-public enum AppToolbarDestination
-{
-    Home,
-    Clients,
-    Calendar,
-    Queue,
-    Points,
-    QuickCall,
-    LogObjections,
-    Objections,
-    ShiftChecklist,
-    Expired,
-    Archived,
-    Lookouts,
-    Stats,
-    Settings,
-    Privacy
-}
-
 public sealed class AppToolbarNavigationService
 {
     private readonly AuthService _authService;

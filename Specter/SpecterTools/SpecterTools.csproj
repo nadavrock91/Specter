@@ -1,0 +1,57 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFrameworks>net8.0-windows10.0.19041.0</TargetFrameworks>
+    <RuntimeIdentifiers>win-x64</RuntimeIdentifiers>
+    <OutputType>WinExe</OutputType>
+    <RootNamespace>SpecterTools</RootNamespace>
+    <UseMaui>true</UseMaui>
+    <SingleProject>true</SingleProject>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <ApplicationTitle>SpecterTools</ApplicationTitle>
+    <ApplicationId>com.specter.tools</ApplicationId>
+    <ApplicationDisplayVersion>1.0</ApplicationDisplayVersion>
+    <ApplicationVersion>1</ApplicationVersion>
+    <WindowsPackageType>None</WindowsPackageType>
+    <DisableResizetizer>true</DisableResizetizer>
+    <SupportedOSPlatformVersion>10.0.17763.0</SupportedOSPlatformVersion>
+    <TargetPlatformMinVersion>10.0.17763.0</TargetPlatformMinVersion>
+    <Platforms>x64</Platforms>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="..\Specter\Models\User.cs" Link="Models\User.cs" />
+    <Compile Include="..\Specter\Models\Client.cs" Link="Models\Client.cs" />
+    <Compile Include="..\Specter\Models\ClientCategory.cs" Link="Models\ClientCategory.cs" />
+    <Compile Include="..\Specter\Models\Lookout.cs" Link="Models\Lookout.cs" />
+    <Compile Include="..\Specter\Models\ObjectionTracking.cs" Link="Models\ObjectionTracking.cs" />
+    <Compile Include="..\Specter\Models\Scoring.cs" Link="Models\Scoring.cs" />
+    <Compile Include="..\Specter\Models\ShiftChecklistCheck.cs" Link="Models\ShiftChecklistCheck.cs" />
+    <Compile Include="..\Specter\Models\ShiftChecklistCompletion.cs" Link="Models\ShiftChecklistCompletion.cs" />
+    <Compile Include="..\Specter\Models\ShiftChecklistItem.cs" Link="Models\ShiftChecklistItem.cs" />
+    <Compile Include="..\Specter\Models\ShiftChecklistSectionStyle.cs" Link="Models\ShiftChecklistSectionStyle.cs" />
+    <Compile Include="..\Specter\Models\StylePreset.cs" Link="Models\StylePreset.cs" />
+    <Compile Include="..\Specter\Helpers\PasswordHasher.cs" Link="Helpers\PasswordHasher.cs" />
+    <Compile Include="..\Specter\Services\AppLayout.cs" Link="Services\AppLayout.cs" />
+    <Compile Include="..\Specter\Services\AppStrings.cs" Link="Services\AppStrings.cs" />
+    <Compile Include="..\Specter\Services\AppToolbarConfiguration.cs" Link="Services\AppToolbarConfiguration.cs" />
+    <Compile Include="..\Specter\Services\AuthService.cs" Link="Services\AuthService.cs" />
+    <Compile Include="..\Specter\Services\CalendarLeadExpiryService.cs" Link="Services\CalendarLeadExpiryService.cs" />
+    <Compile Include="..\Specter\Services\ClientDatabaseService.cs" Link="Services\ClientDatabaseService.cs" />
+    <Compile Include="..\Specter\Services\DatabaseService.cs" Link="Services\DatabaseService.cs" />
+    <Compile Include="..\Specter\Services\EncryptedDatabaseBackup.cs" Link="Services\EncryptedDatabaseBackup.cs" />
+    <Compile Include="..\Specter\Services\ISpecterDataPathProvider.cs" Link="Services\ISpecterDataPathProvider.cs" />
+    <Compile Include="..\Specter\Services\ObjectionSearch.cs" Link="Services\ObjectionSearch.cs" />
+    <Compile Include="..\Specter\Services\PointsService.cs" Link="Services\PointsService.cs" />
+    <Compile Include="..\Specter\Services\SharedLanguageStore.cs" Link="Services\SharedLanguageStore.cs" />
+    <Compile Include="..\Specter\Services\SQLiteConnectionSetup.cs" Link="Services\SQLiteConnectionSetup.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Maui.Controls" Version="8.0.100" />
+    <PackageReference Include="Microsoft.WindowsAppSDK" Version="1.5.250108004" />
+    <PackageReference Include="Microsoft.Extensions.Logging.Debug" Version="8.0.0" />
+    <PackageReference Include="sqlite-net-pcl" Version="1.9.172" />
+    <PackageReference Include="SQLitePCLRaw.bundle_e_sqlcipher" Version="2.1.11" />
+  </ItemGroup>
+</Project>

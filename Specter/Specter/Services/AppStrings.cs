@@ -20,6 +20,10 @@ public static class AppStrings
     public static bool PrivacyMode { get; private set; } =
         Microsoft.Maui.Storage.Preferences.Get("privacy_mode", false);
     public static event Action? LanguageChanged;
+    private static ISharedLanguageStore? _sharedLanguageStore;
+
+    public static void ConfigureLanguageStore(ISharedLanguageStore sharedLanguageStore) =>
+        _sharedLanguageStore = sharedLanguageStore;
 
     public static string ExpireOverdueCalendarLeads => Language == AppLanguage.English
         ? "Move leads to Expired after N days overdue"
@@ -52,15 +56,18 @@ public static class AppStrings
         string savedLanguage = Microsoft.Maui.Storage.Preferences.Get(
             LanguagePreferenceKey,
             AppLanguage.English.ToString());
-        Language = Enum.TryParse(savedLanguage, ignoreCase: true, out AppLanguage language)
+        Language = _sharedLanguageStore?.Read() ??
+            (Enum.TryParse(savedLanguage, ignoreCase: true, out AppLanguage language)
             ? language
-            : AppLanguage.English;
+            : AppLanguage.English);
+        Microsoft.Maui.Storage.Preferences.Set(LanguagePreferenceKey, Language.ToString());
     }
 
     public static void Toggle()
     {
         Language = Language == AppLanguage.English ? AppLanguage.Hebrew : AppLanguage.English;
         Microsoft.Maui.Storage.Preferences.Set(LanguagePreferenceKey, Language.ToString());
+        _sharedLanguageStore?.Write(Language);
         LanguageChanged?.Invoke();
     }
 
@@ -76,6 +83,35 @@ public static class AppStrings
 
     // ── HomePage ──────────────────────────────────────────────────────────
     public static string HomeTitle       => Language == AppLanguage.English ? "Home"              : "בית";
+    public static string ToolsTitle => Language == AppLanguage.English ? "SpecterTools" : "כלי Specter";
+    public static string ToolsDataLocationHeading => Language == AppLanguage.English ? "Specter data location" : "מיקום הנתונים של Specter";
+    public static string ToolsDataLocationRequired => Language == AppLanguage.English
+        ? "Choose Specter's LocalState folder containing specter.db and specter_clients.db."
+        : "יש לבחור את תיקיית LocalState של Specter שמכילה את specter.db ואת specter_clients.db.";
+    public static string ToolsBrowse => Language == AppLanguage.English ? "Choose folder" : "בחירת תיקייה";
+    public static string ToolsResetLocation => Language == AppLanguage.English ? "Reset location" : "איפוס מיקום";
+    public static string ToolsLocationMissingDatabases => Language == AppLanguage.English
+        ? "That folder does not contain both Specter database files."
+        : "התיקייה אינה מכילה את שני קובצי מסד הנתונים של Specter.";
+    public static string ToolsUsername => Language == AppLanguage.English ? "Username" : "שם משתמש";
+    public static string ToolsPassword => Language == AppLanguage.English ? "Password" : "סיסמה";
+    public static string ToolsRememberMe => Language == AppLanguage.English ? "Remember me" : "זכור אותי";
+    public static string ToolsLogin => Language == AppLanguage.English ? "Login" : "כניסה";
+    public static string ToolsLoginFailed => Language == AppLanguage.English
+        ? "Login failed. Check the username, password, and data location."
+        : "הכניסה נכשלה. יש לבדוק את שם המשתמש, הסיסמה ומיקום הנתונים.";
+    public static string ToolsLogout => Language == AppLanguage.English ? "Logout" : "יציאה";
+    public static string ToolsQuickCall => Language == AppLanguage.English ? "+1 call attempt" : "+1 ניסיון שיחה";
+    public static string ToolsTodayPoints(int points) => Language == AppLanguage.English
+        ? $"Today's points: {AppLayout.FixedText(points)}"
+        : $"הנקודות היום: {AppLayout.FixedText(points)}";
+    public static string ToolsTodayCalls(int calls) => Language == AppLanguage.English
+        ? $"Call attempts today: {AppLayout.FixedText(calls)}"
+        : $"ניסיונות שיחה היום: {AppLayout.FixedText(calls)}";
+    public static string ToolsWorking => Language == AppLanguage.English ? "Working…" : "מבצע…";
+    public static string ToolsError(string message) => Language == AppLanguage.English
+        ? $"SpecterTools error: {message}"
+        : $"שגיאת SpecterTools: {message}";
     public static string SettingsTitle   => Language == AppLanguage.English ? "Settings"          : "הגדרות";
     public static string SettingsButton  => Language == AppLanguage.English ? "Settings"          : "הגדרות";
     public static string LeadsSettingsHeading => Language == AppLanguage.English ? "Leads"        : "לידים";

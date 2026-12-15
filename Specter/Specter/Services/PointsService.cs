@@ -89,6 +89,25 @@ public sealed class PointsService
     internal void NotifyPointsChanged(string username) =>
         MainThread.BeginInvokeOnMainThread(() => PointsChanged?.Invoke(username));
 
+    public void NotifyExternalChanges(string username) => NotifyPointsChanged(username);
+
+    public async Task<int> GetTodayActionCountAsync(
+        ClientDatabaseService clientDatabase,
+        string username,
+        string actionCode,
+        DateTime? localToday = null)
+    {
+        var connection = await clientDatabase.GetConnectionAsync();
+        await EnsureUserVersionAsync(connection, username);
+        string date = (localToday ?? DateTime.Today).Date
+            .ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+        return await connection.ExecuteScalarAsync<int>(
+            "SELECT COUNT(*) FROM point_events WHERE Username = ? AND ActionCode = ? AND LocalDate = ?",
+            username,
+            actionCode,
+            date);
+    }
+
     public async Task<PointsDashboard> GetDashboardAsync(
         ClientDatabaseService clientDatabase,
         string username,
@@ -394,20 +413,26 @@ public sealed class PointsService
             return active;
         }
 
-        var version = new ScoringVersion
+        var candidate = new ScoringVersion
         {
             Username = username,
             CreatedAt = DateTime.UtcNow,
             Note = "",
             IsActive = true
         };
-        database.Insert(version);
+        database.Insert(candidate, "OR IGNORE");
+        var version = database.Table<ScoringVersion>()
+            .Where(item => item.Username == username && item.IsActive)
+            .OrderByDescending(item => item.CreatedAt)
+            .ThenByDescending(item => item.Id)
+            .FirstOrDefault()
+            ?? throw new InvalidOperationException("Unable to create the active scoring version.");
         database.Insert(new ScoringRule
         {
             VersionId = version.Id,
             ActionCode = PointActionCodes.CallAttempt,
             Points = 1
-        });
+        }, "OR IGNORE");
         return version;
     }
 

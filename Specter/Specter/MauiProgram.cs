@@ -45,6 +45,8 @@ namespace Specter
             });
 #endif
 
+            builder.Services.AddSingleton<ISpecterDataPathProvider, SpecterAppDataPathProvider>();
+            builder.Services.AddSingleton<ISharedLanguageStore, SharedLanguageStore>();
             builder.Services.AddSingleton<DatabaseService>();
             builder.Services.AddSingleton<PointsService>();
             builder.Services.AddSingleton<ClientDatabaseService>();

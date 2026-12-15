@@ -4,15 +4,31 @@ namespace Specter
 {
     public partial class App : Application
     {
-        public App()
+        private readonly Services.AuthService _auth;
+        private readonly Services.PointsService _points;
+
+        public App(
+            Services.ISharedLanguageStore languageStore,
+            Services.AuthService auth,
+            Services.PointsService points)
         {
+            _auth = auth;
+            _points = points;
+            Services.AppStrings.ConfigureLanguageStore(languageStore);
             Services.AppStrings.Initialize();
+            languageStore.Write(Services.AppStrings.Language);
             InitializeComponent();
         }
 
         protected override Window CreateWindow(IActivationState? activationState)
         {
-            return new Window(new AppShell());
+            var window = new Window(new AppShell());
+            window.Activated += (_, _) =>
+            {
+                if (!string.IsNullOrWhiteSpace(_auth.CurrentUsername))
+                    _points.NotifyExternalChanges(_auth.CurrentUsername);
+            };
+            return window;
         }
     }
 }

@@ -7,23 +7,28 @@ public class BackupService
 
     private readonly DatabaseService _db;
     private readonly ClientDatabaseService _clientDb;
+    private readonly ISpecterDataPathProvider _paths;
     private readonly SemaphoreSlim _operationLock = new(1, 1);
 
-    private string BackupFolder => Path.Combine(FileSystem.AppDataDirectory, "Backups");
-    private string AccountDatabasePath => DatabaseService.DatabasePath;
-    private string ClientDatabasePath => ClientDatabaseService.DatabasePath;
+    private string BackupFolder => Path.Combine(_paths.DataDirectory, "Backups");
+    private string AccountDatabasePath => _db.DatabasePath;
+    private string ClientDatabasePath => _clientDb.DatabasePath;
 
-    public BackupService(DatabaseService db, ClientDatabaseService clientDb)
+    public BackupService(
+        DatabaseService db,
+        ClientDatabaseService clientDb,
+        ISpecterDataPathProvider paths)
     {
         _db = db;
         _clientDb = clientDb;
+        _paths = paths;
         Directory.CreateDirectory(BackupFolder);
     }
 
     /// <summary>
     /// Creates an encrypted backup set containing both application databases.
-    /// Connections are closed first so SQLite finishes any pending journal work,
-    /// then the encrypted database files are copied byte-for-byte.
+    /// SQLCipher exports each live database to a keyed, transactionally consistent
+    /// snapshot, so another process may remain connected while the backup runs.
     /// </summary>
     public async Task<(bool success, string message)> AutoBackupAsync(string reason = "auto")
     {
@@ -68,10 +73,10 @@ public class BackupService
                 return (false, sources.message);
 
             string token = Guid.NewGuid().ToString("N");
-            string stagedAccount = Path.Combine(FileSystem.AppDataDirectory, $".restore_{token}_{AccountDatabaseFileName}");
-            string stagedClients = Path.Combine(FileSystem.AppDataDirectory, $".restore_{token}_{ClientDatabaseFileName}");
-            string previousAccount = Path.Combine(FileSystem.AppDataDirectory, $".previous_{token}_{AccountDatabaseFileName}");
-            string previousClients = Path.Combine(FileSystem.AppDataDirectory, $".previous_{token}_{ClientDatabaseFileName}");
+            string stagedAccount = Path.Combine(_paths.DataDirectory, $".restore_{token}_{AccountDatabaseFileName}");
+            string stagedClients = Path.Combine(_paths.DataDirectory, $".restore_{token}_{ClientDatabaseFileName}");
+            string previousAccount = Path.Combine(_paths.DataDirectory, $".previous_{token}_{AccountDatabaseFileName}");
+            string previousClients = Path.Combine(_paths.DataDirectory, $".previous_{token}_{ClientDatabaseFileName}");
 
             bool restoreClients = sources.clientSourcePath != null;
             bool accountReplaced = false;
@@ -346,8 +351,6 @@ public class BackupService
                 await _clientDb.GetConnectionAsync();
             }
 
-            await CloseDatabaseConnectionsAsync();
-
             if (!File.Exists(ClientDatabasePath))
                 return (false, AppStrings.NoLeadDatabase, null);
 
@@ -360,8 +363,8 @@ public class BackupService
             stagingPath = Path.Combine(BackupFolder, $".creating_{Guid.NewGuid():N}");
             Directory.CreateDirectory(stagingPath);
 
-            File.Copy(AccountDatabasePath, Path.Combine(stagingPath, AccountDatabaseFileName), overwrite: false);
-            File.Copy(ClientDatabasePath, Path.Combine(stagingPath, ClientDatabaseFileName), overwrite: false);
+            await _db.BackupToAsync(Path.Combine(stagingPath, AccountDatabaseFileName));
+            await _clientDb.BackupToAsync(Path.Combine(stagingPath, ClientDatabaseFileName));
             Directory.Move(stagingPath, backupPath);
             stagingPath = null;
 

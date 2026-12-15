@@ -44,7 +44,7 @@ public class AuthService
         if (_db.HasPassword && _db.GetDbPassword() != password)
             await _db.CloseConnectionAndClearPasswordAsync();
 
-        if (File.Exists(DatabaseService.DatabasePath) &&
+        if (File.Exists(_db.DatabasePath) &&
             !await _db.TryOpenWithPasswordAsync(password))
         {
             _lastRegisterError =

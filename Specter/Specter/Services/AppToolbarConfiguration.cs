@@ -2,6 +2,25 @@ using Microsoft.Maui.Storage;
 
 namespace Specter.Services;
 
+public enum AppToolbarDestination
+{
+    Home,
+    Clients,
+    Calendar,
+    Queue,
+    Points,
+    QuickCall,
+    LogObjections,
+    Objections,
+    ShiftChecklist,
+    Expired,
+    Archived,
+    Lookouts,
+    Stats,
+    Settings,
+    Privacy
+}
+
 public sealed record AppToolbarItem(string Code, AppToolbarDestination Destination, bool IsVisible);
 
 public static class AppToolbarConfiguration

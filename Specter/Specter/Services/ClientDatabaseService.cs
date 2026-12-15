@@ -39,19 +39,20 @@ public sealed record CategoryUsageCounts(int LeadCount, int ObjectionCallCount);
 public class ClientDatabaseService
 {
     private readonly PointsService _points;
+    private readonly ISpecterDataPathProvider _paths;
     private SQLiteAsyncConnection? _db;
     private bool _isInitialized = false;
     private static readonly SemaphoreSlim _initLock = new(1, 1);
     private string? _dbPassword;
 
-    public static string DatabasePath =>
-        Path.Combine(FileSystem.AppDataDirectory, "specter_clients.db");
+    public string DatabasePath => Path.Combine(_paths.DataDirectory, "specter_clients.db");
 
     public bool HasPassword => !string.IsNullOrEmpty(_dbPassword);
 
-    public ClientDatabaseService(PointsService points)
+    public ClientDatabaseService(PointsService points, ISpecterDataPathProvider paths)
     {
         _points = points;
+        _paths = paths;
     }
 
     public void SetPassword(string password)
@@ -88,6 +89,8 @@ public class ClientDatabaseService
         if (string.IsNullOrEmpty(_dbPassword))
             throw new InvalidOperationException(
                 "Client database password not set. Call SetPassword() before opening.");
+        if (!_paths.AllowDatabaseCreation && !File.Exists(DatabasePath))
+            throw new FileNotFoundException("The operational database was not found.", DatabasePath);
 
         await _initLock.WaitAsync();
         try
@@ -98,6 +101,7 @@ public class ClientDatabaseService
                 storeDateTimeAsTicks: false,
                 key: _dbPassword);
             _db = new SQLiteAsyncConnection(options);
+            await SQLiteConnectionSetup.ConfigureAsync(_db);
 
             // Add the column before sqlite-net's automatic schema migration so
             // existing rows and future inserts both get a non-null zero default.
@@ -135,6 +139,10 @@ public class ClientDatabaseService
                     conn.Execute("ALTER TABLE clients ADD COLUMN CreatedAt TEXT NOT NULL DEFAULT '2000-01-01 00:00:00'");
                 if (columns.Count > 0 && !columns.Any(c => c.Name == "ArchiveOutcome"))
                     conn.Execute("ALTER TABLE clients ADD COLUMN ArchiveOutcome TEXT NOT NULL DEFAULT ''");
+                if (columns.Count > 0 && !columns.Any(c => c.Name == nameof(Client.LastCalledDate)))
+                    conn.Execute("ALTER TABLE clients ADD COLUMN LastCalledDate TEXT");
+                if (columns.Count > 0 && !columns.Any(c => c.Name == nameof(Client.SaleConducs)))
+                    conn.Execute("ALTER TABLE clients ADD COLUMN SaleConducs TEXT NOT NULL DEFAULT ''");
                 var checklistColumns = conn.GetTableInfo("shift_checklist_items");
                 if (checklistColumns.Count > 0 && !checklistColumns.Any(c => c.Name == nameof(ShiftChecklistItem.StylePresetId)))
                     conn.Execute("ALTER TABLE shift_checklist_items ADD COLUMN StylePresetId INTEGER");
@@ -166,17 +174,24 @@ public class ClientDatabaseService
                 conn.Execute("CREATE UNIQUE INDEX IF NOT EXISTS IX_scoring_rules_version_action ON scoring_rules (VersionId, ActionCode)");
                 conn.Execute("CREATE INDEX IF NOT EXISTS IX_point_events_user_date ON point_events (Username, LocalDate)");
                 conn.CreateTable<Client>();
+                conn.Execute(
+                    "UPDATE clients SET LastCalledDate = CreatedAt WHERE LastCalledDate IS NULL AND CreatedAt IS NOT NULL");
             });
-            try { await _db.ExecuteAsync("ALTER TABLE clients ADD COLUMN LastCalledDate TEXT"); } catch { }
-            try { await _db.ExecuteAsync("ALTER TABLE clients ADD COLUMN SaleConducs TEXT NOT NULL DEFAULT ''"); } catch { }
-            await _db.ExecuteAsync(
-                "UPDATE clients SET LastCalledDate = CreatedAt WHERE LastCalledDate IS NULL AND CreatedAt IS NOT NULL");
             _isInitialized = true;
         }
         finally
         {
             _initLock.Release();
         }
+    }
+
+    public async Task BackupToAsync(string destinationPath)
+    {
+        var connection = await GetConnectionAsync();
+        await EncryptedDatabaseBackup.CreateAsync(
+            connection,
+            destinationPath,
+            _dbPassword ?? throw new InvalidOperationException("Client database password not set."));
     }
 
     private static void MigrateObjectionResponses(SQLiteConnection conn)
