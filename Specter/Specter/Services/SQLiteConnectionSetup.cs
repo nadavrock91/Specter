@@ -63,7 +63,8 @@ public static class SQLiteConnectionSetup
 
     public static async Task ConfigureAsync(SQLiteAsyncConnection connection)
     {
-        await connection.ExecuteAsync($"PRAGMA busy_timeout={BusyTimeoutMilliseconds}");
+        await connection.SetBusyTimeoutAsync(
+            TimeSpan.FromMilliseconds(BusyTimeoutMilliseconds));
         try
         {
             await connection.ExecuteScalarAsync<string>("PRAGMA journal_mode=WAL");
