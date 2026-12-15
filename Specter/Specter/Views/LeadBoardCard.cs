@@ -64,13 +64,7 @@ public sealed class LeadBoardCard : Frame
                     TextColor = Color.FromArgb("#90CAF9"),
                     FontSize = 11
                 },
-                new Label
-                {
-                    Text = AppStrings.QueueLastCallAge(
-                        ClientDatabaseService.GetLeadAging(client).DaysSinceCall),
-                    TextColor = Color.FromArgb("#AAAAAA"),
-                    FontSize = 11
-                },
+                new LeadCardAgeInfo(client),
                 new AutoArchiveNote(client),
                 actions
             }

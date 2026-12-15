@@ -777,10 +777,32 @@ public class ClientsPage : LocalizedContentPage
         var autoArchiveDaysEntry = AppLayout.KeepLeftToRight(new Entry
         {
             Text = client.AutoArchiveDays?.ToString() ?? "",
+            Placeholder = AppStrings.AutoArchiveDefaultPlaceholder(
+                LeadAutoArchiveService.GetPreference().DefaultDays),
+            PlaceholderColor = Color.FromArgb("#AAAAAA"),
             Keyboard = Keyboard.Numeric,
             BackgroundColor = Color.FromArgb("#2A2A3E"),
             TextColor = Colors.White
         });
+        var autoArchiveEffectiveLabel = new Label
+        {
+            TextColor = Color.FromArgb("#90CAF9"),
+            FontSize = 12
+        };
+        void UpdateAutoArchivePreview()
+        {
+            var preference = LeadAutoArchiveService.GetPreference();
+            autoArchiveDaysEntry.Placeholder = AppStrings.AutoArchiveDefaultPlaceholder(
+                preference.DefaultDays);
+            int? overrideDays = int.TryParse(autoArchiveDaysEntry.Text?.Trim(), out int enteredDays) &&
+                enteredDays >= 0 ? enteredDays : null;
+            autoArchiveEffectiveLabel.Text = AppStrings.AutoArchiveEffectiveDays(
+                LeadAutoArchiveService.GetDays(overrideDays, preference));
+            autoArchiveEffectiveLabel.IsVisible = autoArchiveSwitch.IsToggled;
+        }
+        autoArchiveSwitch.Toggled += (_, _) => UpdateAutoArchivePreview();
+        autoArchiveDaysEntry.TextChanged += (_, _) => UpdateAutoArchivePreview();
+        UpdateAutoArchivePreview();
 
         var scheduledDateLabel = new Label
         {
@@ -861,6 +883,7 @@ public class ClientsPage : LocalizedContentPage
                     Spacing = 8,
                     Children = { autoArchiveLabel, autoArchiveSwitch }
                 },
+                autoArchiveEffectiveLabel,
                 autoArchiveDaysLabel,
                 autoArchiveDaysEntry,
                 scheduledDateLabel,
@@ -968,6 +991,7 @@ public class ClientsPage : LocalizedContentPage
             closingLabel.Text = AppStrings.ClosingChanceLabel;
             autoArchiveLabel.Text = AppStrings.AutoArchiveIfNotCalled;
             autoArchiveDaysLabel.Text = AppStrings.AutoArchiveDaysOptional;
+            UpdateAutoArchivePreview();
             scheduledDateLabel.Text = AppStrings.ScheduledDate;
             dateOffsetButtons[0].Text = AppStrings.Today;
             saveBtn.Text = isNew ? AppStrings.AddClientTitle : AppStrings.Save;

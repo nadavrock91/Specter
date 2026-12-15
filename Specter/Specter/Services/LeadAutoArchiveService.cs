@@ -22,7 +22,10 @@ public static class LeadAutoArchiveService
     public static void SetDefaultDays(int days) => Preferences.Set(DaysKey, days);
 
     public static int GetDays(Client client, LeadAutoArchivePreference preference) =>
-        client.AutoArchiveDays ?? preference.DefaultDays;
+        GetDays(client.AutoArchiveDays, preference);
+
+    public static int GetDays(int? overrideDays, LeadAutoArchivePreference preference) =>
+        overrideDays ?? preference.DefaultDays;
 
     public static int? GetRemainingDays(Client client, DateTime? localToday = null)
     {

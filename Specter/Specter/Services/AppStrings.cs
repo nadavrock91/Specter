@@ -46,6 +46,12 @@ public static class AppStrings
     public static string AutoArchiveDaysOptional => Language == AppLanguage.English
         ? "Days without a call (blank uses Settings default)"
         : "ימים ללא שיחה (ריק משתמש בברירת המחדל שבהגדרות)";
+    public static string AutoArchiveDefaultPlaceholder(int days) => Language == AppLanguage.English
+        ? $"{AppLayout.FixedText(days)} (default)"
+        : $"{AppLayout.FixedText(days)} (ברירת מחדל)";
+    public static string AutoArchiveEffectiveDays(int days) => Language == AppLanguage.English
+        ? $"Will auto-archive after {AppLayout.FixedText(days)} days without a call"
+        : $"יארכב אוטומטית לאחר {AppLayout.FixedText(days)} ימים ללא שיחה";
     public static string AutoArchiveDaysError => Language == AppLanguage.English
         ? "Enter a whole number of days, zero or greater."
         : "יש להזין מספר שלם של ימים, אפס או יותר.";
@@ -481,6 +487,18 @@ public static class AppStrings
         : days.HasValue
             ? (days.Value == 0 ? "שיחה היום" : $"{AppLayout.FixedText(days.Value)} ימים משיחה")
             : "טרם בוצעה שיחה";
+    public static string LeadCardCallAge(int? days) => Language == AppLanguage.English
+        ? (days.HasValue
+            ? (days.Value == 0 ? "Called today" : $"{AppLayout.FixedText(days.Value)} days since call")
+            : "Never called")
+        : (days.HasValue
+            ? (days.Value == 0 ? "בוצעה שיחה היום" : $"{AppLayout.FixedText(days.Value)} ימים מאז השיחה")
+            : "טרם בוצעה שיחה");
+    public static string LeadCardAddedAge(int days) => Language == AppLanguage.English
+        ? (days == 0 ? "Added today" : $"Added {AppLayout.FixedText(days)} days ago")
+        : (days == 0 ? "נוסף היום" : $"נוסף לפני {AppLayout.FixedText(days)} ימים");
+    public static string LeadCardAges(int? daysSinceCall, int daysSinceAdded) =>
+        $"{LeadCardCallAge(daysSinceCall)} · {LeadCardAddedAge(daysSinceAdded)}";
     public static string LeadAgingBucketTitle(LeadAgingBucket bucket) => bucket switch
     {
         LeadAgingBucket.Today => Today,

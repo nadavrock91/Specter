@@ -484,6 +484,7 @@ public class CalendarPage : LocalizedContentPage
                 TextColor = Color.FromArgb("#CCCCCC")
             });
             content.Children.Add(new AutoArchiveNote(client));
+            content.Children.Add(new LeadCardAgeInfo(client));
 
             var archiveButton = CreateCardActionButton(AppStrings.Archive);
             archiveButton.Clicked += async (_, _) =>

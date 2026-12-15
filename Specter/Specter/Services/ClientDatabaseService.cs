@@ -391,15 +391,7 @@ public class ClientDatabaseService
         if (!lastDate.HasValue)
             return new LeadAging(null, LeadAgingBucket.FourOrMoreDays);
 
-        DateTime storedCallDate = lastDate.Value;
-        DateTime callDateUtc = storedCallDate.Kind switch
-        {
-            DateTimeKind.Utc => storedCallDate,
-            DateTimeKind.Local => storedCallDate.ToUniversalTime(),
-            _ => DateTime.SpecifyKind(storedCallDate, DateTimeKind.Utc)
-        };
-        DateTime today = (localToday ?? DateTime.Today).Date;
-        int days = Math.Max(0, (today - callDateUtc.ToLocalTime().Date).Days);
+        int days = GetLocalCalendarDaysSince(lastDate.Value, localToday);
         LeadAgingBucket bucket = days switch
         {
             0 => LeadAgingBucket.Today,
@@ -408,6 +400,20 @@ public class ClientDatabaseService
             _ => LeadAgingBucket.FourOrMoreDays
         };
         return new LeadAging(days, bucket);
+    }
+
+    public static int GetLocalCalendarDaysSince(
+        DateTime storedUtcDate,
+        DateTime? localToday = null)
+    {
+        DateTime dateUtc = storedUtcDate.Kind switch
+        {
+            DateTimeKind.Utc => storedUtcDate,
+            DateTimeKind.Local => storedUtcDate.ToUniversalTime(),
+            _ => DateTime.SpecifyKind(storedUtcDate, DateTimeKind.Utc)
+        };
+        DateTime today = (localToday ?? DateTime.Today).Date;
+        return Math.Max(0, (today - dateUtc.ToLocalTime().Date).Days);
     }
 
     public async Task<List<Client>> GetActiveScheduledClientsAsync(
