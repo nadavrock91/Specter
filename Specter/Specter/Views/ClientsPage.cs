@@ -450,6 +450,7 @@ public class ClientsPage : LocalizedContentPage
                 FontSize = 12
             });
         }
+        details.Children.Add(new AutoArchiveNote(client));
 
         var frame = new Frame
         {
@@ -626,7 +627,8 @@ public class ClientsPage : LocalizedContentPage
         bool isNew = existing == null;
         var client = existing ?? new Client
         {
-            Username = _auth.CurrentUsername
+            Username = _auth.CurrentUsername,
+            AutoArchiveEnabled = LeadAutoArchiveService.GetPreference().EnabledForNewLeads
         };
 
         var categories = await _clientDb.GetCategoriesAsync(_auth.CurrentUsername);
@@ -759,6 +761,27 @@ public class ClientsPage : LocalizedContentPage
             PlaceholderColor = Color.FromArgb("#888")
         });
 
+        var autoArchiveLabel = new Label
+        {
+            Text = AppStrings.AutoArchiveIfNotCalled,
+            TextColor = Color.FromArgb("#AAAAAA"),
+            VerticalTextAlignment = TextAlignment.Center
+        };
+        var autoArchiveSwitch = new Switch { IsToggled = client.AutoArchiveEnabled };
+        var autoArchiveDaysLabel = new Label
+        {
+            Text = AppStrings.AutoArchiveDaysOptional,
+            TextColor = Color.FromArgb("#AAAAAA"),
+            FontSize = 13
+        };
+        var autoArchiveDaysEntry = AppLayout.KeepLeftToRight(new Entry
+        {
+            Text = client.AutoArchiveDays?.ToString() ?? "",
+            Keyboard = Keyboard.Numeric,
+            BackgroundColor = Color.FromArgb("#2A2A3E"),
+            TextColor = Colors.White
+        });
+
         var scheduledDateLabel = new Label
         {
             Text = AppStrings.ScheduledDate,
@@ -833,6 +856,13 @@ public class ClientsPage : LocalizedContentPage
                 notesEditor,
                 closingLabel,
                 closingEntry,
+                new HorizontalStackLayout
+                {
+                    Spacing = 8,
+                    Children = { autoArchiveLabel, autoArchiveSwitch }
+                },
+                autoArchiveDaysLabel,
+                autoArchiveDaysEntry,
                 scheduledDateLabel,
                 dateOffsetScroll,
                 scheduledDatePicker,
@@ -936,6 +966,8 @@ public class ClientsPage : LocalizedContentPage
             notesEditor.Placeholder = AppStrings.NotesPlaceholder;
             copyTitleToNotesBtn.Text = AppStrings.CopyTitleToNotes;
             closingLabel.Text = AppStrings.ClosingChanceLabel;
+            autoArchiveLabel.Text = AppStrings.AutoArchiveIfNotCalled;
+            autoArchiveDaysLabel.Text = AppStrings.AutoArchiveDaysOptional;
             scheduledDateLabel.Text = AppStrings.ScheduledDate;
             dateOffsetButtons[0].Text = AppStrings.Today;
             saveBtn.Text = isNew ? AppStrings.AddClientTitle : AppStrings.Save;
@@ -1014,6 +1046,18 @@ public class ClientsPage : LocalizedContentPage
                 return;
             }
             int pickerIdx = categoryPicker.SelectedIndex;
+            int? autoArchiveDays = null;
+            if (!string.IsNullOrWhiteSpace(autoArchiveDaysEntry.Text))
+            {
+                if (!int.TryParse(autoArchiveDaysEntry.Text.Trim(), out int parsedDays) || parsedDays < 0)
+                {
+                    await DisplayAlert(AppStrings.Error, AppStrings.AutoArchiveDaysError, AppStrings.Ok);
+                    return;
+                }
+                autoArchiveDays = parsedDays;
+            }
+            client.AutoArchiveEnabled = autoArchiveSwitch.IsToggled;
+            client.AutoArchiveDays = autoArchiveDays;
             client.CategoryId = (pickerIdx > 0 && pickerIdx - 1 < categories.Count)
                 ? categories[pickerIdx - 1].Id
                 : (int?)null;

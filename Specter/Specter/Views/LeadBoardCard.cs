@@ -71,6 +71,7 @@ public sealed class LeadBoardCard : Frame
                     TextColor = Color.FromArgb("#AAAAAA"),
                     FontSize = 11
                 },
+                new AutoArchiveNote(client),
                 actions
             }
         };

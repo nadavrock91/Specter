@@ -249,6 +249,7 @@ public class ExpiredClientsPage : LocalizedContentPage
                         FontSize = 13,
                         FontAttributes = FontAttributes.Bold
                     },
+                    new AutoArchiveNote(client),
                     new HorizontalStackLayout
                     {
                         Spacing = 8,

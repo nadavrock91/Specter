@@ -13,6 +13,11 @@ public class SettingsPage : LocalizedContentPage
     private readonly Label _calendarExpiryStatusLabel;
     private readonly Switch _calendarExpirySwitch;
     private readonly Entry _calendarExpiryDaysEntry;
+    private readonly Label _autoArchiveDaysLabel;
+    private readonly Entry _autoArchiveDaysEntry;
+    private readonly Label _autoArchiveNewLeadsLabel;
+    private readonly Switch _autoArchiveNewLeadsSwitch;
+    private readonly Button _applyAutoArchiveButton;
     private readonly Label _stylePresetsHeading;
     private readonly Button _addStylePresetButton;
     private readonly VerticalStackLayout _stylePresetList;
@@ -26,6 +31,8 @@ public class SettingsPage : LocalizedContentPage
     private List<AppToolbarItem> _toolbarItems = new();
     private List<ClientCategory> _categories = new();
     private bool _isCategoryActionRunning;
+    private bool _isApplyingAutoArchive;
+    private bool _isAutoArchiveDaysCommitting;
 
     public SettingsPage(
         StylePresetService stylePresets,
@@ -38,6 +45,7 @@ public class SettingsPage : LocalizedContentPage
         BackgroundColor = Color.FromArgb("#1A1A2E");
 
         var calendarExpiryPreference = CalendarLeadExpiryService.GetPreference();
+        var autoArchivePreference = LeadAutoArchiveService.GetPreference();
 
         _leadsHeading = new Label
         {
@@ -118,6 +126,60 @@ public class SettingsPage : LocalizedContentPage
             }
         };
 
+        _autoArchiveDaysLabel = new Label
+        {
+            TextColor = Colors.White,
+            FontSize = 14,
+            VerticalTextAlignment = TextAlignment.Center
+        };
+        _autoArchiveDaysEntry = AppLayout.KeepLeftToRight(new Entry
+        {
+            Text = autoArchivePreference.DefaultDays.ToString(),
+            Keyboard = Keyboard.Numeric,
+            TextColor = Colors.White,
+            BackgroundColor = Color.FromArgb("#2A2A3E"),
+            WidthRequest = 90
+        });
+        _autoArchiveDaysEntry.Completed += OnAutoArchiveDaysCommitted;
+        _autoArchiveDaysEntry.Unfocused += OnAutoArchiveDaysCommitted;
+        _autoArchiveNewLeadsLabel = new Label
+        {
+            TextColor = Colors.White,
+            FontSize = 14,
+            VerticalTextAlignment = TextAlignment.Center
+        };
+        _autoArchiveNewLeadsSwitch = new Switch
+        {
+            IsToggled = autoArchivePreference.EnabledForNewLeads
+        };
+        _autoArchiveNewLeadsSwitch.Toggled += (_, e) =>
+            LeadAutoArchiveService.SetEnabledForNewLeads(e.Value);
+        _applyAutoArchiveButton = new Button
+        {
+            BackgroundColor = Color.FromArgb("#1565C0"),
+            TextColor = Colors.White,
+            CornerRadius = 8
+        };
+        _applyAutoArchiveButton.Clicked += async (_, _) => await ApplyAutoArchiveToAllAsync();
+        var autoArchiveSection = new Frame
+        {
+            BackgroundColor = Color.FromArgb("#24243A"),
+            BorderColor = Color.FromArgb("#424242"),
+            CornerRadius = 8,
+            Padding = new Thickness(12),
+            HasShadow = false,
+            Content = new VerticalStackLayout
+            {
+                Spacing = 8,
+                Children =
+                {
+                    CreateAutoArchiveSettingRow(_autoArchiveDaysLabel, _autoArchiveDaysEntry),
+                    CreateAutoArchiveSettingRow(_autoArchiveNewLeadsLabel, _autoArchiveNewLeadsSwitch),
+                    _applyAutoArchiveButton
+                }
+            }
+        };
+
         _stylePresetsHeading = new Label
         {
             FontSize = 22,
@@ -173,6 +235,7 @@ public class SettingsPage : LocalizedContentPage
                 {
                     _leadsHeading,
                     calendarExpirySection,
+                    autoArchiveSection,
                     _toolbarHeading,
                     _toolbarList,
                     _resetToolbarButton,
@@ -201,6 +264,9 @@ public class SettingsPage : LocalizedContentPage
         Title = AppStrings.SettingsTitle;
         _leadsHeading.Text = AppStrings.LeadsSettingsHeading;
         _calendarExpiryLabel.Text = AppStrings.ExpireOverdueCalendarLeads;
+        _autoArchiveDaysLabel.Text = AppStrings.AutoArchiveDefaultDays;
+        _autoArchiveNewLeadsLabel.Text = AppStrings.AutoArchiveNewLeads;
+        _applyAutoArchiveButton.Text = AppStrings.ApplyAutoArchiveToAllActive;
         _stylePresetsHeading.Text = AppStrings.StylePresetsHeading;
         _addStylePresetButton.Text = AppStrings.AddStylePreset;
         _toolbarHeading.Text = AppStrings.ToolbarSettingsHeading;
@@ -452,6 +518,67 @@ public class SettingsPage : LocalizedContentPage
         _calendarExpiryStatusLabel.Text = preference.ExpireOverdueLeads
             ? AppStrings.CalendarLeadExpiryOn(preference.Days)
             : AppStrings.CalendarLeadExpiryOff;
+    }
+
+    private async void OnAutoArchiveDaysCommitted(object? sender, EventArgs e)
+    {
+        if (_isAutoArchiveDaysCommitting) return;
+        _isAutoArchiveDaysCommitting = true;
+        try
+        {
+            if (!int.TryParse(_autoArchiveDaysEntry.Text, out int days) || days < 0)
+            {
+                _autoArchiveDaysEntry.Text = LeadAutoArchiveService.GetPreference().DefaultDays.ToString();
+                await DisplayAlert(AppStrings.Error, AppStrings.AutoArchiveDaysError, AppStrings.Ok);
+                return;
+            }
+            LeadAutoArchiveService.SetDefaultDays(days);
+            _autoArchiveDaysEntry.Text = days.ToString();
+        }
+        finally
+        {
+            _isAutoArchiveDaysCommitting = false;
+        }
+    }
+
+    private static Grid CreateAutoArchiveSettingRow(View label, View control)
+    {
+        var row = new Grid
+        {
+            ColumnSpacing = 8,
+            ColumnDefinitions =
+            {
+                new ColumnDefinition(GridLength.Star),
+                new ColumnDefinition(GridLength.Auto)
+            }
+        };
+        row.Add(label, 0, 0);
+        row.Add(control, 1, 0);
+        return row;
+    }
+
+    private async Task ApplyAutoArchiveToAllAsync()
+    {
+        if (_isApplyingAutoArchive) return;
+        _isApplyingAutoArchive = true;
+        _applyAutoArchiveButton.IsEnabled = false;
+        try
+        {
+            var counts = await _clientDb.GetAutoArchiveApplyCountsAsync(_username);
+            bool confirmed = await DisplayAlert(
+                AppStrings.ApplyAutoArchiveToAllActive,
+                AppStrings.ApplyAutoArchiveMessage(counts.ActiveCount, counts.WouldArchive),
+                AppStrings.Confirm,
+                AppStrings.Cancel);
+            if (!confirmed) return;
+            await _clientDb.EnableAutoArchiveForAllActiveAsync(_username);
+            await _clientDb.AutoArchiveInactiveLeadsAsync(_username);
+        }
+        finally
+        {
+            _applyAutoArchiveButton.IsEnabled = true;
+            _isApplyingAutoArchive = false;
+        }
     }
 
     private async Task LoadPresetsAsync()

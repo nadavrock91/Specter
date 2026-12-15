@@ -34,6 +34,33 @@ public static class AppStrings
     public static string CalendarLeadExpiryOn(int days) => Language == AppLanguage.English
         ? $"Days: {AppLayout.FixedText(days)}"
         : $"ימים: {AppLayout.FixedText(days)}";
+    public static string AutoArchiveDefaultDays => Language == AppLanguage.English
+        ? "Auto-archive after N days without a call"
+        : "ארכוב אוטומטי לאחר N ימים ללא שיחה";
+    public static string AutoArchiveNewLeads => Language == AppLanguage.English
+        ? "Turn on auto-archive for new leads"
+        : "הפעל ארכוב אוטומטי ללידים חדשים";
+    public static string AutoArchiveIfNotCalled => Language == AppLanguage.English
+        ? "Auto-archive if not called"
+        : "ארכב אוטומטית אם לא בוצעה שיחה";
+    public static string AutoArchiveDaysOptional => Language == AppLanguage.English
+        ? "Days without a call (blank uses Settings default)"
+        : "ימים ללא שיחה (ריק משתמש בברירת המחדל שבהגדרות)";
+    public static string AutoArchiveDaysError => Language == AppLanguage.English
+        ? "Enter a whole number of days, zero or greater."
+        : "יש להזין מספר שלם של ימים, אפס או יותר.";
+    public static string ApplyAutoArchiveToAllActive => Language == AppLanguage.English
+        ? "Apply to all active leads"
+        : "החל על כל הלידים הפעילים";
+    public static string ApplyAutoArchiveMessage(int total, int due) => Language == AppLanguage.English
+        ? $"Enable auto-archive for {AppLayout.FixedText(total)} active leads? {AppLayout.FixedText(due)} would be archived immediately."
+        : $"להפעיל ארכוב אוטומטי עבור {AppLayout.FixedText(total)} לידים פעילים? {AppLayout.FixedText(due)} יועברו לארכיון מיד.";
+    public static string AutoArchiveInDays(int days) => Language == AppLanguage.English
+        ? $"Auto-archive in {AppLayout.FixedText(days)} days"
+        : $"ארכוב אוטומטי בעוד {AppLayout.FixedText(days)} ימים";
+    public static string AutoArchiveOutcome => Language == AppLanguage.English
+        ? "Auto-archived: no call"
+        : "אורכב אוטומטית: ללא שיחה";
 
     public static string ExpiredBtn => Language == AppLanguage.English
         ? " Expired"
@@ -584,6 +611,7 @@ public static class AppStrings
     };
     public static string GetArchiveOutcomeDisplay(string? outcome) => outcome switch
     {
+        ArchiveOutcomeValues.AutoNoContact => AutoArchiveOutcome,
         ArchiveOutcomeValues.Sold or ArchiveOutcomeSoldEnglish or ArchiveOutcomeSoldHebrew =>
             ArchiveOutcomeSold,
         ArchiveOutcomeValues.NotSold or ArchiveOutcomeNotSoldEnglish or ArchiveOutcomeNotSoldHebrew =>

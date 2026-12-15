@@ -21,6 +21,7 @@ public static class ArchiveOutcomeValues
     public const string NotSold = "not_sold";
     public const string NotALead = "not_a_lead";
     public const string SoldByAnother = "sold_by_another";
+    public const string AutoNoContact = "auto_no_contact";
 }
 
 public sealed record ArchiveLeadChange(
@@ -161,6 +162,12 @@ public class ClientDatabaseService
                     conn.Execute("ALTER TABLE clients ADD COLUMN ArchiveOutcome TEXT NOT NULL DEFAULT ''");
                 if (columns.Count > 0 && !columns.Any(c => c.Name == nameof(Client.LastCalledDate)))
                     conn.Execute("ALTER TABLE clients ADD COLUMN LastCalledDate TEXT");
+                if (columns.Count > 0 && !columns.Any(c => c.Name == nameof(Client.AutoArchiveEnabled)))
+                    conn.Execute("ALTER TABLE clients ADD COLUMN AutoArchiveEnabled INTEGER NOT NULL DEFAULT 0");
+                if (columns.Count > 0 && !columns.Any(c => c.Name == nameof(Client.AutoArchiveDays)))
+                    conn.Execute("ALTER TABLE clients ADD COLUMN AutoArchiveDays INTEGER");
+                if (columns.Count > 0 && !columns.Any(c => c.Name == nameof(Client.AutoArchiveResetAt)))
+                    conn.Execute("ALTER TABLE clients ADD COLUMN AutoArchiveResetAt TEXT");
                 if (columns.Count > 0 && !columns.Any(c => c.Name == nameof(Client.SaleConducs)))
                     conn.Execute("ALTER TABLE clients ADD COLUMN SaleConducs TEXT NOT NULL DEFAULT ''");
                 var checklistColumns = conn.GetTableInfo("shift_checklist_items");
@@ -375,12 +382,16 @@ public class ClientDatabaseService
 
     public static LeadAging GetLeadAging(
         Client client,
-        DateTime? localToday = null)
+        DateTime? localToday = null,
+        DateTime? resetAtUtc = null)
     {
-        if (!client.LastCalledDate.HasValue)
+        DateTime? lastDate = client.LastCalledDate;
+        if (resetAtUtc.HasValue && (!lastDate.HasValue || resetAtUtc.Value > lastDate.Value))
+            lastDate = resetAtUtc;
+        if (!lastDate.HasValue)
             return new LeadAging(null, LeadAgingBucket.FourOrMoreDays);
 
-        DateTime storedCallDate = client.LastCalledDate.Value;
+        DateTime storedCallDate = lastDate.Value;
         DateTime callDateUtc = storedCallDate.Kind switch
         {
             DateTimeKind.Utc => storedCallDate,
@@ -477,6 +488,52 @@ public class ClientDatabaseService
         return toExpire.Count;
     }
 
+    public async Task<(int ActiveCount, int WouldArchive)> GetAutoArchiveApplyCountsAsync(string username)
+    {
+        var conn = await GetConnectionAsync();
+        var active = await conn.Table<Client>()
+            .Where(c => c.Username == username && !c.IsArchived && !c.IsExpired && c.LookoutId == null)
+            .ToListAsync();
+        var preference = LeadAutoArchiveService.GetPreference();
+        int due = active.Count(client =>
+            (GetLeadAging(client, resetAtUtc: client.AutoArchiveResetAt).DaysSinceCall ?? int.MaxValue) >=
+            LeadAutoArchiveService.GetDays(client, preference));
+        return (active.Count, due);
+    }
+
+    public async Task<int> EnableAutoArchiveForAllActiveAsync(string username)
+    {
+        var conn = await GetConnectionAsync();
+        return await conn.ExecuteAsync(
+            "UPDATE clients SET AutoArchiveEnabled = 1, UpdatedAt = ? WHERE Username = ? AND IsArchived = 0 AND IsExpired = 0 AND LookoutId IS NULL",
+            DateTime.UtcNow, username);
+    }
+
+    public async Task<int> AutoArchiveInactiveLeadsAsync(string username, DateTime? localToday = null)
+    {
+        var conn = await GetConnectionAsync();
+        var preference = LeadAutoArchiveService.GetPreference();
+        int archived = 0;
+        DateTime today = (localToday ?? DateTime.Today).Date;
+        DateTime changedAt = DateTime.UtcNow;
+        await conn.RunInTransactionAsync(database =>
+        {
+            var candidates = database.Table<Client>()
+                .Where(c => c.Username == username && !c.IsArchived && c.LookoutId == null && c.AutoArchiveEnabled)
+                .ToList();
+            foreach (var client in candidates)
+            {
+                int? days = GetLeadAging(client, today, client.AutoArchiveResetAt).DaysSinceCall;
+                if ((days ?? int.MaxValue) < LeadAutoArchiveService.GetDays(client, preference)) continue;
+                ApplyArchiveChange(database,
+                    new ArchiveLeadChange(client, false, ArchiveOutcomeValues.AutoNoContact, ""),
+                    changedAt);
+                archived++;
+            }
+        });
+        return archived;
+    }
+
     public async Task ArchiveClientAsync(int id, string username, string outcome)
     {
         var conn = await GetConnectionAsync();
@@ -503,31 +560,7 @@ public class ClientDatabaseService
         await conn.RunInTransactionAsync(database =>
         {
             foreach (var change in changes)
-            {
-                if (change.Called)
-                {
-                    LogCallAttempt(database, change.Client.Id, change.Client.Username, changedAt);
-                    _points.RecordAction(
-                        database,
-                        change.Client.Username,
-                        PointActionCodes.CallAttempt,
-                        change.Client.Id,
-                        changedAt);
-                }
-
-                int updated = database.Execute(
-                    "UPDATE clients SET IsArchived = 1, ArchivedAt = ?, IsExpired = 0, ExpiredAt = NULL, LookoutId = NULL, LookoutAddedAt = NULL, LookoutNote = '', ScheduledDate = NULL, ArchiveOutcome = ?, SaleConducs = ?, UpdatedAt = ? WHERE Id = ? AND Username = ?",
-                    changedAt,
-                    change.Outcome,
-                    change.Outcome == ArchiveOutcomeValues.Sold
-                        ? change.Conducts.Trim()
-                        : "",
-                    changedAt,
-                    change.Client.Id,
-                    change.Client.Username);
-                if (updated != 1)
-                    throw new InvalidOperationException("The client no longer exists.");
-            }
+                ApplyArchiveChange(database, change, changedAt);
         });
 
         foreach (string username in changes.Where(change => change.Called)
@@ -558,6 +591,23 @@ public class ClientDatabaseService
                 : "";
             change.Client.UpdatedAt = changedAt;
         }
+    }
+
+    private void ApplyArchiveChange(SQLiteConnection database, ArchiveLeadChange change, DateTime changedAt)
+    {
+        if (change.Called)
+        {
+            LogCallAttempt(database, change.Client.Id, change.Client.Username, changedAt);
+            _points.RecordAction(database, change.Client.Username,
+                PointActionCodes.CallAttempt, change.Client.Id, changedAt);
+        }
+        int updated = database.Execute(
+            "UPDATE clients SET IsArchived = 1, ArchivedAt = ?, IsExpired = 0, ExpiredAt = NULL, LookoutId = NULL, LookoutAddedAt = NULL, LookoutNote = '', ScheduledDate = NULL, ArchiveOutcome = ?, SaleConducs = ?, UpdatedAt = ? WHERE Id = ? AND Username = ? AND IsArchived = 0",
+            changedAt, change.Outcome,
+            change.Outcome == ArchiveOutcomeValues.Sold ? change.Conducts.Trim() : "",
+            changedAt, change.Client.Id, change.Client.Username);
+        if (updated != 1)
+            throw new InvalidOperationException("The client no longer exists or is archived.");
     }
 
     public async Task PostponeLeadsAsync(IReadOnlyList<PostponeLeadChange> changes)
@@ -619,9 +669,10 @@ public class ClientDatabaseService
     public async Task RestoreClientAsync(int id, string username, DateTime scheduledDate)
     {
         var conn = await GetConnectionAsync();
+        DateTime restoredAt = DateTime.UtcNow;
         await conn.ExecuteAsync(
-            "UPDATE clients SET IsArchived = 0, ArchivedAt = NULL, IsExpired = 0, ExpiredAt = NULL, LookoutId = NULL, LookoutAddedAt = NULL, LookoutNote = '', ArchiveOutcome = '', ScheduledDate = ?, SaleConducs = '', UpdatedAt = ? WHERE Id = ? AND Username = ?",
-            scheduledDate.Date, DateTime.UtcNow, id, username);
+            "UPDATE clients SET IsArchived = 0, ArchivedAt = NULL, IsExpired = 0, ExpiredAt = NULL, LookoutId = NULL, LookoutAddedAt = NULL, LookoutNote = '', ArchiveOutcome = '', ScheduledDate = ?, SaleConducs = '', AutoArchiveResetAt = ?, UpdatedAt = ? WHERE Id = ? AND Username = ?",
+            scheduledDate.Date, restoredAt, restoredAt, id, username);
     }
 
     public async Task RestoreExpiredClientAsync(
@@ -1154,9 +1205,10 @@ public class ClientDatabaseService
         }
         // Editing a stale form must never overwrite a separately recorded attempt.
         return await conn.ExecuteAsync(
-            "UPDATE clients SET Title = ?, Name = ?, PhoneNumber = ?, ClientNumber = ?, Notes = ?, ScheduledDate = ?, ClosingChance = ?, CategoryId = ?, UpdatedAt = ? WHERE Id = ? AND Username = ?",
+            "UPDATE clients SET Title = ?, Name = ?, PhoneNumber = ?, ClientNumber = ?, Notes = ?, ScheduledDate = ?, ClosingChance = ?, CategoryId = ?, AutoArchiveEnabled = ?, AutoArchiveDays = ?, UpdatedAt = ? WHERE Id = ? AND Username = ?",
             client.Title, client.Name, client.PhoneNumber, client.ClientNumber, client.Notes,
-            client.ScheduledDate, client.ClosingChance, client.CategoryId, client.UpdatedAt, client.Id, client.Username);
+            client.ScheduledDate, client.ClosingChance, client.CategoryId,
+            client.AutoArchiveEnabled, client.AutoArchiveDays, client.UpdatedAt, client.Id, client.Username);
     }
 
     public async Task<int> LogCallAttemptAsync(int clientId, string username)

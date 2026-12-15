@@ -636,6 +636,8 @@ public class HomePage : LocalizedContentPage
         }
         await _clientDb.ExpireOverdueLeadsAsync(
             _authService.CurrentUsername ?? "");
+        await _clientDb.AutoArchiveInactiveLeadsAsync(
+            _authService.CurrentUsername ?? "");
         await _backup.AutoBackupAsync("login");
         await RefreshHomeDataAsync();
     }

@@ -44,11 +44,13 @@ public class StatsPage : LocalizedContentPage
         _contentLayout.Children.Clear();
 
         int total = clients.Count;
-        int sold = clients.Count(IsSold);
-        int truePositives = clients.Count(client => IsPredictedSale(client) && IsSold(client));
-        int falsePositives = clients.Count(client => IsPredictedSale(client) && !IsSold(client));
-        int trueNegatives = clients.Count(client => !IsPredictedSale(client) && !IsSold(client));
-        int falseNegatives = clients.Count(client => !IsPredictedSale(client) && IsSold(client));
+        var decidedClients = clients.Where(client =>
+            client.ArchiveOutcome != ArchiveOutcomeValues.AutoNoContact).ToList();
+        int sold = decidedClients.Count(IsSold);
+        int truePositives = decidedClients.Count(client => IsPredictedSale(client) && IsSold(client));
+        int falsePositives = decidedClients.Count(client => IsPredictedSale(client) && !IsSold(client));
+        int trueNegatives = decidedClients.Count(client => !IsPredictedSale(client) && !IsSold(client));
+        int falseNegatives = decidedClients.Count(client => !IsPredictedSale(client) && IsSold(client));
         int correctPredictions = truePositives + trueNegatives;
 
         _contentLayout.Children.Add(CreateSectionTitle(
@@ -56,8 +58,8 @@ public class StatsPage : LocalizedContentPage
 
         var overallGrid = CreateStatsGrid();
         AddStatRow(overallGrid, AppStrings.TotalArchivedLeads, total.ToString());
-        AddStatRow(overallGrid, AppStrings.TotalSold, $"{sold} ({Percent(sold, total)})");
-        AddStatRow(overallGrid, AppStrings.Accuracy, Percent(correctPredictions, total));
+        AddStatRow(overallGrid, AppStrings.TotalSold, $"{sold} ({Percent(sold, decidedClients.Count)})");
+        AddStatRow(overallGrid, AppStrings.Accuracy, Percent(correctPredictions, decidedClients.Count));
         AddStatRow(overallGrid, AppStrings.TruePositives, truePositives.ToString());
         AddStatRow(overallGrid, AppStrings.FalsePositives, falsePositives.ToString());
         AddStatRow(overallGrid, AppStrings.TrueNegatives, trueNegatives.ToString());
@@ -82,7 +84,8 @@ public class StatsPage : LocalizedContentPage
 
             foreach (var monthGroup in monthlyGroups)
             {
-                var monthClients = monthGroup.ToList();
+                var monthClients = monthGroup.Where(client =>
+                    client.ArchiveOutcome != ArchiveOutcomeValues.AutoNoContact).ToList();
                 int monthSold = monthClients.Count(IsSold);
                 int monthNotSold = monthClients.Count - monthSold;
                 var monthDate = new DateTime(
@@ -163,7 +166,7 @@ public class StatsPage : LocalizedContentPage
 
         foreach (var range in ranges)
         {
-            var clientsInRange = clients.Where(client =>
+            var clientsInRange = decidedClients.Where(client =>
                 client.ClosingChance >= range.Minimum &&
                 client.ClosingChance <= range.Maximum).ToList();
             if (clientsInRange.Count == 0) continue;

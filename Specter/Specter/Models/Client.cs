@@ -26,6 +26,9 @@ public class Client
     public string SaleConducs { get; set; } = "";
     public int CallAttemptCount { get; set; } = 0;
     public DateTime? LastCalledDate { get; set; } = null;
+    public bool AutoArchiveEnabled { get; set; } = false;
+    public int? AutoArchiveDays { get; set; } = null;
+    public DateTime? AutoArchiveResetAt { get; set; } = null;
     public int? CategoryId { get; set; } = null;
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
     public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;

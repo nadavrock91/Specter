@@ -179,6 +179,7 @@ public class CalendarPage : LocalizedContentPage
         ClearMonthCells();
 
         await _clientDb.ExpireOverdueLeadsAsync(_username);
+        await _clientDb.AutoArchiveInactiveLeadsAsync(_username);
         await RefreshLeadStatsAsync();
         DateTime monthToLoad = _displayedMonth;
         _monthLabel.Text = FormatMonth(monthToLoad);
@@ -384,7 +385,10 @@ public class CalendarPage : LocalizedContentPage
                 if (_isClosing) return;
                 _selectionBar.ClearSelection(renderCards: false);
                 if (runExpiryCheck)
+                {
                     await _clientDb.ExpireOverdueLeadsAsync(_username);
+                    await _clientDb.AutoArchiveInactiveLeadsAsync(_username);
+                }
 
                 _clients = (await _clientDb.GetActiveScheduledClientsAsync(
                     _username, _date, _date))
@@ -479,6 +483,7 @@ public class CalendarPage : LocalizedContentPage
                 Text = client.Notes,
                 TextColor = Color.FromArgb("#CCCCCC")
             });
+            content.Children.Add(new AutoArchiveNote(client));
 
             var archiveButton = CreateCardActionButton(AppStrings.Archive);
             archiveButton.Clicked += async (_, _) =>

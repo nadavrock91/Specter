@@ -43,6 +43,7 @@
     <Compile Include="..\Specter\Services\DatabaseService.cs" Link="Services\DatabaseService.cs" />
     <Compile Include="..\Specter\Services\EncryptedDatabaseBackup.cs" Link="Services\EncryptedDatabaseBackup.cs" />
     <Compile Include="..\Specter\Services\ISpecterDataPathProvider.cs" Link="Services\ISpecterDataPathProvider.cs" />
+    <Compile Include="..\Specter\Services\LeadAutoArchiveService.cs" Link="Services\LeadAutoArchiveService.cs" />
     <Compile Include="..\Specter\Services\LoginControlStyles.cs" Link="Services\LoginControlStyles.cs" />
     <Compile Include="..\Specter\Services\ObjectionSearch.cs" Link="Services\ObjectionSearch.cs" />
     <Compile Include="..\Specter\Services\PointsService.cs" Link="Services\PointsService.cs" />
