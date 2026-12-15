@@ -10,22 +10,6 @@ public static class LoginControlStyles
             handler.PlatformView.SelectionHighlightColor =
                 new Microsoft.UI.Xaml.Media.SolidColorBrush(Microsoft.UI.Colors.White);
         });
-        Microsoft.Maui.Handlers.CheckBoxHandler.Mapper.AppendToMapping("VisibleCheckMark", (handler, _) =>
-        {
-            var border = new Microsoft.UI.Xaml.Media.SolidColorBrush(
-                Microsoft.UI.ColorHelper.FromArgb(255, 87, 166, 255));
-            var fill = new Microsoft.UI.Xaml.Media.SolidColorBrush(
-                Microsoft.UI.ColorHelper.FromArgb(255, 87, 166, 255));
-            var tick = new Microsoft.UI.Xaml.Media.SolidColorBrush(
-                Microsoft.UI.ColorHelper.FromArgb(255, 17, 24, 39));
-            var resources = handler.PlatformView.Resources;
-            resources["CheckBoxCheckBackgroundStrokeUnchecked"] = border;
-            resources["CheckBoxCheckBackgroundStrokeUncheckedPointerOver"] = border;
-            resources["CheckBoxCheckBackgroundFillChecked"] = fill;
-            resources["CheckBoxCheckBackgroundFillCheckedPointerOver"] = fill;
-            resources["CheckBoxCheckGlyphForegroundChecked"] = tick;
-            resources["CheckBoxCheckGlyphForegroundCheckedPointerOver"] = tick;
-        });
 #endif
     }
 
@@ -45,7 +29,7 @@ public static class LoginControlStyles
         {
             Setters =
             {
-                new Setter { Property = CheckBox.ColorProperty, Value = Color.FromArgb("#57A6FF") },
+                new Setter { Property = CheckBox.ColorProperty, Value = Color.FromArgb("#2563EB") },
                 new Setter { Property = CheckBox.BackgroundColorProperty, Value = Color.FromArgb("#303044") }
             }
         });
