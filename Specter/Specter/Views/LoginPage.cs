@@ -138,6 +138,10 @@ public class LoginPage : LocalizedContentPage
             if (await _auth.TryRestoreSessionAsync())
                 await Shell.Current.GoToAsync("//home");
         }
+        catch (DatabaseAccessException ex)
+        {
+            ShowError(AppStrings.DatabaseError(ex.Message));
+        }
         catch (Exception ex)
         {
             ShowError(AppStrings.SessionRestoreFailed(ex.Message));
@@ -197,6 +201,10 @@ public class LoginPage : LocalizedContentPage
         {
             if (await action())
                 await Shell.Current.GoToAsync("//home");
+        }
+        catch (DatabaseAccessException ex)
+        {
+            ShowError(AppStrings.DatabaseError(ex.Message));
         }
         catch (Exception ex)
         {

@@ -3,6 +3,13 @@ using Specter.Models;
 
 namespace Specter.Services;
 
+public enum LoginFailureKind
+{
+    None,
+    InvalidCredentials,
+    WrongDatabasePassword
+}
+
 public class AuthService
 {
     public const string SessionUserKey = "specter_session_user";
@@ -23,6 +30,7 @@ public class AuthService
     public bool IsLoggedIn => _currentUser != null;
     public string CurrentUsername => _currentUser?.Username ?? "";
     public string LastRegisterError => _lastRegisterError;
+    public LoginFailureKind LastLoginFailure { get; private set; }
 
     public async Task<bool> RegisterAsync(string username, string password)
     {
@@ -82,6 +90,7 @@ public class AuthService
 
     public async Task<bool> LoginAsync(string username, string password)
     {
+        LastLoginFailure = LoginFailureKind.None;
         username = username?.Trim().ToLowerInvariant() ?? "";
 
         if (_db.HasPassword && _db.GetDbPassword() != password)
@@ -89,7 +98,10 @@ public class AuthService
 
         bool canOpen = await _db.TryOpenWithPasswordAsync(password);
         if (!canOpen)
+        {
+            LastLoginFailure = LoginFailureKind.WrongDatabasePassword;
             return false;
+        }
 
         _db.SetPassword(password);
         _clientDb.SetPassword(password);
@@ -104,7 +116,27 @@ public class AuthService
             !PasswordHasher.Verify(password, salt, hash))
         {
             await _db.CloseConnectionAndClearPasswordAsync();
+            LastLoginFailure = LoginFailureKind.InvalidCredentials;
             return false;
+        }
+
+        try
+        {
+            if (!await _clientDb.TryOpenWithPasswordAsync(password))
+            {
+                await _db.CloseConnectionAndClearPasswordAsync();
+                await _clientDb.CloseAndClearAsync();
+                LastLoginFailure = LoginFailureKind.WrongDatabasePassword;
+                return false;
+            }
+
+            await _clientDb.GetConnectionAsync();
+        }
+        catch
+        {
+            await _db.CloseConnectionAndClearPasswordAsync();
+            await _clientDb.CloseAndClearAsync();
+            throw;
         }
 
         _currentUser = user;
@@ -139,8 +171,12 @@ public class AuthService
                 return true;
 
             await _db.CloseConnectionAndClearPasswordAsync();
-            SecureStorage.Remove(SessionUserKey);
-            SecureStorage.Remove(SessionPasswordKey);
+            await _clientDb.CloseAndClearAsync();
+            if (LastLoginFailure == LoginFailureKind.WrongDatabasePassword)
+            {
+                SecureStorage.Remove(SessionUserKey);
+                SecureStorage.Remove(SessionPasswordKey);
+            }
             return false;
         }
         catch (Exception ex)
@@ -148,9 +184,8 @@ public class AuthService
             System.Diagnostics.Debug.WriteLine(
                 $"[Auth.Restore] Failed: {ex.GetType().FullName}: {ex.Message}");
             await _db.CloseConnectionAndClearPasswordAsync();
-            SecureStorage.Remove(SessionUserKey);
-            SecureStorage.Remove(SessionPasswordKey);
-            return false;
+            await _clientDb.CloseAndClearAsync();
+            throw;
         }
     }
 }

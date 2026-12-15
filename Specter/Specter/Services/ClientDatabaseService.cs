@@ -60,6 +60,26 @@ public class ClientDatabaseService
         _dbPassword = password;
     }
 
+    public async Task<bool> TryOpenWithPasswordAsync(string password)
+    {
+        if (!File.Exists(DatabasePath))
+        {
+            if (_paths.AllowDatabaseCreation)
+                return true;
+
+            var exception = new FileNotFoundException(
+                AppStrings.OperationalDatabaseNotFound,
+                DatabasePath);
+            System.Diagnostics.Debug.WriteLine(
+                $"[Database.PasswordCheck] specter_clients.db: {exception.Message}");
+            throw new DatabaseAccessException(exception.Message, exception);
+        }
+
+        return await SQLiteConnectionSetup.CheckPasswordAsync(
+            DatabasePath,
+            password);
+    }
+
     public async Task CloseAndClearAsync()
     {
         await CloseConnectionAsync();
@@ -178,6 +198,27 @@ public class ClientDatabaseService
                     "UPDATE clients SET LastCalledDate = CreatedAt WHERE LastCalledDate IS NULL AND CreatedAt IS NOT NULL");
             });
             _isInitialized = true;
+        }
+        catch (Exception exception)
+        {
+            System.Diagnostics.Debug.WriteLine(
+                $"[Database.Initialize] specter_clients.db: " +
+                $"{exception.GetType().FullName}: {exception.Message}");
+            if (_db != null)
+            {
+                try { await _db.CloseAsync(); }
+                catch (Exception closeException)
+                {
+                    System.Diagnostics.Debug.WriteLine(
+                        $"[Database.Initialize.Close] specter_clients.db: " +
+                        $"{closeException.GetType().FullName}: {closeException.Message}");
+                }
+            }
+            _db = null;
+            _isInitialized = false;
+            if (exception is DatabaseAccessException)
+                throw;
+            throw new DatabaseAccessException(exception.Message, exception);
         }
         finally
         {

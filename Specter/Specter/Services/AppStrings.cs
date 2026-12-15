@@ -510,6 +510,15 @@ public static class AppStrings
     public static string BackupFailed    => Language == AppLanguage.English ? "Backup Failed"     : "הגיבוי נכשל";
     public static string InvalidLogin    => Language == AppLanguage.English
         ? "Invalid username or password." : "שם המשתמש או הסיסמה שגויים.";
+    public static string DatabaseError(string exceptionMessage) => Language == AppLanguage.English
+        ? $"Database error: {exceptionMessage}"
+        : $"שגיאת מסד נתונים: {exceptionMessage}";
+    public static string AccountDatabaseNotFound => Language == AppLanguage.English
+        ? "The account database was not found."
+        : "מסד הנתונים של החשבון לא נמצא.";
+    public static string OperationalDatabaseNotFound => Language == AppLanguage.English
+        ? "The operational database was not found."
+        : "מסד הנתונים התפעולי לא נמצא.";
     public static string RegistrationLoginFailed => Language == AppLanguage.English
         ? "Registration succeeded, but login failed." : "ההרשמה הצליחה, אך הכניסה נכשלה.";
     public static string SessionRestoreFailed(string exceptionMessage) => Language == AppLanguage.English

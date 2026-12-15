@@ -30,25 +30,21 @@ public class DatabaseService
     public async Task<bool> TryOpenWithPasswordAsync(string password)
     {
         if (!File.Exists(DatabasePath))
-            return _paths.AllowDatabaseCreation;
+        {
+            if (_paths.AllowDatabaseCreation)
+                return true;
 
-        try
-        {
-            var options = new SQLiteConnectionString(
-                DatabasePath,
-                storeDateTimeAsTicks: false,
-                key: password);
-            var testConn = new SQLiteAsyncConnection(options);
-            await SQLiteConnectionSetup.ConfigureAsync(testConn);
-            await testConn.ExecuteScalarAsync<int>(
-                "SELECT count(*) FROM sqlite_master");
-            await testConn.CloseAsync();
-            return true;
+            var exception = new FileNotFoundException(
+                AppStrings.AccountDatabaseNotFound,
+                DatabasePath);
+            System.Diagnostics.Debug.WriteLine(
+                $"[Database.PasswordCheck] specter.db: {exception.Message}");
+            throw new DatabaseAccessException(exception.Message, exception);
         }
-        catch
-        {
-            return false;
-        }
+
+        return await SQLiteConnectionSetup.CheckPasswordAsync(
+            DatabasePath,
+            password);
     }
 
     public async Task CloseConnectionAndClearPasswordAsync()
@@ -114,6 +110,27 @@ public class DatabaseService
                     database.Execute("ALTER TABLE users ADD COLUMN CreatedAt TEXT");
             });
             _isInitialized = true;
+        }
+        catch (Exception exception)
+        {
+            System.Diagnostics.Debug.WriteLine(
+                $"[Database.Initialize] specter.db: " +
+                $"{exception.GetType().FullName}: {exception.Message}");
+            if (_db != null)
+            {
+                try { await _db.CloseAsync(); }
+                catch (Exception closeException)
+                {
+                    System.Diagnostics.Debug.WriteLine(
+                        $"[Database.Initialize.Close] specter.db: " +
+                        $"{closeException.GetType().FullName}: {closeException.Message}");
+                }
+            }
+            _db = null;
+            _isInitialized = false;
+            if (exception is DatabaseAccessException)
+                throw;
+            throw new DatabaseAccessException(exception.Message, exception);
         }
         finally
         {

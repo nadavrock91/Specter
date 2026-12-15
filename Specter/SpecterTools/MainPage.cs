@@ -13,6 +13,7 @@ public sealed class MainPage : ContentPage
     private Label? _pointsLabel;
     private Label? _callsLabel;
     private Button? _quickCallButton;
+    private Label? _loginStatusLabel;
     private FileSystemWatcher? _languageWatcher;
     private bool _busy;
     private bool _restoreAttempted;
@@ -40,9 +41,24 @@ public sealed class MainPage : ContentPage
         if (_locations.IsResolved && !_auth.IsLoggedIn && !_restoreAttempted)
         {
             _restoreAttempted = true;
-            if (Preferences.Get(RememberPreferenceKey, false) &&
-                await _auth.TryRestoreSessionAsync())
+            try
+            {
+                if (Preferences.Get(RememberPreferenceKey, false) &&
+                    await _auth.TryRestoreSessionAsync())
+                    Rebuild();
+            }
+            catch (DatabaseAccessException exception)
+            {
                 Rebuild();
+                if (_loginStatusLabel != null)
+                    _loginStatusLabel.Text = AppStrings.DatabaseError(exception.Message);
+            }
+            catch (Exception exception)
+            {
+                Rebuild();
+                if (_loginStatusLabel != null)
+                    _loginStatusLabel.Text = AppStrings.ToolsError(exception.Message);
+            }
         }
         await RefreshFromExternalAsync();
     }
@@ -117,6 +133,7 @@ public sealed class MainPage : ContentPage
         };
         var remember = new CheckBox { IsChecked = Preferences.Get(RememberPreferenceKey, false) };
         var status = new Label { TextColor = Color.FromArgb("#FCA5A5") };
+        _loginStatusLabel = status;
         var login = Button(AppStrings.ToolsLogin);
         login.Clicked += async (_, _) =>
         {
@@ -144,6 +161,10 @@ public sealed class MainPage : ContentPage
                 }
                 Rebuild();
                 await RefreshTotalsAsync();
+            }
+            catch (DatabaseAccessException exception)
+            {
+                status.Text = AppStrings.DatabaseError(exception.Message);
             }
             catch (Exception exception)
             {
