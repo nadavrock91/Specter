@@ -78,6 +78,15 @@ public sealed class AppToolbar : ContentView
                 continue;
             }
 
+            if (item.Destination == AppToolbarDestination.QuickCall)
+            {
+                var quickCallButton = CreateButton(AppStrings.QuickCallAction);
+                quickCallButton.Clicked += async (_, _) => await RunActionAsync(
+                    _navigation.LogQuickCallAsync);
+                _buttonRow.Children.Add(quickCallButton);
+                continue;
+            }
+
             AddDestinationButton(
                 AppStrings.ToolbarDestination(item.Code),
                 item.Destination);

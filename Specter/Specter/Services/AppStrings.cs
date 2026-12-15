@@ -330,6 +330,62 @@ public static class AppStrings
         : $"למחוק את {name}? {usageCount} פריטי רשימה או כפתורי משמרת משתמשים בו ויחזרו למראה הרגיל.";
     public static string Welcome(string user) => Language == AppLanguage.English
         ? $"Welcome, {user}" : $"ברוך הבא, {user}";
+    public static string PointsTitle => Language == AppLanguage.English ? "Points" : "נקודות";
+    public static string PointsToolbarLabel => PointsTitle;
+    public static string QuickCallAction => Language == AppLanguage.English ? "+1 Call" : "+1 שיחה";
+    public static string TodaysPoints(int points) => Language == AppLanguage.English
+        ? $"Today's points: {AppLayout.FixedText(points)}"
+        : $"הנקודות היום: {AppLayout.FixedText(points)}";
+    public static string YesterdaysPoints(int points) => Language == AppLanguage.English
+        ? $"Yesterday: {AppLayout.FixedText(points)}"
+        : $"אתמול: {AppLayout.FixedText(points)}";
+    public static string MonthPointsAverage(double average) => Language == AppLanguage.English
+        ? $"This month's daily average: {AppLayout.FixedText(average.ToString("0.0"))}"
+        : $"ממוצע יומי החודש: {AppLayout.FixedText(average.ToString("0.0"))}";
+    public static string OpenPoints => Language == AppLanguage.English ? "Open points" : "פתח נקודות";
+    public static string PointHistory => Language == AppLanguage.English ? "Point history" : "היסטוריית נקודות";
+    public static string PointRangeThirtyDays => Language == AppLanguage.English ? "30 days" : "30 ימים";
+    public static string PointRangeNinetyDays => Language == AppLanguage.English ? "90 days" : "90 ימים";
+    public static string PointRangeTwelveMonths => Language == AppLanguage.English ? "12 months" : "12 חודשים";
+    public static string MonthlyPointAverages => Language == AppLanguage.English ? "Monthly averages" : "ממוצעים חודשיים";
+    public static string Month => Language == AppLanguage.English ? "Month" : "חודש";
+    public static string TotalPoints => Language == AppLanguage.English ? "Total" : "סך הכול";
+    public static string ActiveDays => Language == AppLanguage.English ? "Active days" : "ימים פעילים";
+    public static string AverageActiveDay => Language == AppLanguage.English ? "Avg / active day" : "ממוצע ליום פעיל";
+    public static string AverageCalendarDay => Language == AppLanguage.English ? "Avg / calendar day" : "ממוצע ליום קלנדרי";
+    public static string NoPointHistory => Language == AppLanguage.English ? "No point history yet." : "אין עדיין היסטוריית נקודות.";
+    public static string ScoringVersions => Language == AppLanguage.English ? "Scoring" : "ניקוד";
+    public static string NewScoringVersion => Language == AppLanguage.English ? "New version" : "גרסה חדשה";
+    public static string CallAttemptPointsPrompt => Language == AppLanguage.English ? "Points per call attempt" : "נקודות לכל ניסיון שיחה";
+    public static string ScoringNotePrompt => Language == AppLanguage.English ? "Version note" : "הערה לגרסה";
+    public static string PointsMustBeNumber => Language == AppLanguage.English ? "Points must be a whole number." : "הנקודות חייבות להיות מספר שלם.";
+    public static string DefaultScoringVersion => Language == AppLanguage.English ? "Default scoring" : "ניקוד ברירת מחדל";
+    public static string ScoringVersionTitle(int version, bool active) => Language == AppLanguage.English
+        ? $"Version {AppLayout.FixedText(version)}{(active ? " — Active" : "")}"
+        : $"גרסה {AppLayout.FixedText(version)}{(active ? " — פעילה" : "")}";
+    public static string ScoringVersionDate(DateTime date) => Language == AppLanguage.English
+        ? $"Created: {AppLayout.FixedText(date.ToString("g"))}"
+        : $"נוצרה: {AppLayout.FixedText(date.ToString("g"))}";
+    public static string ScoringRule(string actionCode, int points) => actionCode switch
+    {
+        PointActionCodes.CallAttempt => Language == AppLanguage.English
+            ? $"Call attempt: {AppLayout.FixedText(points)} points"
+            : $"ניסיון שיחה: {AppLayout.FixedText(points)} נקודות",
+        _ => $"{actionCode}: {AppLayout.FixedText(points)}"
+    };
+    public static string RevertScoringVersion => Language == AppLanguage.English ? "Revert to this version" : "חזור לגרסה הזאת";
+    public static string Revert => Language == AppLanguage.English ? "Revert" : "חזור";
+    public static string ConfirmScoringRevert(int version) => Language == AppLanguage.English
+        ? $"Create a new active version using the rules from version {AppLayout.FixedText(version)}?"
+        : $"ליצור גרסה פעילה חדשה עם הכללים של גרסה {AppLayout.FixedText(version)}?";
+    public static string ScoringRevertedFrom(int version) => Language == AppLanguage.English
+        ? $"Reverted from version {AppLayout.FixedText(version)}"
+        : $"חזרה מגרסה {AppLayout.FixedText(version)}";
+    public static string RecalculatePointHistory => Language == AppLanguage.English ? "Recalculate history" : "חשב מחדש את ההיסטוריה";
+    public static string Recalculate => Language == AppLanguage.English ? "Recalculate" : "חשב מחדש";
+    public static string ConfirmPointRecalculation(int version, int before, int after) => Language == AppLanguage.English
+        ? $"Re-score all past events with version {AppLayout.FixedText(version)}? Total changes from {AppLayout.FixedText(before)} to {AppLayout.FixedText(after)}."
+        : $"לחשב מחדש את כל האירועים לפי גרסה {AppLayout.FixedText(version)}? הסך ישתנה מ-{AppLayout.FixedText(before)} ל-{AppLayout.FixedText(after)}.";
     public static string TodaysQueue => Language == AppLanguage.English ? "Today's queue" : "התור של היום";
     public static string QueueToolbarLabel => Language == AppLanguage.English ? "Queue" : "תור";
     public static string TodaysQueueCount(int count) => Language == AppLanguage.English
@@ -384,6 +440,8 @@ public static class AppStrings
         AppToolbarConfiguration.ClientsCode => ClientsTitle,
         AppToolbarConfiguration.CalendarCode => CalendarTitle,
         AppToolbarConfiguration.QueueCode => QueueToolbarLabel,
+        AppToolbarConfiguration.PointsCode => PointsToolbarLabel,
+        AppToolbarConfiguration.QuickCallCode => QuickCallAction,
         AppToolbarConfiguration.LogObjectionsCode => LogObjectionsButton,
         AppToolbarConfiguration.ObjectionsCode => ObjectionsButton,
         AppToolbarConfiguration.ShiftChecklistCode => ToolbarChecklist,

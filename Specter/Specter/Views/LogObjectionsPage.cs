@@ -47,6 +47,7 @@ public class LogObjectionsPage : LocalizedContentPage
     private string? _selectedOutcome;
     private bool _updatingPickers;
     private bool _showSavedStatus;
+    private bool _isSavingCall;
 
     public LogObjectionsPage(ClientDatabaseService clientDb, string username)
     {
@@ -424,17 +425,27 @@ public class LogObjectionsPage : LocalizedContentPage
 
     private async Task SaveCallAsync()
     {
-        if (_pending.Count == 0) return;
-        await _clientDb.SaveObjectionCallAsync(
-            _username,
-            _selectedCategoryId,
-            _linkedClient?.Id,
-            _pending.Select(pending => new PendingObjectionEvent(
-                pending.Objection.Id,
-                pending.Response.Id,
-                pending.Outcome,
-                pending.Response.Text)).ToList());
-        ResetForNextCall();
+        if (_pending.Count == 0 || _isSavingCall) return;
+        _isSavingCall = true;
+        _saveCallButton.IsEnabled = false;
+        try
+        {
+            await _clientDb.SaveObjectionCallAsync(
+                _username,
+                _selectedCategoryId,
+                _linkedClient?.Id,
+                _pending.Select(pending => new PendingObjectionEvent(
+                    pending.Objection.Id,
+                    pending.Response.Id,
+                    pending.Outcome,
+                    pending.Response.Text)).ToList());
+            ResetForNextCall();
+        }
+        finally
+        {
+            _isSavingCall = false;
+            SetActionButtonState(_saveCallButton, _pending.Count > 0);
+        }
     }
 
     private void ResetForNextCall()

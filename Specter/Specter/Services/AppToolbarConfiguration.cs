@@ -11,6 +11,8 @@ public static class AppToolbarConfiguration
     public const string ClientsCode = "clients";
     public const string CalendarCode = "calendar";
     public const string QueueCode = "queue";
+    public const string PointsCode = "points";
+    public const string QuickCallCode = "quick_call";
     public const string LogObjectionsCode = "log_objections";
     public const string ObjectionsCode = "objections";
     public const string ShiftChecklistCode = "shift_checklist";
@@ -27,6 +29,8 @@ public static class AppToolbarConfiguration
             (ClientsCode, AppToolbarDestination.Clients, true),
             (CalendarCode, AppToolbarDestination.Calendar, true),
             (QueueCode, AppToolbarDestination.Queue, false),
+            (PointsCode, AppToolbarDestination.Points, true),
+            (QuickCallCode, AppToolbarDestination.QuickCall, true),
             (LogObjectionsCode, AppToolbarDestination.LogObjections, true),
             (ObjectionsCode, AppToolbarDestination.Objections, false),
             (ShiftChecklistCode, AppToolbarDestination.ShiftChecklist, true),

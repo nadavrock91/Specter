@@ -8,8 +8,15 @@ public class HomePage : LocalizedContentPage
     private readonly AuthService _authService;
     private readonly BackupService _backup;
     private readonly ClientDatabaseService _clientDb;
+    private readonly PointsService _points;
     private readonly StylePresetService _stylePresets;
     private readonly Label _welcomeLabel;
+    private readonly Label _todayPointsLabel;
+    private readonly Label _yesterdayPointsLabel;
+    private readonly Label _monthAverageLabel;
+    private readonly PointsChart _pointsChart;
+    private readonly Button _quickCallButton;
+    private readonly Button _openPointsButton;
     private Label _lblLeadTotal = null!;
     private Label _lblLeadToday = null!;
     private Label _lblLead1d = null!;
@@ -43,17 +50,58 @@ public class HomePage : LocalizedContentPage
     private List<Client> _dueClients = new();
     private bool _isQueueActionRunning;
     private bool _isOpeningQueue;
+    private bool _isPointsActionRunning;
+    private bool _isListeningForPoints;
+    private PointsDashboard? _pointsDashboard;
 
     public HomePage(
         AuthService authService,
         BackupService backup,
         ClientDatabaseService clientDb,
-        StylePresetService stylePresets)
+        StylePresetService stylePresets,
+        PointsService points)
     {
         _authService = authService;
         _backup = backup;
         _clientDb = clientDb;
         _stylePresets = stylePresets;
+        _points = points;
+
+        _todayPointsLabel = new Label
+        {
+            FontSize = 34,
+            FontAttributes = FontAttributes.Bold,
+            TextColor = Color.FromArgb("#FFD54F"),
+            HorizontalTextAlignment = TextAlignment.Center
+        };
+        _yesterdayPointsLabel = new Label
+        {
+            FontSize = 15,
+            TextColor = Colors.White,
+            HorizontalTextAlignment = TextAlignment.Center
+        };
+        _monthAverageLabel = new Label
+        {
+            FontSize = 15,
+            TextColor = Color.FromArgb("#90CAF9"),
+            HorizontalTextAlignment = TextAlignment.Center
+        };
+        _pointsChart = new PointsChart(150);
+        _quickCallButton = new Button
+        {
+            BackgroundColor = Color.FromArgb("#2E7D32"),
+            TextColor = Colors.White,
+            CornerRadius = 8
+        };
+        _quickCallButton.Clicked += async (_, _) => await LogQuickCallAsync();
+        _openPointsButton = new Button
+        {
+            BackgroundColor = Color.FromArgb("#1565C0"),
+            TextColor = Colors.White,
+            CornerRadius = 8
+        };
+        _openPointsButton.Clicked += async (_, _) => await Navigation.PushAsync(
+            new PointsPage(_clientDb, _points, _authService.CurrentUsername ?? ""));
 
         _queueHeading = new Label
         {
@@ -341,6 +389,36 @@ public class HomePage : LocalizedContentPage
             }
         };
 
+        var pointsSection = new Frame
+        {
+            BackgroundColor = Color.FromArgb("#24243A"),
+            BorderColor = Color.FromArgb("#424242"),
+            CornerRadius = 10,
+            Padding = new Thickness(14),
+            HasShadow = false,
+            Content = new VerticalStackLayout
+            {
+                Spacing = 8,
+                Children =
+                {
+                    _todayPointsLabel,
+                    new HorizontalStackLayout
+                    {
+                        Spacing = 20,
+                        HorizontalOptions = LayoutOptions.Center,
+                        Children = { _yesterdayPointsLabel, _monthAverageLabel }
+                    },
+                    _pointsChart,
+                    new HorizontalStackLayout
+                    {
+                        Spacing = 10,
+                        HorizontalOptions = LayoutOptions.Center,
+                        Children = { _quickCallButton, _openPointsButton }
+                    }
+                }
+            }
+        };
+
         Content = new ScrollView
         {
             Orientation = ScrollOrientation.Vertical,
@@ -351,6 +429,7 @@ public class HomePage : LocalizedContentPage
                 VerticalOptions = LayoutOptions.Center,
                 Children =
                 {
+                    pointsSection,
                     _welcomeLabel,
                     leadStatsSection,
                     _clientsBtn,
@@ -401,6 +480,51 @@ public class HomePage : LocalizedContentPage
         _barLead3d.HeightRequest = Math.Max(8, (int)(d3 / (double)max * 60));
         _barLead7dPlus.HeightRequest = Math.Max(8, (int)(d7plus / (double)max * 60));
         RenderTodayQueue();
+        await RefreshPointsAsync();
+    }
+
+    private async Task RefreshPointsAsync()
+    {
+        _pointsDashboard = await _points.GetDashboardAsync(
+            _clientDb,
+            _authService.CurrentUsername ?? "");
+        RenderPoints();
+    }
+
+    private void RenderPoints()
+    {
+        int today = _pointsDashboard?.Today ?? 0;
+        int yesterday = _pointsDashboard?.Yesterday ?? 0;
+        double average = _pointsDashboard?.CurrentMonthAverage ?? 0;
+        _todayPointsLabel.Text = AppStrings.TodaysPoints(today);
+        _yesterdayPointsLabel.Text = AppStrings.YesterdaysPoints(yesterday);
+        _monthAverageLabel.Text = AppStrings.MonthPointsAverage(average);
+        _quickCallButton.Text = AppStrings.QuickCallAction;
+        _openPointsButton.Text = AppStrings.OpenPoints;
+        _pointsChart.SetData(
+            _pointsDashboard?.LastThirtyDays ?? [],
+            monthly: false,
+            DateTime.Today);
+    }
+
+    private async Task LogQuickCallAsync()
+    {
+        if (_isPointsActionRunning) return;
+        _isPointsActionRunning = true;
+        _quickCallButton.IsEnabled = false;
+        try
+        {
+            await _points.RecordActionAsync(
+                _clientDb,
+                _authService.CurrentUsername ?? "",
+                PointActionCodes.CallAttempt);
+            await RefreshPointsAsync();
+        }
+        finally
+        {
+            _quickCallButton.IsEnabled = true;
+            _isPointsActionRunning = false;
+        }
     }
 
     private void RenderTodayQueue()
@@ -492,6 +616,7 @@ public class HomePage : LocalizedContentPage
         _lblLead3dCaption.Text = AppStrings.TwoToThreeDays;
         _lblLead7dPlusCaption.Text = AppStrings.FourDaysPlus;
         _lblLeadTotal.Text = AppStrings.CallsTotal(_leadTotal);
+        RenderPoints();
         RenderTodayQueue();
     }
 
@@ -504,10 +629,32 @@ public class HomePage : LocalizedContentPage
     protected override async void OnAppearing()
     {
         base.OnAppearing();
+        if (!_isListeningForPoints)
+        {
+            _points.PointsChanged += HandlePointsChanged;
+            _isListeningForPoints = true;
+        }
         await _clientDb.ExpireOverdueLeadsAsync(
             _authService.CurrentUsername ?? "");
         await _backup.AutoBackupAsync("login");
         await RefreshHomeDataAsync();
+    }
+
+    protected override void OnDisappearing()
+    {
+        if (_isListeningForPoints)
+        {
+            _points.PointsChanged -= HandlePointsChanged;
+            _isListeningForPoints = false;
+        }
+        base.OnDisappearing();
+    }
+
+    private async void HandlePointsChanged(string username)
+    {
+        if (username != (_authService.CurrentUsername ?? "") || !_isListeningForPoints)
+            return;
+        await MainThread.InvokeOnMainThreadAsync(RefreshPointsAsync);
     }
 
     private async void OnLogoutClicked(object? sender, EventArgs e)

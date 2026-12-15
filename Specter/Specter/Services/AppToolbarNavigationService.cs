@@ -8,6 +8,8 @@ public enum AppToolbarDestination
     Clients,
     Calendar,
     Queue,
+    Points,
+    QuickCall,
     LogObjections,
     Objections,
     ShiftChecklist,
@@ -24,16 +26,19 @@ public sealed class AppToolbarNavigationService
     private readonly AuthService _authService;
     private readonly ClientDatabaseService _clientDb;
     private readonly StylePresetService _stylePresets;
+    private readonly PointsService _points;
     private readonly SemaphoreSlim _navigationLock = new(1, 1);
 
     public AppToolbarNavigationService(
         AuthService authService,
         ClientDatabaseService clientDb,
-        StylePresetService stylePresets)
+        StylePresetService stylePresets,
+        PointsService points)
     {
         _authService = authService;
         _clientDb = clientDb;
         _stylePresets = stylePresets;
+        _points = points;
     }
 
     public async Task NavigateAsync(
@@ -82,6 +87,24 @@ public sealed class AppToolbarNavigationService
         }
     }
 
+    public async Task LogQuickCallAsync()
+    {
+        if (!await _navigationLock.WaitAsync(0))
+            return;
+
+        try
+        {
+            await _points.RecordActionAsync(
+                _clientDb,
+                _authService.CurrentUsername ?? "",
+                PointActionCodes.CallAttempt);
+        }
+        finally
+        {
+            _navigationLock.Release();
+        }
+    }
+
     private Page CreateDestinationPage(AppToolbarDestination destination)
     {
         string username = _authService.CurrentUsername ?? "";
@@ -93,6 +116,8 @@ public sealed class AppToolbarNavigationService
                 new CalendarPage(_clientDb, username),
             AppToolbarDestination.Queue =>
                 new TodayQueuePage(_clientDb, username),
+            AppToolbarDestination.Points =>
+                new PointsPage(_clientDb, _points, username),
             AppToolbarDestination.LogObjections =>
                 new LogObjectionsPage(_clientDb, username),
             AppToolbarDestination.Objections =>
@@ -122,6 +147,7 @@ public sealed class AppToolbarNavigationService
             AppToolbarDestination.Clients => page is ClientsPage,
             AppToolbarDestination.Calendar => page is CalendarPage,
             AppToolbarDestination.Queue => page is TodayQueuePage,
+            AppToolbarDestination.Points => page is PointsPage,
             AppToolbarDestination.LogObjections => page is LogObjectionsPage,
             AppToolbarDestination.Objections => page is ObjectionsPage,
             AppToolbarDestination.ShiftChecklist => page is ShiftChecklistPage,

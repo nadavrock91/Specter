@@ -38,6 +38,7 @@ public sealed record CategoryUsageCounts(int LeadCount, int ObjectionCallCount);
 
 public class ClientDatabaseService
 {
+    private readonly PointsService _points;
     private SQLiteAsyncConnection? _db;
     private bool _isInitialized = false;
     private static readonly SemaphoreSlim _initLock = new(1, 1);
@@ -47,6 +48,11 @@ public class ClientDatabaseService
         Path.Combine(FileSystem.AppDataDirectory, "specter_clients.db");
 
     public bool HasPassword => !string.IsNullOrEmpty(_dbPassword);
+
+    public ClientDatabaseService(PointsService points)
+    {
+        _points = points;
+    }
 
     public void SetPassword(string password)
     {
@@ -153,6 +159,12 @@ public class ClientDatabaseService
                 if (addedResponseId)
                     MigrateObjectionResponses(conn);
                 conn.CreateTable<Lookout>();
+                conn.CreateTable<ScoringVersion>();
+                conn.CreateTable<ScoringRule>();
+                conn.CreateTable<PointEvent>();
+                conn.Execute("CREATE UNIQUE INDEX IF NOT EXISTS IX_scoring_versions_active_user ON scoring_versions (Username) WHERE IsActive = 1");
+                conn.Execute("CREATE UNIQUE INDEX IF NOT EXISTS IX_scoring_rules_version_action ON scoring_rules (VersionId, ActionCode)");
+                conn.Execute("CREATE INDEX IF NOT EXISTS IX_point_events_user_date ON point_events (Username, LocalDate)");
                 conn.CreateTable<Client>();
             });
             try { await _db.ExecuteAsync("ALTER TABLE clients ADD COLUMN LastCalledDate TEXT"); } catch { }
@@ -437,7 +449,15 @@ public class ClientDatabaseService
             foreach (var change in changes)
             {
                 if (change.Called)
+                {
                     LogCallAttempt(database, change.Client.Id, change.Client.Username, changedAt);
+                    _points.RecordAction(
+                        database,
+                        change.Client.Username,
+                        PointActionCodes.CallAttempt,
+                        change.Client.Id,
+                        changedAt);
+                }
 
                 int updated = database.Execute(
                     "UPDATE clients SET IsArchived = 1, ArchivedAt = ?, IsExpired = 0, ExpiredAt = NULL, LookoutId = NULL, LookoutAddedAt = NULL, LookoutNote = '', ScheduledDate = NULL, ArchiveOutcome = ?, SaleConducs = ?, UpdatedAt = ? WHERE Id = ? AND Username = ?",
@@ -453,6 +473,13 @@ public class ClientDatabaseService
                     throw new InvalidOperationException("The client no longer exists.");
             }
         });
+
+        foreach (string username in changes.Where(change => change.Called)
+            .Select(change => change.Client.Username)
+            .Distinct(StringComparer.Ordinal))
+        {
+            _points.NotifyPointsChanged(username);
+        }
 
         foreach (var change in changes)
         {
@@ -488,7 +515,15 @@ public class ClientDatabaseService
             foreach (var change in changes)
             {
                 if (change.Called)
+                {
                     LogCallAttempt(database, change.Client.Id, change.Client.Username, changedAt);
+                    _points.RecordAction(
+                        database,
+                        change.Client.Username,
+                        PointActionCodes.CallAttempt,
+                        change.Client.Id,
+                        changedAt);
+                }
 
                 int updated = database.Execute(
                     "UPDATE clients SET ScheduledDate = ?, IsExpired = 0, ExpiredAt = NULL, LookoutId = NULL, LookoutAddedAt = NULL, LookoutNote = '', UpdatedAt = ? WHERE Id = ? AND Username = ? AND IsArchived = 0",
@@ -500,6 +535,13 @@ public class ClientDatabaseService
                     throw new InvalidOperationException("The client no longer exists or is archived.");
             }
         });
+
+        foreach (string username in changes.Where(change => change.Called)
+            .Select(change => change.Client.Username)
+            .Distinct(StringComparer.Ordinal))
+        {
+            _points.NotifyPointsChanged(username);
+        }
 
         foreach (var change in changes)
         {
@@ -1067,9 +1109,17 @@ public class ClientDatabaseService
         int total = 0;
         await conn.RunInTransactionAsync(db =>
         {
-            LogCallAttempt(db, clientId, username, DateTime.UtcNow);
+            DateTime calledAt = DateTime.UtcNow;
+            LogCallAttempt(db, clientId, username, calledAt);
+            _points.RecordAction(
+                db,
+                username,
+                PointActionCodes.CallAttempt,
+                clientId,
+                calledAt);
             total = db.ExecuteScalar<int>("SELECT CallAttemptCount FROM clients WHERE Id = ?", clientId);
         });
+        _points.NotifyPointsChanged(username);
         return total;
     }
 
@@ -1298,12 +1348,13 @@ public class ClientDatabaseService
         var conn = await GetConnectionAsync();
         await conn.RunInTransactionAsync(database =>
         {
+            DateTime loggedAt = DateTime.UtcNow;
             var call = new ObjectionCall
             {
                 Username = username,
                 CategoryId = categoryId,
                 ClientId = clientId,
-                LoggedAt = DateTime.UtcNow
+                LoggedAt = loggedAt
             };
             database.Insert(call);
             foreach (var pendingEvent in events)
@@ -1318,7 +1369,14 @@ public class ClientDatabaseService
                     Words = pendingEvent.Words
                 });
             }
+            _points.RecordAction(
+                database,
+                username,
+                PointActionCodes.CallAttempt,
+                clientId,
+                loggedAt);
         });
+        _points.NotifyPointsChanged(username);
     }
 
     public async Task<List<Client>> GetAllClientsForObjectionLinkAsync(string username)
