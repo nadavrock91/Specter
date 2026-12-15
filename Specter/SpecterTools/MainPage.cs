@@ -30,6 +30,7 @@ public sealed class MainPage : ContentPage
         _auth = auth;
         _clients = clients;
         _points = points;
+        LoginControlStyles.ApplyTo(Resources);
         BackgroundColor = Color.FromArgb("#111827");
         AppStrings.LanguageChanged += Rebuild;
         Rebuild();
@@ -124,12 +125,11 @@ public sealed class MainPage : ContentPage
 
     private View BuildLoginPanel()
     {
-        var username = new Entry { Placeholder = AppStrings.ToolsUsername, TextColor = Colors.White };
+        var username = new Entry { Placeholder = AppStrings.ToolsUsername };
         var password = new Entry
         {
             Placeholder = AppStrings.ToolsPassword,
-            IsPassword = true,
-            TextColor = Colors.White
+            IsPassword = true
         };
         var remember = new CheckBox { IsChecked = Preferences.Get(RememberPreferenceKey, false) };
         var status = new Label { TextColor = Color.FromArgb("#FCA5A5") };

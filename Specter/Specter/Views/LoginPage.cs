@@ -22,6 +22,7 @@ public class LoginPage : LocalizedContentPage
     {
         _auth = authService;
         _backup = backup;
+        LoginControlStyles.ApplyTo(Resources);
         BackgroundColor = Color.FromArgb("#1A1A2E");
         BuildUI();
         ApplyLocalizedStrings();
@@ -32,20 +33,16 @@ public class LoginPage : LocalizedContentPage
     {
         _usernameEntry = new Entry
         {
-            Placeholder = AppStrings.Username,
-            TextColor = Colors.White,
-            PlaceholderColor = Colors.Gray
+            Placeholder = AppStrings.Username
         };
 
         _passwordEntry = new Entry
         {
             Placeholder = AppStrings.Password,
-            IsPassword = true,
-            TextColor = Colors.White,
-            PlaceholderColor = Colors.Gray
+            IsPassword = true
         };
 
-        _rememberCheckBox = new CheckBox { Color = Colors.White };
+        _rememberCheckBox = new CheckBox();
         _errorLabel = new Label
         {
             TextColor = Colors.Red,

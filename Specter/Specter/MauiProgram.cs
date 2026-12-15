@@ -21,17 +21,13 @@ namespace Specter
                     fonts.AddFont("OpenSans-Regular.ttf", "OpenSansRegular");
                 });
 
+            LoginControlStyles.ConfigureCursor();
+
             Microsoft.Maui.Handlers.WindowHandler.Mapper.AppendToMapping(nameof(IWindow), (handler, view) =>
             {
                 var nativeWindow = handler.PlatformView;
                 nativeWindow.Activate();
-                var windowHandle = WinRT.Interop.WindowNative.GetWindowHandle(nativeWindow);
-                var windowId = Microsoft.UI.Win32Interop.GetWindowIdFromWindow(windowHandle);
-                var appWindow = Microsoft.UI.Windowing.AppWindow.GetFromWindowId(windowId);
-                if (appWindow.Presenter is Microsoft.UI.Windowing.OverlappedPresenter presenter)
-                {
-                    presenter.Maximize();
-                }
+                SpecterWindowLayout.PositionMain(nativeWindow);
             });
 
 #if WINDOWS
