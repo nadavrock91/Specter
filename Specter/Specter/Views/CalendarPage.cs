@@ -15,6 +15,7 @@ public class CalendarPage : LocalizedContentPage
     private Label _lblLeadToday = null!;
     private Label _lblLead1d = null!;
     private Label _lblLead3d = null!;
+    private Label _lblLead4to6d = null!;
     private Label _lblLead7dPlus = null!;
     private readonly Grid _calendarGrid;
     private readonly List<Label> _dayHeaderLabels = new();
@@ -22,6 +23,7 @@ public class CalendarPage : LocalizedContentPage
     private int _leadToday;
     private int _leadOneDay;
     private int _leadThreeDays;
+    private int _leadFourToSixDays;
     private int _leadSevenDaysPlus;
     private int _monthLoadVersion;
     private DateTime _displayedMonth = new(DateTime.Today.Year, DateTime.Today.Month, 1);
@@ -102,13 +104,19 @@ public class CalendarPage : LocalizedContentPage
         _lblLeadToday = new Label { FontSize = 12, TextColor = Color.FromArgb("#4CAF50") };
         _lblLead1d = new Label { FontSize = 12, TextColor = Color.FromArgb("#FFD54F") };
         _lblLead3d = new Label { FontSize = 12, TextColor = Color.FromArgb("#FF7043") };
+        _lblLead4to6d = new Label { FontSize = 12, TextColor = Color.FromArgb("#EF5350") };
         _lblLead7dPlus = new Label { FontSize = 12, TextColor = Color.FromArgb("#888888") };
 
         var statsStrip = new HorizontalStackLayout
         {
             Spacing = 12,
             Padding = new Thickness(0, 0, 0, 4),
-            Children = { _lblLeadTotal, _lblLeadToday, _lblLead1d, _lblLead3d, _lblLead7dPlus }
+            Children = { _lblLeadTotal, _lblLeadToday, _lblLead1d, _lblLead3d, _lblLead4to6d, _lblLead7dPlus }
+        };
+        var statsScroll = new ScrollView
+        {
+            Orientation = ScrollOrientation.Horizontal,
+            Content = statsStrip
         };
         var calendarScroll = new ScrollView
         {
@@ -129,11 +137,11 @@ public class CalendarPage : LocalizedContentPage
             Children =
             {
                 topBar,
-                statsStrip,
+                statsScroll,
                 calendarScroll
             }
         };
-        Grid.SetRow(statsStrip, 1);
+        Grid.SetRow(statsScroll, 1);
         Grid.SetRow(calendarScroll, 2);
         ApplyLocalizedStrings();
     }
@@ -142,7 +150,7 @@ public class CalendarPage : LocalizedContentPage
     {
         var clients = await _clientDb.GetActiveClientsAsync(_username);
         int total = clients.Count;
-        int today = 0, d1 = 0, d3 = 0, d7plus = 0;
+        int today = 0, d1 = 0, d3 = 0, d4to6 = 0, d7plus = 0;
         foreach (var c in clients)
         {
             switch (ClientDatabaseService.GetLeadAging(c).Bucket)
@@ -150,13 +158,15 @@ public class CalendarPage : LocalizedContentPage
                 case LeadAgingBucket.Today: today++; break;
                 case LeadAgingBucket.OneDay: d1++; break;
                 case LeadAgingBucket.TwoToThreeDays: d3++; break;
-                case LeadAgingBucket.FourOrMoreDays: d7plus++; break;
+                case LeadAgingBucket.FourToSixDays: d4to6++; break;
+                case LeadAgingBucket.SevenOrMoreDays: d7plus++; break;
             }
         }
         _leadTotal = total;
         _leadToday = today;
         _leadOneDay = d1;
         _leadThreeDays = d3;
+        _leadFourToSixDays = d4to6;
         _leadSevenDaysPlus = d7plus;
         ApplyLeadStatsStrings();
     }
@@ -308,7 +318,8 @@ public class CalendarPage : LocalizedContentPage
         _lblLeadToday.Text = AppStrings.LeadToday(_leadToday);
         _lblLead1d.Text = AppStrings.LeadOneDay(_leadOneDay);
         _lblLead3d.Text = AppStrings.LeadTwoToThreeDays(_leadThreeDays);
-        _lblLead7dPlus.Text = AppStrings.LeadFourDaysPlus(_leadSevenDaysPlus);
+        _lblLead4to6d.Text = AppStrings.LeadFourToSixDays(_leadFourToSixDays);
+        _lblLead7dPlus.Text = AppStrings.LeadSevenDaysPlus(_leadSevenDaysPlus);
     }
 
     private sealed class ClientsForDatePage : LocalizedContentPage

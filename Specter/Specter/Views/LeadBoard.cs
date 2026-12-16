@@ -361,7 +361,8 @@ public sealed class LeadBoard : ContentView
             AgingGroup(LeadAgingBucket.Today, AppStrings.LastCalledToday),
             AgingGroup(LeadAgingBucket.OneDay, AppStrings.LastCalledOneDayAgo),
             AgingGroup(LeadAgingBucket.TwoToThreeDays, AppStrings.LastCalledTwoToThreeDaysAgo),
-            AgingGroup(LeadAgingBucket.FourOrMoreDays, AppStrings.LastCalledFourPlusDaysAgo),
+            AgingGroup(LeadAgingBucket.FourToSixDays, AppStrings.LastCalledFourToSixDaysAgo),
+            AgingGroup(LeadAgingBucket.SevenOrMoreDays, AppStrings.LastCalledSevenPlusDaysAgo),
             new LeadBoardGroup(
                 AppStrings.Never,
                 clients.Where(client => !client.LastCalledDate.HasValue).ToList())

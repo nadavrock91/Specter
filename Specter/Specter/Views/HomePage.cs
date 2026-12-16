@@ -21,16 +21,29 @@ public class HomePage : LocalizedContentPage
     private Label _lblLeadToday = null!;
     private Label _lblLead1d = null!;
     private Label _lblLead3d = null!;
+    private Label _lblLead4to6d = null!;
     private Label _lblLead7dPlus = null!;
     private Label _lblLeadTodayCaption = null!;
     private Label _lblLead1dCaption = null!;
     private Label _lblLead3dCaption = null!;
+    private Label _lblLead4to6dCaption = null!;
     private Label _lblLead7dPlusCaption = null!;
+    private readonly Label[] _compactLeadCounts = new Label[5];
+    private readonly Label[] _compactLeadCaptions = new Label[5];
     private int _leadTotal;
     private BoxView _barLeadToday = null!;
     private BoxView _barLead1d = null!;
     private BoxView _barLead3d = null!;
+    private BoxView _barLead4to6d = null!;
     private BoxView _barLead7dPlus = null!;
+    private static readonly LeadAgingBucket[] AgingBuckets =
+    [
+        LeadAgingBucket.Today,
+        LeadAgingBucket.OneDay,
+        LeadAgingBucket.TwoToThreeDays,
+        LeadAgingBucket.FourToSixDays,
+        LeadAgingBucket.SevenOrMoreDays
+    ];
     private readonly Button _logoutButton;
     private readonly Button _clientsBtn;
     private readonly Button _langToggleBtn;
@@ -276,7 +289,7 @@ public class HomePage : LocalizedContentPage
 
         _lblLeadTotal = new Label
         {
-            Text = AppStrings.CallsTotal(0),
+            Text = AppStrings.ActiveLeadsTotal(0),
             FontSize = 24,
             FontAttributes = FontAttributes.Bold,
             TextColor = Color.FromArgb("#212121"),
@@ -286,6 +299,7 @@ public class HomePage : LocalizedContentPage
         _lblLeadToday = CreateLeadNumberLabel();
         _lblLead1d = CreateLeadNumberLabel();
         _lblLead3d = CreateLeadNumberLabel();
+        _lblLead4to6d = CreateLeadNumberLabel();
         _lblLead7dPlus = CreateLeadNumberLabel();
 
         static Label CreateLeadNumberLabel() => AppLayout.KeepLeftToRight(new Label
@@ -300,7 +314,7 @@ public class HomePage : LocalizedContentPage
 
         static BoxView CreateLeadBar(string color) => new()
         {
-            WidthRequest = 60,
+            WidthRequest = 42,
             HeightRequest = 50,
             CornerRadius = 4,
             Color = Color.FromArgb(color),
@@ -310,7 +324,8 @@ public class HomePage : LocalizedContentPage
 
         _barLeadToday = CreateLeadBar("#4CAF50");
         _barLead1d = CreateLeadBar("#FFD54F");
-        _barLead3d = CreateLeadBar("#FF5252");
+        _barLead3d = CreateLeadBar("#FF7043");
+        _barLead4to6d = CreateLeadBar("#EF5350");
         _barLead7dPlus = CreateLeadBar("#9E9E9E");
 
         VerticalStackLayout CreateLeadBucket(
@@ -321,7 +336,7 @@ public class HomePage : LocalizedContentPage
         {
             var layout = new VerticalStackLayout
             {
-                WidthRequest = 80,
+                WidthRequest = 60,
                 Spacing = 6,
                 HorizontalOptions = LayoutOptions.Center,
                 Children =
@@ -353,7 +368,46 @@ public class HomePage : LocalizedContentPage
         _lblLeadTodayCaption = CreateCaptionLabel();
         _lblLead1dCaption = CreateCaptionLabel();
         _lblLead3dCaption = CreateCaptionLabel();
+        _lblLead4to6dCaption = CreateCaptionLabel();
         _lblLead7dPlusCaption = CreateCaptionLabel();
+
+        var compactAgingRow = new Grid { ColumnSpacing = 4 };
+        string[] bucketColors = ["#4CAF50", "#FFD54F", "#FF7043", "#EF5350", "#9E9E9E"];
+        for (int index = 0; index < AgingBuckets.Length; index++)
+        {
+            compactAgingRow.ColumnDefinitions.Add(new ColumnDefinition(GridLength.Star));
+            var count = AppLayout.KeepLeftToRight(new Label
+            {
+                Text = "0",
+                FontSize = 18,
+                FontAttributes = FontAttributes.Bold,
+                TextColor = Color.FromArgb(bucketColors[index]),
+                HorizontalTextAlignment = TextAlignment.Center
+            });
+            var caption = new Label
+            {
+                FontSize = 11,
+                TextColor = Colors.White,
+                HorizontalTextAlignment = TextAlignment.Center
+            };
+            _compactLeadCounts[index] = count;
+            _compactLeadCaptions[index] = caption;
+            var tile = new Frame
+            {
+                BackgroundColor = Color.FromArgb("#303047"),
+                BorderColor = Color.FromArgb(bucketColors[index]),
+                CornerRadius = 6,
+                Padding = new Thickness(2, 4),
+                HasShadow = false,
+                Content = new VerticalStackLayout { Spacing = 0, Children = { count, caption } }
+            };
+            LeadAgingBucket bucket = AgingBuckets[index];
+            var tap = new TapGestureRecognizer();
+            tap.Tapped += async (_, _) => await Navigation.PushAsync(
+                new ClientsPage(_authService, _clientDb, bucket));
+            tile.GestureRecognizers.Add(tap);
+            compactAgingRow.Add(tile, index, 0);
+        }
 
         var leadStatsSection = new VerticalStackLayout
         {
@@ -365,14 +419,15 @@ public class HomePage : LocalizedContentPage
                 _lblLeadTotal,
                 new HorizontalStackLayout
                 {
-                    Spacing = 24,
+                    Spacing = 4,
                     HorizontalOptions = LayoutOptions.Center,
                     Children =
                     {
                         CreateLeadBucket(_lblLeadToday, _lblLeadTodayCaption, _barLeadToday, LeadAgingBucket.Today),
                         CreateLeadBucket(_lblLead1d, _lblLead1dCaption, _barLead1d, LeadAgingBucket.OneDay),
                         CreateLeadBucket(_lblLead3d, _lblLead3dCaption, _barLead3d, LeadAgingBucket.TwoToThreeDays),
-                        CreateLeadBucket(_lblLead7dPlus, _lblLead7dPlusCaption, _barLead7dPlus, LeadAgingBucket.FourOrMoreDays)
+                        CreateLeadBucket(_lblLead4to6d, _lblLead4to6dCaption, _barLead4to6d, LeadAgingBucket.FourToSixDays),
+                        CreateLeadBucket(_lblLead7dPlus, _lblLead7dPlusCaption, _barLead7dPlus, LeadAgingBucket.SevenOrMoreDays)
                     }
                 }
             }
@@ -408,6 +463,7 @@ public class HomePage : LocalizedContentPage
                         HorizontalOptions = LayoutOptions.Center,
                         Children = { _yesterdayPointsLabel, _monthAverageLabel }
                     },
+                    compactAgingRow,
                     _pointsChart,
                     new HorizontalStackLayout
                     {
@@ -467,17 +523,22 @@ public class HomePage : LocalizedContentPage
         int today = counts[LeadAgingBucket.Today];
         int d1 = counts[LeadAgingBucket.OneDay];
         int d3 = counts[LeadAgingBucket.TwoToThreeDays];
-        int d7plus = counts[LeadAgingBucket.FourOrMoreDays];
-        _lblLeadTotal.Text = AppStrings.CallsTotal(total);
+        int d4to6 = counts[LeadAgingBucket.FourToSixDays];
+        int d7plus = counts[LeadAgingBucket.SevenOrMoreDays];
+        _lblLeadTotal.Text = AppStrings.ActiveLeadsTotal(total);
         _lblLeadToday.Text = today.ToString();
         _lblLead1d.Text = d1.ToString();
         _lblLead3d.Text = d3.ToString();
+        _lblLead4to6d.Text = d4to6.ToString();
         _lblLead7dPlus.Text = d7plus.ToString();
+        for (int index = 0; index < AgingBuckets.Length; index++)
+            _compactLeadCounts[index].Text = counts[AgingBuckets[index]].ToString();
 
-        int max = Math.Max(1, Math.Max(Math.Max(today, d1), Math.Max(d3, d7plus)));
+        int max = Math.Max(1, counts.Values.Max());
         _barLeadToday.HeightRequest = Math.Max(8, (int)(today / (double)max * 60));
         _barLead1d.HeightRequest = Math.Max(8, (int)(d1 / (double)max * 60));
         _barLead3d.HeightRequest = Math.Max(8, (int)(d3 / (double)max * 60));
+        _barLead4to6d.HeightRequest = Math.Max(8, (int)(d4to6 / (double)max * 60));
         _barLead7dPlus.HeightRequest = Math.Max(8, (int)(d7plus / (double)max * 60));
         RenderTodayQueue();
         await RefreshPointsAsync();
@@ -614,8 +675,11 @@ public class HomePage : LocalizedContentPage
         _lblLeadTodayCaption.Text = AppStrings.Today;
         _lblLead1dCaption.Text = AppStrings.OneDay;
         _lblLead3dCaption.Text = AppStrings.TwoToThreeDays;
-        _lblLead7dPlusCaption.Text = AppStrings.FourDaysPlus;
-        _lblLeadTotal.Text = AppStrings.CallsTotal(_leadTotal);
+        _lblLead4to6dCaption.Text = AppStrings.FourToSixDays;
+        _lblLead7dPlusCaption.Text = AppStrings.SevenDaysPlus;
+        for (int index = 0; index < AgingBuckets.Length; index++)
+            _compactLeadCaptions[index].Text = AppStrings.LeadAgingBucketTitle(AgingBuckets[index]);
+        _lblLeadTotal.Text = AppStrings.ActiveLeadsTotal(_leadTotal);
         RenderPoints();
         RenderTodayQueue();
     }

@@ -8,7 +8,8 @@ public enum LeadAgingBucket
     Today,
     OneDay,
     TwoToThreeDays,
-    FourOrMoreDays
+    FourToSixDays,
+    SevenOrMoreDays
 }
 
 public readonly record struct LeadAging(
@@ -414,7 +415,7 @@ public class ClientDatabaseService
         if (resetAtUtc.HasValue && (!lastDate.HasValue || resetAtUtc.Value > lastDate.Value))
             lastDate = resetAtUtc;
         if (!lastDate.HasValue)
-            return new LeadAging(null, LeadAgingBucket.FourOrMoreDays);
+            return new LeadAging(null, LeadAgingBucket.SevenOrMoreDays);
 
         int days = GetLocalCalendarDaysSince(lastDate.Value, localToday);
         LeadAgingBucket bucket = days switch
@@ -422,7 +423,8 @@ public class ClientDatabaseService
             0 => LeadAgingBucket.Today,
             1 => LeadAgingBucket.OneDay,
             <= 3 => LeadAgingBucket.TwoToThreeDays,
-            _ => LeadAgingBucket.FourOrMoreDays
+            <= 6 => LeadAgingBucket.FourToSixDays,
+            _ => LeadAgingBucket.SevenOrMoreDays
         };
         return new LeadAging(days, bucket);
     }

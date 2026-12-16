@@ -563,7 +563,8 @@ public static class AppStrings
         LeadAgingBucket.Today => Today,
         LeadAgingBucket.OneDay => OneDay,
         LeadAgingBucket.TwoToThreeDays => TwoToThreeDays,
-        _ => FourDaysPlus
+        LeadAgingBucket.FourToSixDays => FourToSixDays,
+        _ => SevenDaysPlus
     };
     public static string Logout          => Language == AppLanguage.English ? "Logout"            : "התנתק";
     public static string ClientsBtn      => Language == AppLanguage.English ? "＋ Clients"        : "＋ לקוחות";
@@ -597,12 +598,13 @@ public static class AppStrings
         _ => code
     };
     public static string StatsTitle      => Language == AppLanguage.English ? "Stats"             : "סטטיסטיקות";
-    public static string CallsTotal(int total) => Language == AppLanguage.English
-        ? $"{AppLayout.FixedText(total)} Calls" : $"{AppLayout.FixedText(total)} שיחות";
+    public static string ActiveLeadsTotal(int total) => Language == AppLanguage.English
+        ? $"{AppLayout.FixedText(total)} active leads" : $"{AppLayout.FixedText(total)} לידים פעילים";
     public static string Today           => Language == AppLanguage.English ? "Today"             : "היום";
     public static string OneDay          => AppLayout.FixedText(Language == AppLanguage.English ? "1d" : "1י");
     public static string TwoToThreeDays  => AppLayout.FixedText(Language == AppLanguage.English ? "2-3d" : "2-3י");
-    public static string FourDaysPlus    => AppLayout.FixedText(Language == AppLanguage.English ? "4d+" : "4י+");
+    public static string FourToSixDays  => AppLayout.FixedText(Language == AppLanguage.English ? "4-6d" : "4-6י");
+    public static string SevenDaysPlus  => AppLayout.FixedText(Language == AppLanguage.English ? "7d+" : "7י+");
 
     // ── LoginPage ─────────────────────────────────────────────────────────
     public static string Login           => Language == AppLanguage.English ? "Login"             : "כניסה";
@@ -652,7 +654,8 @@ public static class AppStrings
     public static string LastCalledToday => Language == AppLanguage.English ? "Today" : "היום";
     public static string LastCalledOneDayAgo => Language == AppLanguage.English ? "1 day ago" : "לפני יום";
     public static string LastCalledTwoToThreeDaysAgo => Language == AppLanguage.English ? "2-3 days ago" : "לפני 2-3 ימים";
-    public static string LastCalledFourPlusDaysAgo => Language == AppLanguage.English ? "4+ days ago" : "לפני 4+ ימים";
+    public static string LastCalledFourToSixDaysAgo => Language == AppLanguage.English ? "4-6 days ago" : "לפני 4-6 ימים";
+    public static string LastCalledSevenPlusDaysAgo => Language == AppLanguage.English ? "7+ days ago" : "לפני 7+ ימים";
     public static string ClosingChance75To100 => AppLayout.FixedText("75-100%");
     public static string ClosingChance50To74 => AppLayout.FixedText("50-74%");
     public static string ClosingChance25To49 => AppLayout.FixedText("25-49%");
@@ -732,7 +735,8 @@ public static class AppStrings
     public static string LeadToday(int count) => Language == AppLanguage.English ? $"Today: {AppLayout.FixedText(count)}" : $"היום: {AppLayout.FixedText(count)}";
     public static string LeadOneDay(int count) => $"{OneDay}: {AppLayout.FixedText(count)}";
     public static string LeadTwoToThreeDays(int count) => $"{TwoToThreeDays}: {AppLayout.FixedText(count)}";
-    public static string LeadFourDaysPlus(int count) => $"{FourDaysPlus}: {AppLayout.FixedText(count)}";
+    public static string LeadFourToSixDays(int count) => $"{FourToSixDays}: {AppLayout.FixedText(count)}";
+    public static string LeadSevenDaysPlus(int count) => $"{SevenDaysPlus}: {AppLayout.FixedText(count)}";
     public static string Postpone        => Language == AppLanguage.English ? "Postpone"           : "דחייה";
     public static string Select          => Language == AppLanguage.English ? "Select"             : "בחירה";
     public static string SelectAll       => Language == AppLanguage.English ? "Select all"         : "בחר הכול";
