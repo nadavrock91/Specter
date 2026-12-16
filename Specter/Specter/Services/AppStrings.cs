@@ -598,8 +598,6 @@ public static class AppStrings
         _ => code
     };
     public static string StatsTitle      => Language == AppLanguage.English ? "Stats"             : "סטטיסטיקות";
-    public static string ActiveLeadsTotal(int total) => Language == AppLanguage.English
-        ? $"{AppLayout.FixedText(total)} active leads" : $"{AppLayout.FixedText(total)} לידים פעילים";
     public static string Today           => Language == AppLanguage.English ? "Today"             : "היום";
     public static string OneDay          => AppLayout.FixedText(Language == AppLanguage.English ? "1d" : "1י");
     public static string TwoToThreeDays  => AppLayout.FixedText(Language == AppLanguage.English ? "2-3d" : "2-3י");
