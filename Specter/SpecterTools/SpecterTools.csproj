@@ -15,11 +15,21 @@
     <WindowsPackageType>None</WindowsPackageType>
     <WindowsAppSDKSelfContained>true</WindowsAppSDKSelfContained>
     <SelfContained>true</SelfContained>
-    <DisableResizetizer>true</DisableResizetizer>
     <SupportedOSPlatformVersion>10.0.17763.0</SupportedOSPlatformVersion>
     <TargetPlatformMinVersion>10.0.17763.0</TargetPlatformMinVersion>
     <Platforms>x64</Platforms>
   </PropertyGroup>
+
+  <ItemGroup>
+    <MauiIcon Include="Resources\AppIcon\appicon.svg" ForegroundFile="Resources\AppIcon\appiconfg.svg" ForegroundScale="0.8" Color="#2E7D32" />
+    <MauiSplashScreen Include="Resources\Splash\splash.svg" Color="#2E7D32" BaseSize="128,128" />
+  </ItemGroup>
+
+  <Target Name="SetSpecterToolsApplicationIcon" BeforeTargets="CoreCompile" DependsOnTargets="ResizetizeImages">
+    <PropertyGroup>
+      <ApplicationIcon>$(IntermediateOutputPath)resizetizer\r\appicon.ico</ApplicationIcon>
+    </PropertyGroup>
+  </Target>
 
   <ItemGroup>
     <Compile Include="..\Specter\Models\User.cs" Link="Models\User.cs" />
