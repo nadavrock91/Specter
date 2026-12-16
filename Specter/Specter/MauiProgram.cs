@@ -23,6 +23,7 @@ namespace Specter
 
             LoginControlStyles.ConfigureCursor();
 
+#if WINDOWS
             Microsoft.Maui.Handlers.WindowHandler.Mapper.AppendToMapping(nameof(IWindow), (handler, view) =>
             {
                 var nativeWindow = handler.PlatformView;
@@ -30,7 +31,6 @@ namespace Specter
                 SpecterWindowLayout.PositionMain(nativeWindow);
             });
 
-#if WINDOWS
             Microsoft.Maui.Handlers.EditorHandler.Mapper.AppendToMapping("FixClipboard", (handler, view) =>
             {
                 if (handler.PlatformView is Microsoft.UI.Xaml.Controls.TextBox tb)

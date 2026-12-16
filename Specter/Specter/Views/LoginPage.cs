@@ -226,9 +226,12 @@ public class LoginPage : LocalizedContentPage
 
     private void ConfigureContextActions()
     {
+#if WINDOWS
         HandlerChanged += (_, _) => ConfigureWindowsContextMenu();
+#endif
     }
 
+#if WINDOWS
     private void ConfigureWindowsContextMenu()
     {
         if (Handler?.PlatformView is not Microsoft.UI.Xaml.FrameworkElement nativeView)
@@ -264,6 +267,7 @@ public class LoginPage : LocalizedContentPage
             DisplayAlert(AppStrings.Error, ex.Message, AppStrings.Ok);
         }
     }
+#endif
 
     private async Task ManualBackupAsync()
     {
@@ -312,6 +316,8 @@ public class LoginPage : LocalizedContentPage
 #if DEBUG
         _btnTestDev.Text = AppStrings.CreateTestUser;
 #endif
+#if WINDOWS
         ConfigureWindowsContextMenu();
+#endif
     }
 }

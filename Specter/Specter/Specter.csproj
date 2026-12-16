@@ -1,10 +1,10 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
 	<PropertyGroup>
-		<TargetFrameworks>net8.0-windows10.0.19041.0</TargetFrameworks>
-		<RuntimeIdentifiers Condition="$(TargetFramework.Contains('-windows'))">win-x64</RuntimeIdentifiers>
+		<TargetFrameworks>net8.0-windows10.0.19041.0;net8.0-android</TargetFrameworks>
 
-		<OutputType>WinExe</OutputType>
+		<OutputType Condition="$(TargetFramework.Contains('-windows'))">WinExe</OutputType>
+		<OutputType Condition="$(TargetFramework.Contains('-android'))">Exe</OutputType>
 		<RootNamespace>Specter</RootNamespace>
 		<UseMaui>true</UseMaui>
 		<SingleProject>true</SingleProject>
@@ -24,21 +24,28 @@
 
 		<!-- App Identifier -->
 		<ApplicationId>com.companyname.specter</ApplicationId>
+		<ApplicationId Condition="$(TargetFramework.Contains('-android'))">com.specter.app</ApplicationId>
 
 		<!-- Versions -->
 		<ApplicationDisplayVersion>1.0</ApplicationDisplayVersion>
 		<ApplicationVersion>1</ApplicationVersion>
-		<WindowsPackageType>MSIX</WindowsPackageType>
-		<WindowsAppSdkBootstrapInitialize>false</WindowsAppSdkBootstrapInitialize>
+		<WindowsPackageType Condition="$(TargetFramework.Contains('-windows'))">MSIX</WindowsPackageType>
+		<WindowsAppSdkBootstrapInitialize Condition="$(TargetFramework.Contains('-windows'))">false</WindowsAppSdkBootstrapInitialize>
 
+		<SupportedOSPlatformVersion Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'android'">21.0</SupportedOSPlatformVersion>
 		<SupportedOSPlatformVersion Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'windows'">10.0.17763.0</SupportedOSPlatformVersion>
 		<TargetPlatformMinVersion Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'windows'">10.0.17763.0</TargetPlatformMinVersion>
-		<Platforms>x64</Platforms>
 	</PropertyGroup>
 
 	<PropertyGroup Condition="$(TargetFramework.Contains('-windows'))">
+		<Platforms>x64</Platforms>
+		<RuntimeIdentifiers>win-x64</RuntimeIdentifiers>
 		<WindowsAppSdkBootstrapInitialize>false</WindowsAppSdkBootstrapInitialize>
 		<WindowsAppSdkDeploymentManagerInitialize>false</WindowsAppSdkDeploymentManagerInitialize>
+	</PropertyGroup>
+	<PropertyGroup Condition="$(TargetFramework.Contains('-android'))">
+		<Platforms>AnyCPU</Platforms>
+		<RuntimeIdentifiers>android-arm64;android-arm;android-x64;android-x86</RuntimeIdentifiers>
 	</PropertyGroup>
 
 	<ItemGroup>
@@ -55,10 +62,13 @@
 	<ItemGroup>
 		<PackageReference Include="CommunityToolkit.Maui" Version="9.0.0" />
 		<PackageReference Include="Microsoft.Maui.Controls" Version="8.0.100" />
-		<PackageReference Include="Microsoft.WindowsAppSDK" Version="1.5.250108004" />
+		<PackageReference Include="Microsoft.WindowsAppSDK" Version="1.5.250108004" Condition="$(TargetFramework.Contains('-windows'))" />
 		<PackageReference Include="Microsoft.Extensions.Logging.Debug" Version="8.0.0" />
 		<PackageReference Include="sqlite-net-pcl" Version="1.9.172" />
 		<PackageReference Include="SQLitePCLRaw.bundle_e_sqlcipher" Version="2.1.11" />
+	</ItemGroup>
+	<ItemGroup Condition="$(TargetFramework.Contains('-android'))">
+		<Compile Remove="Services\SpecterWindowLayout.cs" />
 	</ItemGroup>
 
 </Project>

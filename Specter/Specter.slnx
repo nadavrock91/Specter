@@ -1,8 +1,10 @@
 <Solution>
   <Configurations>
+    <Platform Name="AnyCPU" />
     <Platform Name="x64" />
   </Configurations>
   <Project Path="Specter/Specter.csproj">
+    <Platform Solution="*|AnyCPU" Project="AnyCPU" />
     <Platform Solution="*|x64" Project="x64" />
     <Deploy />
   </Project>
