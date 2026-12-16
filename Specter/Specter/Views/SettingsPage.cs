@@ -5,9 +5,12 @@ namespace Specter.Views;
 
 public class SettingsPage : LocalizedContentPage
 {
+    protected override bool AllowButtonOnSecondary(Button button) =>
+        ReferenceEquals(button, _syncButton);
     private readonly StylePresetService _stylePresets;
     private readonly ClientDatabaseService _clientDb;
     private readonly string _username;
+    private readonly Button _syncButton;
     private readonly Label _leadsHeading;
     private readonly Label _calendarExpiryLabel;
     private readonly Label _calendarExpiryStatusLabel;
@@ -42,6 +45,15 @@ public class SettingsPage : LocalizedContentPage
         _stylePresets = stylePresets;
         _clientDb = clientDb;
         _username = username;
+        _syncButton = new Button { BackgroundColor = Color.FromArgb("#1565C0"), TextColor = Colors.White };
+        _syncButton.Clicked += async (_, _) =>
+        {
+            var services = MauiProgram.AppServices!;
+            await Navigation.PushAsync(new SyncSettingsPage(
+                (SyncService)services.GetService(typeof(SyncService))!,
+                (DeviceModeService)services.GetService(typeof(DeviceModeService))!,
+                (DatabaseService)services.GetService(typeof(DatabaseService))!, _clientDb));
+        };
         BackgroundColor = Color.FromArgb("#1A1A2E");
 
         var calendarExpiryPreference = CalendarLeadExpiryService.GetPreference();
@@ -234,6 +246,7 @@ public class SettingsPage : LocalizedContentPage
                 Children =
                 {
                     _leadsHeading,
+                    _syncButton,
                     calendarExpirySection,
                     autoArchiveSection,
                     _toolbarHeading,
@@ -262,6 +275,7 @@ public class SettingsPage : LocalizedContentPage
     protected override void ApplyLocalizedStrings()
     {
         Title = AppStrings.SettingsTitle;
+        _syncButton.Text = AppStrings.SyncTitle;
         _leadsHeading.Text = AppStrings.LeadsSettingsHeading;
         _calendarExpiryLabel.Text = AppStrings.ExpireOverdueCalendarLeads;
         _autoArchiveDaysLabel.Text = AppStrings.AutoArchiveDefaultDays;

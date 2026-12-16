@@ -18,6 +18,7 @@ public enum AppToolbarDestination
     Lookouts,
     Stats,
     Settings,
+    Sync,
     Privacy
 }
 
@@ -40,6 +41,7 @@ public static class AppToolbarConfiguration
     public const string LookoutsCode = "lookouts";
     public const string StatsCode = "stats";
     public const string SettingsCode = "settings";
+    public const string SyncCode = "sync";
     public const string PrivacyCode = "privacy";
 
     private static readonly IReadOnlyList<(string Code, AppToolbarDestination Destination, bool DefaultVisible)>
@@ -58,6 +60,7 @@ public static class AppToolbarConfiguration
             (LookoutsCode, AppToolbarDestination.Lookouts, false),
             (StatsCode, AppToolbarDestination.Stats, false),
             (SettingsCode, AppToolbarDestination.Settings, false),
+            (SyncCode, AppToolbarDestination.Sync, false),
             (PrivacyCode, AppToolbarDestination.Privacy, true)
         ];
 

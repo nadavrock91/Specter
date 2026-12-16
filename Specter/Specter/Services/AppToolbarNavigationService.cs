@@ -8,18 +8,25 @@ public sealed class AppToolbarNavigationService
     private readonly ClientDatabaseService _clientDb;
     private readonly StylePresetService _stylePresets;
     private readonly PointsService _points;
+    private readonly SyncService _sync;
+    private readonly DeviceModeService _mode;
+    private readonly DatabaseService _accounts;
     private readonly SemaphoreSlim _navigationLock = new(1, 1);
 
     public AppToolbarNavigationService(
         AuthService authService,
         ClientDatabaseService clientDb,
         StylePresetService stylePresets,
-        PointsService points)
+        PointsService points, SyncService sync, DeviceModeService mode,
+        DatabaseService accounts)
     {
         _authService = authService;
         _clientDb = clientDb;
         _stylePresets = stylePresets;
         _points = points;
+        _sync = sync;
+        _mode = mode;
+        _accounts = accounts;
     }
 
     public async Task NavigateAsync(
@@ -70,6 +77,7 @@ public sealed class AppToolbarNavigationService
 
     public async Task LogQuickCallAsync()
     {
+        if (_mode.IsReadOnly) throw new ReadOnlyDatabaseException();
         if (!await _navigationLock.WaitAsync(0))
             return;
 
@@ -116,6 +124,8 @@ public sealed class AppToolbarNavigationService
                 new StatsPage(_clientDb, username),
             AppToolbarDestination.Settings =>
                 new SettingsPage(_stylePresets, _clientDb, username),
+            AppToolbarDestination.Sync =>
+                new SyncSettingsPage(_sync, _mode, _accounts, _clientDb),
             _ => throw new ArgumentOutOfRangeException(nameof(destination))
         };
     }
@@ -137,6 +147,7 @@ public sealed class AppToolbarNavigationService
             AppToolbarDestination.Lookouts => page is LookoutsPage,
             AppToolbarDestination.Stats => page is StatsPage,
             AppToolbarDestination.Settings => page is SettingsPage,
+            AppToolbarDestination.Sync => page is SyncSettingsPage,
             _ => false
         };
 }

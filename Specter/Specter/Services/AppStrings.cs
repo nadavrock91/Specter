@@ -6,6 +6,55 @@ public enum AppLanguage { English, Hebrew }
 
 public static class AppStrings
 {
+    public static string ReadOnlyOnDevice => Language == AppLanguage.English
+        ? "Read-only on this device"
+        : "קריאה בלבד במכשיר זה";
+    public static string FreshSyncNeeded => Language == AppLanguage.English
+        ? "This device needs a fresh sync for newer features. Download a new snapshot from the master."
+        : "המכשיר הזה זקוק לסנכרון חדש עבור תכונות חדשות. יש להוריד עותק חדש מהמכשיר הראשי.";
+    public static string SyncTitle => Language == AppLanguage.English ? "Sync" : "סנכרון";
+    public static string SyncImport => Language == AppLanguage.English ? "Import from Another Device" : "ייבוא ממכשיר אחר";
+    public static string SyncMaster => Language == AppLanguage.English ? "Master" : "ראשי";
+    public static string SyncSecondary => Language == AppLanguage.English ? "Secondary" : "משני";
+    public static string SyncDeviceRole => Language == AppLanguage.English ? "Device role" : "תפקיד המכשיר";
+    public static string SyncMasterWarning => Language == AppLanguage.English
+        ? "Never make two devices master. Only the master uploads; secondary devices download read-only snapshots."
+        : "לעולם אין להגדיר שני מכשירים כראשיים. רק המכשיר הראשי מעלה; מכשירים משניים מורידים עותקים לקריאה בלבד.";
+    public static string SyncServerUrl => Language == AppLanguage.English ? "Sync server URL (HTTPS)" : "כתובת שרת הסנכרון (HTTPS)";
+    public static string SyncUsername => Language == AppLanguage.English ? "Sync username" : "שם משתמש לסנכרון";
+    public static string SyncPassword => Language == AppLanguage.English ? "Sync password" : "סיסמת סנכרון";
+    public static string SyncDatabasePassword => Language == AppLanguage.English ? "Specter login password" : "סיסמת הכניסה ל-Specter";
+    public static string SyncDatabasePasswordRequired => Language == AppLanguage.English ? "Enter the Specter login password." : "יש להזין את סיסמת הכניסה ל-Specter.";
+    public static string SyncSaveCredentials => Language == AppLanguage.English ? "Save credentials and role" : "שמור פרטי גישה ותפקיד";
+    public static string SyncRegister => Language == AppLanguage.English ? "Register sync account" : "רישום חשבון סנכרון";
+    public static string SyncUpload => Language == AppLanguage.English ? "Upload" : "העלה";
+    public static string SyncDownload => Language == AppLanguage.English ? "Download" : "הורד";
+    public static string SyncNever => Language == AppLanguage.English ? "Never" : "מעולם לא";
+    public static string SyncLastUpload(DateTime? when) => Language == AppLanguage.English
+        ? $"Last upload: {(when?.ToLocalTime().ToString("g") ?? SyncNever)}"
+        : $"העלאה אחרונה: {(when?.ToLocalTime().ToString("g") ?? SyncNever)}";
+    public static string SyncLastDownload(DateTime? when) => Language == AppLanguage.English
+        ? $"Last download: {(when?.ToLocalTime().ToString("g") ?? SyncNever)}"
+        : $"הורדה אחרונה: {(when?.ToLocalTime().ToString("g") ?? SyncNever)}";
+    public static string SyncSaved => Language == AppLanguage.English ? "Sync settings saved." : "הגדרות הסנכרון נשמרו.";
+    public static string SyncRegistered => Language == AppLanguage.English ? "Sync account registered." : "חשבון הסנכרון נרשם.";
+    public static string SyncUploadComplete => Language == AppLanguage.English ? "Snapshot uploaded." : "העותק הועלה.";
+    public static string SyncDownloadComplete => Language == AppLanguage.English ? "Snapshot downloaded." : "העותק הורד.";
+    public static string SyncFailed(string reason) => Language == AppLanguage.English ? $"Sync failed: {reason}" : $"הסנכרון נכשל: {reason}";
+    public static string SyncHttpError(int status) => Language == AppLanguage.English
+        ? $"Sync server returned HTTP {AppLayout.FixedText(status)}."
+        : $"שרת הסנכרון החזיר HTTP {AppLayout.FixedText(status)}.";
+    public static string SyncAccountExists => Language == AppLanguage.English
+        ? "That sync username already exists. Save its credentials instead."
+        : "שם המשתמש לסנכרון כבר קיים. יש לשמור את פרטי הגישה שלו במקום זאת.";
+    public static string SyncHttpsRequired => Language == AppLanguage.English ? "Sync requires an HTTPS URL." : "הסנכרון דורש כתובת HTTPS.";
+    public static string SyncCredentialsRequired => Language == AppLanguage.English ? "Save sync credentials first." : "יש לשמור פרטי גישה לסנכרון תחילה.";
+    public static string SyncLoginRequired => Language == AppLanguage.English ? "Sign in before uploading." : "יש להיכנס לפני ההעלאה.";
+    public static string SyncBothDatabasesRequired => Language == AppLanguage.English ? "Both Specter databases are required." : "נדרשים שני מסדי הנתונים של Specter.";
+    public static string SyncBundleTooLarge => Language == AppLanguage.English ? "The sync snapshot exceeds the server size limit." : "עותק הסנכרון גדול ממגבלת הגודל של השרת.";
+    public static string SyncInvalidBundle => Language == AppLanguage.English ? "The sync snapshot is incomplete or damaged." : "עותק הסנכרון אינו שלם או פגום.";
+    public static string SyncWrongDatabasePassword => Language == AppLanguage.English ? "The Specter login password does not open this snapshot." : "סיסמת הכניסה ל-Specter אינה פותחת את העותק.";
+    public static string SyncSecondaryOnly => Language == AppLanguage.English ? "Downloads are for secondary devices." : "הורדות מיועדות למכשירים משניים.";
     private const string LanguagePreferenceKey = "app_language";
     private const string ArchiveOutcomeSoldEnglish = "✅ Sold";
     private const string ArchiveOutcomeSoldHebrew = "✅ נמכר";
@@ -531,6 +580,7 @@ public static class AppStrings
         AppToolbarConfiguration.LookoutsCode => LookoutsButton,
         AppToolbarConfiguration.StatsCode => StatsTitle,
         AppToolbarConfiguration.SettingsCode => SettingsButton,
+        AppToolbarConfiguration.SyncCode => SyncTitle,
         AppToolbarConfiguration.PrivacyCode => Language == AppLanguage.English ? "Privacy" : "פרטיות",
         _ => code
     };

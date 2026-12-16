@@ -64,8 +64,13 @@ public sealed class AppToolbar : ContentView
         _buttons.Clear();
 
         AddDestinationButton(AppStrings.HomeTitle, AppToolbarDestination.Home);
-        foreach (var item in AppToolbarConfiguration.GetItems().Where(item => item.IsVisible))
+        var mode = MauiProgram.AppServices?.GetService(typeof(DeviceModeService)) as DeviceModeService;
+        var items = AppToolbarConfiguration.GetItems();
+        foreach (var item in items.Where(item => item.IsVisible ||
+                     (mode?.IsReadOnly == true && item.Destination != AppToolbarDestination.QuickCall)))
         {
+            if (mode?.IsReadOnly == true && item.Destination == AppToolbarDestination.QuickCall)
+                continue;
             if (item.Destination == AppToolbarDestination.Privacy)
             {
                 var privacyButton = CreateButton(

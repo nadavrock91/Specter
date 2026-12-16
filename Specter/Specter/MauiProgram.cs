@@ -41,6 +41,9 @@ namespace Specter
             });
 #endif
 
+            builder.Services.AddSingleton<DeviceModeService>();
+            builder.Services.AddSingleton<IDeviceAccessPolicy>(provider =>
+                provider.GetRequiredService<DeviceModeService>());
             builder.Services.AddSingleton<ISpecterDataPathProvider, SpecterAppDataPathProvider>();
             builder.Services.AddSingleton<ISharedLanguageStore, SharedLanguageStore>();
             builder.Services.AddSingleton<DatabaseService>();
@@ -50,6 +53,7 @@ namespace Specter
             builder.Services.AddSingleton<AppToolbarNavigationService>();
             builder.Services.AddSingleton<AuthService>();
             builder.Services.AddSingleton<BackupService>();
+            builder.Services.AddSingleton<SyncService>();
             builder.Services.AddTransient<LoginPage>();
             builder.Services.AddTransient<HomePage>();
             builder.Services.AddTransient<ClientsPage>();
@@ -60,6 +64,9 @@ namespace Specter
 
             var app = builder.Build();
             AppServices = app.Services;
+            app.Services.GetRequiredService<DeviceModeService>().ModeChanged += () =>
+                MainThread.BeginInvokeOnMainThread(
+                    LocalizedContentPage.ApplyLanguageAndDirectionToLivePages);
             return app;
         }
     }

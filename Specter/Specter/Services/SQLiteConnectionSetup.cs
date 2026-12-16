@@ -17,15 +17,18 @@ public static class SQLiteConnectionSetup
 
     public static async Task<bool> CheckPasswordAsync(
         string databasePath,
-        string password)
+        string password,
+        bool readOnly = false)
     {
         SQLiteAsyncConnection? connection = null;
         try
         {
-            var options = new SQLiteConnectionString(
-                databasePath,
-                storeDateTimeAsTicks: false,
-                key: password);
+            var options = readOnly
+                ? new SQLiteConnectionString(databasePath,
+                    SQLiteOpenFlags.ReadOnly | SQLiteOpenFlags.FullMutex,
+                    storeDateTimeAsTicks: false, key: password)
+                : new SQLiteConnectionString(databasePath,
+                    storeDateTimeAsTicks: false, key: password);
             connection = new SQLiteAsyncConnection(options);
             await connection.ExecuteScalarAsync<int>(
                 "SELECT count(*) FROM sqlite_master");

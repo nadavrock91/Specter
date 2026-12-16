@@ -43,10 +43,13 @@
     <Compile Include="..\Specter\Services\DatabaseService.cs" Link="Services\DatabaseService.cs" />
     <Compile Include="..\Specter\Services\EncryptedDatabaseBackup.cs" Link="Services\EncryptedDatabaseBackup.cs" />
     <Compile Include="..\Specter\Services\ISpecterDataPathProvider.cs" Link="Services\ISpecterDataPathProvider.cs" />
+    <Compile Include="..\Specter\Services\IDeviceAccessPolicy.cs" Link="Services\IDeviceAccessPolicy.cs" />
     <Compile Include="..\Specter\Services\LeadAutoArchiveService.cs" Link="Services\LeadAutoArchiveService.cs" />
     <Compile Include="..\Specter\Services\LoginControlStyles.cs" Link="Services\LoginControlStyles.cs" />
     <Compile Include="..\Specter\Services\ObjectionSearch.cs" Link="Services\ObjectionSearch.cs" />
     <Compile Include="..\Specter\Services\PointsService.cs" Link="Services\PointsService.cs" />
+    <Compile Include="..\Specter\Services\ReadOnlyDatabaseException.cs" Link="Services\ReadOnlyDatabaseException.cs" />
+    <Compile Include="..\Specter\Services\ReadOnlySQLiteAsyncConnection.cs" Link="Services\ReadOnlySQLiteAsyncConnection.cs" />
     <Compile Include="..\Specter\Services\SharedLanguageStore.cs" Link="Services\SharedLanguageStore.cs" />
     <Compile Include="..\Specter\Services\SQLiteConnectionSetup.cs" Link="Services\SQLiteConnectionSetup.cs" />
     <Compile Include="..\Specter\Services\SpecterWindowLayout.cs" Link="Services\SpecterWindowLayout.cs" />
