@@ -167,6 +167,12 @@ public class CalendarPage : LocalizedContentPage
         await LoadMonthAsync();
     }
 
+    internal override async Task RefreshAfterSyncAsync()
+    {
+        await base.RefreshAfterSyncAsync();
+        await LoadMonthAsync();
+    }
+
     private async Task ChangeMonthAsync(int monthOffset)
     {
         _displayedMonth = _displayedMonth.AddMonths(monthOffset);

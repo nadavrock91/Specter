@@ -99,6 +99,12 @@ public sealed class PointsPage : LocalizedContentPage
         await LoadAsync();
     }
 
+    internal override async Task RefreshAfterSyncAsync()
+    {
+        await base.RefreshAfterSyncAsync();
+        await LoadAsync();
+    }
+
     protected override void OnDisappearing()
     {
         if (_isListening)

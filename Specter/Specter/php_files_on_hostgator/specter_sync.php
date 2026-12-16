@@ -1,107 +1,195 @@
 <?php
-// Deploy this file over HTTPS. Set the storage path outside public_html.
-// Both SQLCipher files are transported inside one ZIP bundle.
-declare(strict_types=1);
+/**
+ * Specter Sync Endpoint (master upload / secondary download of one encrypted bundle)
+ * Based on Bannister's sync.php, without the operation queue and shared activities.
+ * Deploy at:   /home1/nadavrock/public_html/specter/specter_sync.php
+ * Public URL:  https://nadavrock.com/specter/specter_sync.php
+ *
+ * Routes:
+ *   POST ?action=register  - Register a new sync user (JSON body: username, hash)
+ *   GET  ?action=info      - Bundle metadata
+ *   GET                    - Download the user's bundle
+ *   POST                   - Upload the user's bundle (raw request body)
+ *
+ * Auth: header "X-Auth: <username>:<hash>" on every route except register.
+ */
 
 if (empty($_SERVER['HTTPS']) || $_SERVER['HTTPS'] === 'off') {
-    http_response_code(400); exit('HTTPS required');
+    http_response_code(400);
+    header('Content-Type: application/json');
+    echo json_encode(['error' => 'HTTPS required']);
+    exit;
 }
 
-$root = '/home1/nadavrock/specter_data';
-$maxBytes = 512 * 1024 * 1024;
-$method = $_SERVER['REQUEST_METHOD'] ?? '';
+$STORAGE_ROOT     = '/home1/nadavrock/specter_data';   // outside public_html
+$USERS_FILE       = $STORAGE_ROOT . '/users.json';
+$BUNDLE_NAME      = 'specter_bundle.zip';
+$MAX_UPLOAD_BYTES = 512 * 1024 * 1024;
+$KEEP_BACKUPS     = 3;
+
+$USERNAME_REGEX   = '/^[a-z0-9_\-]{3,30}$/';
+
+function fail($code, $msg)
+{
+    http_response_code($code);
+    header('Content-Type: application/json');
+    echo json_encode(['error' => $msg]);
+    exit;
+}
+
+function ok($payload)
+{
+    header('Content-Type: application/json');
+    echo json_encode($payload);
+    exit;
+}
+
+function load_users(string $usersFile): array
+{
+    if (!file_exists($usersFile)) return [];
+    $fp = fopen($usersFile, 'r');
+    if (!$fp) fail(500, 'Failed to open users file');
+    if (!flock($fp, LOCK_SH)) { fclose($fp); fail(500, 'Failed to lock users file'); }
+    $contents = stream_get_contents($fp);
+    flock($fp, LOCK_UN);
+    fclose($fp);
+    if ($contents === false || trim($contents) === '') return [];
+    $data = json_decode($contents, true);
+    return is_array($data) ? $data : [];
+}
+
+function save_users(string $usersFile, array $users): void
+{
+    $dir = dirname($usersFile);
+    if (!is_dir($dir) && !mkdir($dir, 0700, true)) fail(500, 'Failed to create storage root');
+    $tmp = $usersFile . '.tmp';
+    $fp = fopen($tmp, 'w');
+    if (!$fp) fail(500, 'Failed to open users file for write');
+    if (!flock($fp, LOCK_EX)) { fclose($fp); @unlink($tmp); fail(500, 'Failed to lock users file'); }
+    fwrite($fp, json_encode($users, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES));
+    fflush($fp);
+    flock($fp, LOCK_UN);
+    fclose($fp);
+    if (!rename($tmp, $usersFile)) { @unlink($tmp); fail(500, 'Failed to install users file'); }
+}
+
+function sanitize_username(string $raw): string { return strtolower(trim($raw)); }
+function valid_username(string $u): bool { global $USERNAME_REGEX; return preg_match($USERNAME_REGEX, $u) === 1; }
+function valid_hash(string $h): bool {
+    if (strlen($h) < 40 || strlen($h) > 64) return false;
+    return preg_match('/^[A-Za-z0-9+\/=]+$/', $h) === 1;
+}
+
+function authenticate(string $usersFile): string
+{
+    $hdr = $_SERVER['HTTP_X_AUTH'] ?? '';
+    if ($hdr === '') fail(401, 'Missing X-Auth header');
+    $parts = explode(':', $hdr, 2);
+    if (count($parts) !== 2) fail(401, 'Malformed X-Auth header');
+    $user = sanitize_username($parts[0]);
+    $hash = $parts[1];
+    if (!valid_username($user)) fail(401, 'Invalid username');
+    $users = load_users($usersFile);
+    if (!isset($users[$user])) fail(401, 'Unknown user');
+    if (!hash_equals($users[$user]['hash'], $hash)) fail(401, 'Invalid credentials');
+    $users[$user]['last_seen'] = time();
+    try { save_users($usersFile, $users); } catch (Throwable $e) { /* ignore */ }
+    return $user;
+}
+
+function user_dir(string $root, string $user): string
+{
+    $dir = "$root/$user";
+    if (!is_dir($dir) && !mkdir($dir, 0700, true)) fail(500, 'Failed to create storage directory');
+    return $dir;
+}
+
+$method = $_SERVER['REQUEST_METHOD'] ?? 'GET';
 $action = $_GET['action'] ?? '';
 
-function fail_sync(int $status, string $message): void {
-    http_response_code($status);
-    header('Content-Type: application/json');
-    echo json_encode(['error' => $message]);
-    exit;
-}
-function valid_user(string $name): bool {
-    return preg_match('/^[a-z0-9_-]{3,30}$/', $name) === 1;
-}
-function valid_hash(string $hash): bool {
-    return strlen($hash) >= 40 && strlen($hash) <= 64 &&
-        preg_match('/^[A-Za-z0-9+\/=]+$/', $hash) === 1;
-}
-if (!is_dir($root) && !mkdir($root, 0700, true)) fail_sync(500, 'Storage unavailable');
-
-// One lock serializes account registration and credential reads.
-$usersHandle = fopen($root . '/users.json', 'c+');
-if (!$usersHandle || !flock($usersHandle, LOCK_EX)) fail_sync(500, 'Credentials unavailable');
-$raw = stream_get_contents($usersHandle);
-$users = json_decode($raw === false ? '' : $raw, true);
-if (!is_array($users)) $users = [];
-
+// ── Register ──────────────────────────────────────────────────────
 if ($method === 'POST' && $action === 'register') {
-    $body = json_decode(file_get_contents('php://input') ?: '', true);
-    $user = strtolower(trim((string)($body['username'] ?? '')));
-    $hash = (string)($body['hash'] ?? '');
-    if (!valid_user($user) || !valid_hash($hash)) fail_sync(400, 'Invalid credentials');
-    if (isset($users[$user])) fail_sync(409, 'Username already taken');
-    $users[$user] = ['hash' => $hash, 'created_at' => time()];
-    rewind($usersHandle);
-    ftruncate($usersHandle, 0);
-    fwrite($usersHandle, json_encode($users, JSON_PRETTY_PRINT));
-    fflush($usersHandle);
-    flock($usersHandle, LOCK_UN);
-    fclose($usersHandle);
-    header('Content-Type: application/json');
-    echo json_encode(['success' => true, 'username' => $user]);
-    exit;
+    $raw = file_get_contents('php://input');
+    if ($raw === false || $raw === '') fail(400, 'Empty request body');
+    $body = json_decode($raw, true);
+    if (!is_array($body)) fail(400, 'Invalid JSON');
+    $user = isset($body['username']) ? sanitize_username((string)$body['username']) : '';
+    $hash = isset($body['hash']) ? (string)$body['hash'] : '';
+    if (!valid_username($user)) fail(400, 'Invalid username. Must be 3-30 chars, lowercase letters, digits, underscore or hyphen.');
+    if (!valid_hash($hash)) fail(400, 'Invalid hash format');
+    $users = load_users($USERS_FILE);
+    if (isset($users[$user])) fail(409, 'Username already taken');
+    $users[$user] = ['hash' => $hash, 'created_at' => time(), 'last_seen' => time()];
+    save_users($USERS_FILE, $users);
+    user_dir($STORAGE_ROOT, $user);
+    ok(['success' => true, 'username' => $user]);
 }
 
-$auth = explode(':', $_SERVER['HTTP_X_AUTH'] ?? '', 2);
-$user = strtolower(trim($auth[0] ?? ''));
-$hash = $auth[1] ?? '';
-if (!valid_user($user) || !valid_hash($hash) || !isset($users[$user]) ||
-    !hash_equals($users[$user]['hash'], $hash)) fail_sync(401, 'Invalid credentials');
-flock($usersHandle, LOCK_UN);
-fclose($usersHandle);
+$user = authenticate($USERS_FILE);
+$path = user_dir($STORAGE_ROOT, $user) . '/' . $BUNDLE_NAME;
 
-$dir = $root . '/' . $user;
-if (!is_dir($dir) && !mkdir($dir, 0700, true)) fail_sync(500, 'Storage unavailable');
-$path = $dir . '/specter-sync.zip';
+// ── Info ──────────────────────────────────────────────────────────
+if ($method === 'GET' && $action === 'info') {
+    $exists = file_exists($path);
+    ok([
+        'exists'        => $exists,
+        'size'          => $exists ? filesize($path) : 0,
+        'last_modified' => $exists ? filemtime($path) : null,
+    ]);
+}
 
-if ($method === 'GET' && $action === '') {
-    if (!is_file($path)) fail_sync(404, 'No snapshot uploaded');
+// ── Download ──────────────────────────────────────────────────────
+if ($method === 'GET') {
+    if (!file_exists($path)) fail(404, 'No bundle has been uploaded yet');
+    $size  = filesize($path);
+    $mtime = filemtime($path);
     header('Content-Type: application/octet-stream');
-    header('Content-Length: ' . filesize($path));
-    header('Cache-Control: no-store');
+    header('Content-Length: ' . $size);
+    header('Last-Modified: ' . gmdate('D, d M Y H:i:s', $mtime) . ' GMT');
+    header('ETag: "' . md5_file($path) . '"');
+    header('Cache-Control: no-cache, no-store, must-revalidate');
     readfile($path);
     exit;
 }
 
-if ($method === 'POST' && $action === '') {
-    $length = (int)($_SERVER['CONTENT_LENGTH'] ?? 0);
-    if ($length <= 0 || $length > $maxBytes) fail_sync(413, 'Upload size invalid');
-    $tmp = $path . '.' . bin2hex(random_bytes(8)) . '.tmp';
-    $source = fopen('php://input', 'rb');
-    $target = fopen($tmp, 'xb');
-    if (!$source || !$target) fail_sync(500, 'Upload unavailable');
+// ── Upload ────────────────────────────────────────────────────────
+if ($method === 'POST') {
+    $contentLength = (int)($_SERVER['CONTENT_LENGTH'] ?? 0);
+    if ($contentLength <= 0) fail(400, 'Empty request body');
+    if ($contentLength > $MAX_UPLOAD_BYTES) fail(413, 'Upload exceeds maximum size');
+    $tmp = $path . '.tmp';
+    $in  = fopen('php://input', 'rb');
+    $out = fopen($tmp, 'wb');
+    if (!$in || !$out) fail(500, 'Failed to open file streams');
     $written = 0;
-    while (!feof($source)) {
-        $chunk = fread($source, 65536);
+    while (!feof($in)) {
+        $chunk = fread($in, 65536);
         if ($chunk === false) break;
-        $written += strlen($chunk);
-        if ($written > $maxBytes) {
-            fclose($source); fclose($target); unlink($tmp);
-            fail_sync(413, 'Upload too large');
-        }
-        if (fwrite($target, $chunk) !== strlen($chunk)) {
-            fclose($source); fclose($target); unlink($tmp);
-            fail_sync(500, 'Upload failed');
+        $written += fwrite($out, $chunk);
+        if ($written > $MAX_UPLOAD_BYTES) {
+            fclose($in); fclose($out);
+            @unlink($tmp);
+            fail(413, 'Upload exceeds maximum size');
         }
     }
-    fclose($source);
-    fflush($target);
-    fclose($target);
-    if ($written === 0) { unlink($tmp); fail_sync(400, 'Empty upload'); }
-    if (!rename($tmp, $path)) { unlink($tmp); fail_sync(500, 'Install failed'); }
-    header('Content-Type: application/json');
-    echo json_encode(['success' => true, 'size' => $written]);
-    exit;
+    fclose($in);
+    fclose($out);
+    if ($written === 0) { @unlink($tmp); fail(400, 'Empty upload'); }
+    if (file_exists($path) && $KEEP_BACKUPS > 0) {
+        for ($i = $KEEP_BACKUPS; $i >= 1; $i--) {
+            $from = $path . '.bak.' . $i;
+            $to   = $path . '.bak.' . ($i + 1);
+            if ($i === $KEEP_BACKUPS && file_exists($to)) @unlink($to);
+            if (file_exists($from)) @rename($from, $to);
+        }
+        @copy($path, $path . '.bak.1');
+    }
+    if (!rename($tmp, $path)) { @unlink($tmp); fail(500, 'Failed to install uploaded file'); }
+    ok([
+        'success'       => true,
+        'size'          => $written,
+        'last_modified' => filemtime($path),
+    ]);
 }
 
-fail_sync(405, 'Method not allowed');
+fail(405, 'Method not allowed');

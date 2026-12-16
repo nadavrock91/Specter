@@ -134,6 +134,12 @@ public class ClientsPage : LocalizedContentPage
         await LoadClientsAsync();
     }
 
+    internal override async Task RefreshAfterSyncAsync()
+    {
+        await base.RefreshAfterSyncAsync();
+        await LoadClientsAsync();
+    }
+
     private async Task LoadClientsAsync()
     {
         _selectionBar.ClearSelection(renderCards: false);

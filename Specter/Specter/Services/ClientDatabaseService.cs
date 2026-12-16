@@ -41,9 +41,7 @@ public class ClientDatabaseService
 {
     private readonly PointsService _points;
     private readonly ISpecterDataPathProvider _paths;
-    private readonly IDeviceAccessPolicy _deviceAccess;
     private SQLiteAsyncConnection? _db;
-    private ISQLiteAsyncConnection? _guardedReadOnlyDb;
     private bool _isInitialized = false;
     private static readonly SemaphoreSlim _initLock = new(1, 1);
     private string? _dbPassword;
@@ -51,17 +49,13 @@ public class ClientDatabaseService
     public string DatabasePath => Path.Combine(_paths.DataDirectory, "specter_clients.db");
 
     public bool HasPassword => !string.IsNullOrEmpty(_dbPassword);
-    public bool IsReadOnly => _deviceAccess.IsReadOnly;
-    public bool NeedsFreshSync { get; private set; }
 
     public ClientDatabaseService(
         PointsService points,
-        ISpecterDataPathProvider paths,
-        IDeviceAccessPolicy deviceAccess)
+        ISpecterDataPathProvider paths)
     {
         _points = points;
         _paths = paths;
-        _deviceAccess = deviceAccess;
     }
 
     public void SetPassword(string password)
@@ -73,7 +67,7 @@ public class ClientDatabaseService
     {
         if (!File.Exists(DatabasePath))
         {
-            if (_paths.AllowDatabaseCreation && !IsReadOnly)
+            if (_paths.AllowDatabaseCreation)
                 return true;
 
             var exception = new FileNotFoundException(
@@ -86,8 +80,7 @@ public class ClientDatabaseService
 
         return await SQLiteConnectionSetup.CheckPasswordAsync(
             DatabasePath,
-            password,
-            IsReadOnly);
+            password);
     }
 
     public async Task CloseAndClearAsync()
@@ -102,7 +95,6 @@ public class ClientDatabaseService
         {
             await _db.CloseAsync();
             _db = null;
-            _guardedReadOnlyDb = null;
         }
         _isInitialized = false;
     }
@@ -110,9 +102,7 @@ public class ClientDatabaseService
     public async Task<ISQLiteAsyncConnection> GetConnectionAsync()
     {
         await InitAsync();
-        return IsReadOnly
-            ? _guardedReadOnlyDb ??= new ReadOnlySQLiteAsyncConnection(_db!)
-            : _db!;
+        return _db!;
     }
 
     private async Task InitAsync()
@@ -122,27 +112,16 @@ public class ClientDatabaseService
         if (string.IsNullOrEmpty(_dbPassword))
             throw new InvalidOperationException(
                 "Client database password not set. Call SetPassword() before opening.");
-        if ((IsReadOnly || !_paths.AllowDatabaseCreation) && !File.Exists(DatabasePath))
+        if (!_paths.AllowDatabaseCreation && !File.Exists(DatabasePath))
             throw new FileNotFoundException("The operational database was not found.", DatabasePath);
 
         await _initLock.WaitAsync();
         try
         {
             if (_isInitialized && _db != null) return;
-            var options = IsReadOnly
-                ? new SQLiteConnectionString(DatabasePath,
-                    SQLiteOpenFlags.ReadOnly | SQLiteOpenFlags.FullMutex,
-                    storeDateTimeAsTicks: false, key: _dbPassword)
-                : new SQLiteConnectionString(DatabasePath,
-                    storeDateTimeAsTicks: false, key: _dbPassword);
+            var options = new SQLiteConnectionString(DatabasePath,
+                storeDateTimeAsTicks: false, key: _dbPassword);
             _db = new SQLiteAsyncConnection(options);
-            if (IsReadOnly)
-            {
-                await VerifySnapshotSchemaAsync();
-                _isInitialized = true;
-                return;
-            }
-            NeedsFreshSync = false;
             await SQLiteConnectionSetup.ConfigureAsync(_db);
 
             // Add the column before sqlite-net's automatic schema migration so
@@ -224,6 +203,7 @@ public class ClientDatabaseService
                 conn.CreateTable<Client>();
                 conn.Execute(
                     "UPDATE clients SET LastCalledDate = CreatedAt WHERE LastCalledDate IS NULL AND CreatedAt IS NOT NULL");
+                SyncChangeTracker.Install(conn);
             });
             _isInitialized = true;
         }
@@ -243,7 +223,6 @@ public class ClientDatabaseService
                 }
             }
             _db = null;
-            _guardedReadOnlyDb = null;
             _isInitialized = false;
             if (exception is DatabaseAccessException)
                 throw;
@@ -257,18 +236,11 @@ public class ClientDatabaseService
 
     public async Task BackupToAsync(string destinationPath)
     {
-        if (IsReadOnly) throw new ReadOnlyDatabaseException();
         var connection = (SQLiteAsyncConnection)await GetConnectionAsync();
         await EncryptedDatabaseBackup.CreateAsync(
             connection,
             destinationPath,
             _dbPassword ?? throw new InvalidOperationException("Client database password not set."));
-    }
-
-    private async Task VerifySnapshotSchemaAsync()
-    {
-        try { await VerifySnapshotSchemaAsync(_db!); NeedsFreshSync = false; }
-        catch { NeedsFreshSync = true; throw; }
     }
 
     internal static async Task VerifySnapshotSchemaAsync(SQLiteAsyncConnection connection)
@@ -514,7 +486,6 @@ public class ClientDatabaseService
         string username,
         DateTime? today = null)
     {
-        if (IsReadOnly) return 0;
         var preference = CalendarLeadExpiryService.GetPreference();
         if (!preference.ExpireOverdueLeads)
             return 0;
@@ -571,7 +542,6 @@ public class ClientDatabaseService
 
     public async Task<int> AutoArchiveInactiveLeadsAsync(string username, DateTime? localToday = null)
     {
-        if (IsReadOnly) return 0;
         var conn = await GetConnectionAsync();
         var preference = LeadAutoArchiveService.GetPreference();
         int archived = 0;
@@ -1223,7 +1193,6 @@ public class ClientDatabaseService
         string section,
         DateTime localDate)
     {
-        if (IsReadOnly) return;
         string dateCode = localDate.Date.ToString(
             "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
         var sectionItems = await conn.Table<ShiftChecklistItem>()

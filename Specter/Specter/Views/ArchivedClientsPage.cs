@@ -52,6 +52,12 @@ public class ArchivedClientsPage : LocalizedContentPage
         await LoadClientsAsync();
     }
 
+    internal override async Task RefreshAfterSyncAsync()
+    {
+        await base.RefreshAfterSyncAsync();
+        await LoadClientsAsync();
+    }
+
     private async Task LoadClientsAsync()
     {
         _clients = await _clientDb.GetArchivedClientsAsync(_username);

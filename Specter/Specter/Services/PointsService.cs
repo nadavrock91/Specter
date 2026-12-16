@@ -33,10 +33,6 @@ public sealed record RecalculationPreview(int BeforeTotal, int AfterTotal);
 public sealed class PointsService
 {
     private const string RevertNotePrefix = "revert:";
-    private readonly IDeviceAccessPolicy _deviceAccess;
-
-    public PointsService(IDeviceAccessPolicy deviceAccess) => _deviceAccess = deviceAccess;
-
     public event Action<string>? PointsChanged;
 
     public async Task<int> RecordActionAsync(
@@ -45,7 +41,6 @@ public sealed class PointsService
         string actionCode,
         int? clientId = null)
     {
-        if (_deviceAccess.IsReadOnly) throw new ReadOnlyDatabaseException();
         var connection = await clientDatabase.GetConnectionAsync();
         int awardedPoints = 0;
         await connection.RunInTransactionAsync(database =>
@@ -68,7 +63,6 @@ public sealed class PointsService
         int? clientId,
         DateTime occurredAtUtc)
     {
-        if (_deviceAccess.IsReadOnly) throw new ReadOnlyDatabaseException();
         var version = EnsureActiveVersion(database, username);
         var rule = database.Table<ScoringRule>()
             .FirstOrDefault(candidate =>
@@ -394,7 +388,6 @@ public sealed class PointsService
         ISQLiteAsyncConnection connection,
         string username)
     {
-        if (_deviceAccess.IsReadOnly) return;
         await connection.RunInTransactionAsync(database =>
             EnsureActiveVersion(database, username));
     }

@@ -8,7 +8,6 @@ public class BackupService
     private readonly DatabaseService _db;
     private readonly ClientDatabaseService _clientDb;
     private readonly ISpecterDataPathProvider _paths;
-    private readonly IDeviceAccessPolicy _access;
     private readonly SemaphoreSlim _operationLock = new(1, 1);
 
     private string BackupFolder => Path.Combine(_paths.DataDirectory, "Backups");
@@ -18,13 +17,12 @@ public class BackupService
     public BackupService(
         DatabaseService db,
         ClientDatabaseService clientDb,
-        ISpecterDataPathProvider paths, IDeviceAccessPolicy access)
+        ISpecterDataPathProvider paths)
     {
         _db = db;
         _clientDb = clientDb;
         _paths = paths;
-        _access = access;
-        if (!_access.IsReadOnly) Directory.CreateDirectory(BackupFolder);
+        Directory.CreateDirectory(BackupFolder);
     }
 
     /// <summary>
@@ -34,7 +32,6 @@ public class BackupService
     /// </summary>
     public async Task<(bool success, string message)> AutoBackupAsync(string reason = "auto")
     {
-        if (_access.IsReadOnly) return (false, AppStrings.ReadOnlyOnDevice);
         var result = await CreateBackupSetAsync(reason);
         if (result.success)
             await CleanupOldBackupsAsync(BackupFolder);
@@ -50,7 +47,6 @@ public class BackupService
     /// </summary>
     public async Task<(bool success, string message, string? filePath)> ManualBackupAsync()
     {
-        if (_access.IsReadOnly) return (false, AppStrings.ReadOnlyOnDevice, null);
         var result = await CreateBackupSetAsync("manual");
         if (!result.success)
             return (false, AppStrings.BackupDatabasesFailed(result.message), null);
@@ -69,7 +65,6 @@ public class BackupService
     /// </summary>
     public async Task<(bool success, string message)> RestoreFromDbFileAsync(string sourcePath)
     {
-        if (_access.IsReadOnly) return (false, AppStrings.ReadOnlyOnDevice);
         await _operationLock.WaitAsync();
         try
         {
@@ -164,7 +159,6 @@ public class BackupService
     /// </summary>
     public async Task<(bool success, string message)> DeleteCurrentDatabase()
     {
-        if (_access.IsReadOnly) return (false, AppStrings.ReadOnlyOnDevice);
         await _operationLock.WaitAsync();
         try
         {

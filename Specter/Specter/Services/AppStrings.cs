@@ -6,26 +6,37 @@ public enum AppLanguage { English, Hebrew }
 
 public static class AppStrings
 {
-    public static string ReadOnlyOnDevice => Language == AppLanguage.English
-        ? "Read-only on this device"
-        : "קריאה בלבד במכשיר זה";
+    public static string SyncServerChanged => Language == AppLanguage.English
+        ? "Another device uploaded since your last sync. Download first, or overwrite the server anyway."
+        : "מכשיר אחר העלה נתונים מאז הסנכרון האחרון שלך. הורד תחילה, או דרוס את השרת בכל זאת.";
+    public static string SyncLocalChanges => Language == AppLanguage.English
+        ? "Local changes not uploaded will be lost. Download anyway?"
+        : "שינויים מקומיים שלא הועלו יאבדו. להוריד בכל זאת?";
+    public static string SyncOverwriteAnyway => Language == AppLanguage.English
+        ? "Overwrite anyway" : "דרוס בכל זאת";
+    public static string SyncDiscardAndDownload => Language == AppLanguage.English
+        ? "Discard and download" : "מחק והורד";
+    public static string SyncUploading => Language == AppLanguage.English
+        ? "Uploading…" : "מעלה…";
+    public static string SyncDownloading => Language == AppLanguage.English
+        ? "Downloading…" : "מוריד…";
+    public static string SyncMissingServerVersion => Language == AppLanguage.English
+        ? "The server did not provide a snapshot version. Sync was not installed."
+        : "השרת לא סיפק גרסת עותק. הסנכרון לא הותקן.";
+    public static string SyncOlderSchemaUpgraded => Language == AppLanguage.English
+        ? "Snapshot downloaded. Its older database schema was upgraded on this device."
+        : "העותק הורד. מבנה מסד הנתונים הישן עודכן במכשיר זה.";
     public static string FreshSyncNeeded => Language == AppLanguage.English
-        ? "This device needs a fresh sync for newer features. Download a new snapshot from the master."
-        : "המכשיר הזה זקוק לסנכרון חדש עבור תכונות חדשות. יש להוריד עותק חדש מהמכשיר הראשי.";
+        ? "This snapshot has an older database schema and will be upgraded on this device."
+        : "לעותק הזה יש מבנה מסד נתונים ישן והוא יעודכן במכשיר זה.";
     public static string SyncTitle => Language == AppLanguage.English ? "Sync" : "סנכרון";
     public static string SyncImport => Language == AppLanguage.English ? "Import from Another Device" : "ייבוא ממכשיר אחר";
-    public static string SyncMaster => Language == AppLanguage.English ? "Master" : "ראשי";
-    public static string SyncSecondary => Language == AppLanguage.English ? "Secondary" : "משני";
-    public static string SyncDeviceRole => Language == AppLanguage.English ? "Device role" : "תפקיד המכשיר";
-    public static string SyncMasterWarning => Language == AppLanguage.English
-        ? "Never make two devices master. Only the master uploads; secondary devices download read-only snapshots."
-        : "לעולם אין להגדיר שני מכשירים כראשיים. רק המכשיר הראשי מעלה; מכשירים משניים מורידים עותקים לקריאה בלבד.";
     public static string SyncServerUrl => Language == AppLanguage.English ? "Sync server URL (HTTPS)" : "כתובת שרת הסנכרון (HTTPS)";
     public static string SyncUsername => Language == AppLanguage.English ? "Sync username" : "שם משתמש לסנכרון";
     public static string SyncPassword => Language == AppLanguage.English ? "Sync password" : "סיסמת סנכרון";
     public static string SyncDatabasePassword => Language == AppLanguage.English ? "Specter login password" : "סיסמת הכניסה ל-Specter";
     public static string SyncDatabasePasswordRequired => Language == AppLanguage.English ? "Enter the Specter login password." : "יש להזין את סיסמת הכניסה ל-Specter.";
-    public static string SyncSaveCredentials => Language == AppLanguage.English ? "Save credentials and role" : "שמור פרטי גישה ותפקיד";
+    public static string SyncSaveCredentials => Language == AppLanguage.English ? "Save credentials" : "שמור פרטי גישה";
     public static string SyncRegister => Language == AppLanguage.English ? "Register sync account" : "רישום חשבון סנכרון";
     public static string SyncUpload => Language == AppLanguage.English ? "Upload" : "העלה";
     public static string SyncDownload => Language == AppLanguage.English ? "Download" : "הורד";
@@ -54,7 +65,6 @@ public static class AppStrings
     public static string SyncBundleTooLarge => Language == AppLanguage.English ? "The sync snapshot exceeds the server size limit." : "עותק הסנכרון גדול ממגבלת הגודל של השרת.";
     public static string SyncInvalidBundle => Language == AppLanguage.English ? "The sync snapshot is incomplete or damaged." : "עותק הסנכרון אינו שלם או פגום.";
     public static string SyncWrongDatabasePassword => Language == AppLanguage.English ? "The Specter login password does not open this snapshot." : "סיסמת הכניסה ל-Specter אינה פותחת את העותק.";
-    public static string SyncSecondaryOnly => Language == AppLanguage.English ? "Downloads are for secondary devices." : "הורדות מיועדות למכשירים משניים.";
     private const string LanguagePreferenceKey = "app_language";
     private const string ArchiveOutcomeSoldEnglish = "✅ Sold";
     private const string ArchiveOutcomeSoldHebrew = "✅ נמכר";
@@ -581,6 +591,8 @@ public static class AppStrings
         AppToolbarConfiguration.StatsCode => StatsTitle,
         AppToolbarConfiguration.SettingsCode => SettingsButton,
         AppToolbarConfiguration.SyncCode => SyncTitle,
+        AppToolbarConfiguration.UploadCode => SyncUpload,
+        AppToolbarConfiguration.DownloadCode => SyncDownload,
         AppToolbarConfiguration.PrivacyCode => Language == AppLanguage.English ? "Privacy" : "פרטיות",
         _ => code
     };

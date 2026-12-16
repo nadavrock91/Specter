@@ -64,13 +64,9 @@ public sealed class AppToolbar : ContentView
         _buttons.Clear();
 
         AddDestinationButton(AppStrings.HomeTitle, AppToolbarDestination.Home);
-        var mode = MauiProgram.AppServices?.GetService(typeof(DeviceModeService)) as DeviceModeService;
         var items = AppToolbarConfiguration.GetItems();
-        foreach (var item in items.Where(item => item.IsVisible ||
-                     (mode?.IsReadOnly == true && item.Destination != AppToolbarDestination.QuickCall)))
+        foreach (var item in items.Where(item => item.IsVisible))
         {
-            if (mode?.IsReadOnly == true && item.Destination == AppToolbarDestination.QuickCall)
-                continue;
             if (item.Destination == AppToolbarDestination.Privacy)
             {
                 var privacyButton = CreateButton(
@@ -92,6 +88,15 @@ public sealed class AppToolbar : ContentView
                 continue;
             }
 
+            if (item.Destination is AppToolbarDestination.Upload or AppToolbarDestination.Download)
+            {
+                var syncButton = CreateButton(AppStrings.ToolbarDestination(item.Code));
+                syncButton.Clicked += async (_, _) => await RunSyncActionAsync(syncButton,
+                    item.Destination);
+                _buttonRow.Children.Add(syncButton);
+                continue;
+            }
+
             AddDestinationButton(
                 AppStrings.ToolbarDestination(item.Code),
                 item.Destination);
@@ -110,6 +115,27 @@ public sealed class AppToolbar : ContentView
 
     private async Task NavigateAsync(AppToolbarDestination destination) =>
         await RunActionAsync(() => _navigation.NavigateAsync(_owner, destination));
+
+    private async Task RunSyncActionAsync(Button button, AppToolbarDestination destination)
+    {
+        if (_isActionRunning) return;
+        _isActionRunning = true;
+        SetButtonsEnabled(false);
+        button.Text = destination == AppToolbarDestination.Upload
+            ? AppStrings.SyncUploading : AppStrings.SyncDownloading;
+        try
+        {
+            if (destination == AppToolbarDestination.Upload)
+                await _navigation.UploadAsync(_owner);
+            else
+                await _navigation.DownloadAsync(_owner);
+        }
+        finally
+        {
+            _isActionRunning = false;
+            BuildButtons();
+        }
+    }
 
     private async Task RunActionAsync(Func<Task> action)
     {

@@ -58,6 +58,12 @@ public sealed class LookoutsPage : LocalizedContentPage
         await LoadAsync();
     }
 
+    internal override async Task RefreshAfterSyncAsync()
+    {
+        await base.RefreshAfterSyncAsync();
+        await LoadAsync();
+    }
+
     private async Task LoadAsync()
     {
         _summaries = await _clientDb.GetLookoutSummariesAsync(_username);
@@ -295,6 +301,12 @@ public sealed class LookoutDetailPage : LocalizedContentPage
     {
         _clients = await _clientDb.GetLookoutClientsAsync(_lookout.Id, _username);
         Render();
+    }
+
+    internal override async Task RefreshAfterSyncAsync()
+    {
+        await base.RefreshAfterSyncAsync();
+        await LoadAsync();
     }
 
     private void Render()

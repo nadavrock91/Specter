@@ -17,15 +17,13 @@ public class AuthService
 
     private readonly DatabaseService _db;
     private readonly ClientDatabaseService _clientDb;
-    private readonly IDeviceAccessPolicy _deviceAccess;
     private User? _currentUser;
     private string _lastRegisterError = "";
 
-    public AuthService(DatabaseService db, ClientDatabaseService clientDb, IDeviceAccessPolicy deviceAccess)
+    public AuthService(DatabaseService db, ClientDatabaseService clientDb)
     {
         _db = db;
         _clientDb = clientDb;
-        _deviceAccess = deviceAccess;
     }
 
     public User? CurrentUser => _currentUser;
@@ -37,11 +35,6 @@ public class AuthService
     public async Task<bool> RegisterAsync(string username, string password)
     {
         _lastRegisterError = "";
-        if (_deviceAccess.IsReadOnly)
-        {
-            _lastRegisterError = AppStrings.ReadOnlyOnDevice;
-            return false;
-        }
         username = username?.Trim().ToLowerInvariant() ?? "";
 
         if (string.IsNullOrWhiteSpace(username) || username.Length < 3)

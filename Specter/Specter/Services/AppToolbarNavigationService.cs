@@ -9,7 +9,7 @@ public sealed class AppToolbarNavigationService
     private readonly StylePresetService _stylePresets;
     private readonly PointsService _points;
     private readonly SyncService _sync;
-    private readonly DeviceModeService _mode;
+    private readonly SyncConfigurationService _configuration;
     private readonly DatabaseService _accounts;
     private readonly SemaphoreSlim _navigationLock = new(1, 1);
 
@@ -17,7 +17,7 @@ public sealed class AppToolbarNavigationService
         AuthService authService,
         ClientDatabaseService clientDb,
         StylePresetService stylePresets,
-        PointsService points, SyncService sync, DeviceModeService mode,
+        PointsService points, SyncService sync, SyncConfigurationService configuration,
         DatabaseService accounts)
     {
         _authService = authService;
@@ -25,7 +25,7 @@ public sealed class AppToolbarNavigationService
         _stylePresets = stylePresets;
         _points = points;
         _sync = sync;
-        _mode = mode;
+        _configuration = configuration;
         _accounts = accounts;
     }
 
@@ -77,7 +77,6 @@ public sealed class AppToolbarNavigationService
 
     public async Task LogQuickCallAsync()
     {
-        if (_mode.IsReadOnly) throw new ReadOnlyDatabaseException();
         if (!await _navigationLock.WaitAsync(0))
             return;
 
@@ -92,6 +91,17 @@ public sealed class AppToolbarNavigationService
         {
             _navigationLock.Release();
         }
+    }
+
+    public Task<bool> UploadAsync(LocalizedContentPage page) =>
+        SyncFlow.UploadAsync(page, _sync);
+
+    public Task<bool> DownloadAsync(LocalizedContentPage page)
+    {
+        string password = _accounts.GetDbPassword() ?? "";
+        if (string.IsNullOrEmpty(password))
+            throw new InvalidOperationException(AppStrings.SyncDatabasePasswordRequired);
+        return SyncFlow.DownloadAsync(page, _sync, password);
     }
 
     private Page CreateDestinationPage(AppToolbarDestination destination)
@@ -125,7 +135,7 @@ public sealed class AppToolbarNavigationService
             AppToolbarDestination.Settings =>
                 new SettingsPage(_stylePresets, _clientDb, username),
             AppToolbarDestination.Sync =>
-                new SyncSettingsPage(_sync, _mode, _accounts, _clientDb),
+                new SyncSettingsPage(_sync, _configuration, _accounts),
             _ => throw new ArgumentOutOfRangeException(nameof(destination))
         };
     }

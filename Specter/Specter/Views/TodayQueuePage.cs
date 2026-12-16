@@ -47,6 +47,12 @@ public sealed class TodayQueuePage : LocalizedContentPage
         return Task.CompletedTask;
     }
 
+    internal override async Task RefreshAfterSyncAsync()
+    {
+        await base.RefreshAfterSyncAsync();
+        await LoadQueueAsync();
+    }
+
     private async Task LoadQueueAsync()
     {
         _clients = await _clientDb.GetDueClientsAsync(_username);

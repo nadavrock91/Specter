@@ -5,8 +5,6 @@ namespace Specter.Views;
 
 public class SettingsPage : LocalizedContentPage
 {
-    protected override bool AllowButtonOnSecondary(Button button) =>
-        ReferenceEquals(button, _syncButton);
     private readonly StylePresetService _stylePresets;
     private readonly ClientDatabaseService _clientDb;
     private readonly string _username;
@@ -51,8 +49,8 @@ public class SettingsPage : LocalizedContentPage
             var services = MauiProgram.AppServices!;
             await Navigation.PushAsync(new SyncSettingsPage(
                 (SyncService)services.GetService(typeof(SyncService))!,
-                (DeviceModeService)services.GetService(typeof(DeviceModeService))!,
-                (DatabaseService)services.GetService(typeof(DatabaseService))!, _clientDb));
+                (SyncConfigurationService)services.GetService(typeof(SyncConfigurationService))!,
+                (DatabaseService)services.GetService(typeof(DatabaseService))!));
         };
         BackgroundColor = Color.FromArgb("#1A1A2E");
 
@@ -268,6 +266,13 @@ public class SettingsPage : LocalizedContentPage
     protected override async void OnAppearing()
     {
         base.OnAppearing();
+        await LoadPresetsAsync();
+        await LoadCategoriesAsync();
+    }
+
+    internal override async Task RefreshAfterSyncAsync()
+    {
+        await base.RefreshAfterSyncAsync();
         await LoadPresetsAsync();
         await LoadCategoriesAsync();
     }

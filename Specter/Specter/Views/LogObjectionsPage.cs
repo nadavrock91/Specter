@@ -152,6 +152,12 @@ public class LogObjectionsPage : LocalizedContentPage
         await LoadAsync();
     }
 
+    internal override async Task RefreshAfterSyncAsync()
+    {
+        await base.RefreshAfterSyncAsync();
+        await LoadAsync();
+    }
+
     protected override void ApplyLocalizedStrings()
     {
         Title = AppStrings.LogObjectionsTitle;

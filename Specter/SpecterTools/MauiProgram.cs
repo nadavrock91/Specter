@@ -1,7 +1,6 @@
 using Microsoft.Extensions.Logging;
 using Microsoft.Maui.LifecycleEvents;
 using Specter.Services;
-using SpecterTools.Services;
 
 namespace SpecterTools;
 
@@ -22,7 +21,6 @@ public static class MauiProgram
         });
 
         builder.Services.AddSingleton<SharedDataLocationService>();
-        builder.Services.AddSingleton<IDeviceAccessPolicy, PrimaryDeviceAccessPolicy>();
         builder.Services.AddSingleton<ISpecterDataPathProvider>(provider =>
             provider.GetRequiredService<SharedDataLocationService>());
         builder.Services.AddSingleton<ISharedLanguageStore, SharedLanguageStore>();

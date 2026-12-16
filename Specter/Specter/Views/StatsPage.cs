@@ -38,6 +38,14 @@ public class StatsPage : LocalizedContentPage
         RenderStats(_clients);
     }
 
+    internal override async Task RefreshAfterSyncAsync()
+    {
+        await base.RefreshAfterSyncAsync();
+        var archived = await _clientDb.GetArchivedClientsAsync(_username);
+        _clients = archived.Where(client => !string.IsNullOrEmpty(client.ArchiveOutcome)).ToList();
+        RenderStats(_clients);
+    }
+
     private void RenderStats(List<Client> clients)
     {
         Title = AppStrings.StatsTitle;

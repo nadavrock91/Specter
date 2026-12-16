@@ -7,19 +7,34 @@ using SQLite;
 
 namespace Specter.Services;
 
+public enum SyncGuardKind { ServerChanged, LocalChanges }
+
+public sealed class SyncGuardException : InvalidOperationException
+{
+    public SyncGuardKind Kind { get; }
+    public SyncGuardException(SyncGuardKind kind) : base(kind == SyncGuardKind.ServerChanged
+        ? AppStrings.SyncServerChanged : AppStrings.SyncLocalChanges)
+    {
+        Kind = kind;
+    }
+}
+
 public sealed class SyncService
 {
     private const int FormatVersion = 1;
     private const int SchemaVersion = 1;
     private const long MaxBundleBytes = 512L * 1024 * 1024;
     private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromMinutes(10) };
-    private readonly DeviceModeService _mode;
+    private readonly SyncConfigurationService _mode;
     private readonly DatabaseService _accounts;
     private readonly ClientDatabaseService _clients;
     private readonly ISpecterDataPathProvider _paths;
     private readonly SemaphoreSlim _operation = new(1, 1);
+    public bool LastDownloadHadOlderSchema { get; private set; }
 
-    public SyncService(DeviceModeService mode, DatabaseService accounts,
+    private sealed record ServerInfo(bool Exists, long Size, long? LastModified);
+
+    public SyncService(SyncConfigurationService mode, DatabaseService accounts,
         ClientDatabaseService clients, ISpecterDataPathProvider paths)
     {
         _mode = mode;
@@ -58,11 +73,53 @@ public sealed class SyncService
         return request;
     }
 
+    private async Task<ServerInfo> GetServerInfoAsync()
+    {
+        using var request = await RequestAsync(HttpMethod.Get, "info");
+        using var response = await Http.SendAsync(request);
+        if (!response.IsSuccessStatusCode)
+            throw new InvalidOperationException(AppStrings.SyncHttpError((int)response.StatusCode));
+        using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        var root = json.RootElement;
+        bool exists = root.GetProperty("exists").GetBoolean();
+        long size = root.GetProperty("size").GetInt64();
+        long? modified = root.GetProperty("last_modified").ValueKind == JsonValueKind.Null
+            ? null : root.GetProperty("last_modified").GetInt64();
+        return new ServerInfo(exists, size, modified);
+    }
+
+    private async Task<bool> HasLocalChangesAsync()
+    {
+        if (!File.Exists(_accounts.DatabasePath) && !File.Exists(_clients.DatabasePath))
+            return false;
+        var checkpoint = await _mode.GetCheckpointAsync();
+        if (checkpoint == null || !_accounts.HasPassword || !_clients.HasPassword)
+            return true;
+        try
+        {
+            var account = await _accounts.GetConnectionAsync();
+            var clients = await _clients.GetConnectionAsync();
+            return await SyncChangeTracker.ReadAsync(account) != checkpoint.AccountChangeCounter ||
+                   await SyncChangeTracker.ReadAsync(clients) != checkpoint.ClientChangeCounter;
+        }
+        catch { return true; } // An unreadable local state must never be discarded without a warning.
+    }
+
+    private async Task<(long Accounts, long Clients)?> ReadLocalCountersAsync()
+    {
+        if (!File.Exists(_accounts.DatabasePath) || !File.Exists(_clients.DatabasePath) ||
+            !_accounts.HasPassword || !_clients.HasPassword) return null;
+        var account = await _accounts.GetConnectionAsync();
+        var clients = await _clients.GetConnectionAsync();
+        return (await SyncChangeTracker.ReadAsync(account),
+            await SyncChangeTracker.ReadAsync(clients));
+    }
+
     public async Task RegisterAsync(string username, string password)
     {
         RequireHttps(_mode.ServerUrl);
         username = username.Trim().ToLowerInvariant();
-        string hash = DeviceModeService.HashForTransport(password);
+        string hash = SyncConfigurationService.HashForTransport(password);
         using var request = new HttpRequestMessage(HttpMethod.Post,
             _mode.ServerUrl + (_mode.ServerUrl.Contains('?') ? "&" : "?") + "action=register");
         request.Content = new StringContent(JsonSerializer.Serialize(new { username, hash }),
@@ -74,9 +131,8 @@ public sealed class SyncService
         await _mode.RestoreCredentialsAsync(username, hash);
     }
 
-    public async Task UploadAsync()
+    public async Task UploadAsync(bool overwriteServer = false)
     {
-        if (_mode.IsReadOnly) throw new ReadOnlyDatabaseException();
         await _operation.WaitAsync();
         string work = Path.Combine(_paths.DataDirectory, ".sync_" + Guid.NewGuid().ToString("N"));
         try
@@ -86,6 +142,10 @@ public sealed class SyncService
                 throw new InvalidOperationException(AppStrings.SyncLoginRequired);
             if (!File.Exists(_accounts.DatabasePath) || !File.Exists(_clients.DatabasePath))
                 throw new FileNotFoundException(AppStrings.SyncBothDatabasesRequired);
+            var accountConnection = await _accounts.GetConnectionAsync();
+            var clientConnection = await _clients.GetConnectionAsync();
+            long accountChangeCounter;
+            long clientChangeCounter;
 
             // Both write locks are held while the two SQLCipher exports run. Writers
             // in SpecterTools use the same files and wait for these locks.
@@ -99,6 +159,8 @@ public sealed class SyncService
                 {
                     await _accounts.BackupToAsync(Path.Combine(work, "specter.db"));
                     await _clients.BackupToAsync(Path.Combine(work, "specter_clients.db"));
+                    accountChangeCounter = await SyncChangeTracker.ReadAsync(accountConnection);
+                    clientChangeCounter = await SyncChangeTracker.ReadAsync(clientConnection);
                 }
                 finally { clientLock.Execute("ROLLBACK"); }
             }
@@ -118,12 +180,25 @@ public sealed class SyncService
             }
             if (new FileInfo(bundle).Length > MaxBundleBytes)
                 throw new InvalidOperationException(AppStrings.SyncBundleTooLarge);
+            var info = await GetServerInfoAsync();
+            var checkpoint = await _mode.GetCheckpointAsync();
+            if (!overwriteServer && info.Exists &&
+                (checkpoint == null || !info.LastModified.HasValue ||
+                 info.LastModified.Value > checkpoint.ServerModifiedUnixSeconds ||
+                 (info.LastModified.Value == checkpoint.ServerModifiedUnixSeconds &&
+                  info.Size != checkpoint.ServerSize)))
+                throw new SyncGuardException(SyncGuardKind.ServerChanged);
             using var request = await RequestAsync(HttpMethod.Post);
             request.Content = new StreamContent(File.OpenRead(bundle));
             request.Content.Headers.ContentType = new MediaTypeHeaderValue("application/octet-stream");
             using var response = await Http.SendAsync(request);
             if (!response.IsSuccessStatusCode)
                 throw new InvalidOperationException(AppStrings.SyncHttpError((int)response.StatusCode));
+            using var uploadJson = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+            long modified = uploadJson.RootElement.GetProperty("last_modified").GetInt64();
+            long size = uploadJson.RootElement.GetProperty("size").GetInt64();
+            await _mode.SaveCheckpointAsync(new SyncCheckpoint(modified, size,
+                accountChangeCounter, clientChangeCounter));
             _mode.LastUploadUtc = DateTime.UtcNow;
         }
         finally
@@ -133,18 +208,22 @@ public sealed class SyncService
         }
     }
 
-    public async Task DownloadAsync(string databasePassword)
+    public async Task DownloadAsync(string databasePassword, bool discardLocalChanges = false)
     {
-        if (!_mode.IsReadOnly) throw new InvalidOperationException(AppStrings.SyncSecondaryOnly);
         await _operation.WaitAsync();
         string work = Path.Combine(_paths.DataDirectory, ".sync_" + Guid.NewGuid().ToString("N"));
         try
         {
+            if (!discardLocalChanges && await HasLocalChangesAsync())
+                throw new SyncGuardException(SyncGuardKind.LocalChanges);
+            var startingCounters = await ReadLocalCountersAsync();
             Directory.CreateDirectory(work);
             using var request = await RequestAsync(HttpMethod.Get);
             using var response = await Http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead);
             if (!response.IsSuccessStatusCode)
                 throw new InvalidOperationException(AppStrings.SyncHttpError((int)response.StatusCode));
+            long modified = response.Content.Headers.LastModified?.ToUnixTimeSeconds()
+                ?? throw new InvalidDataException(AppStrings.SyncMissingServerVersion);
             string bundle = Path.Combine(work, "download.zip");
             await using (var output = File.Create(bundle))
             await using (var source = await response.Content.ReadAsStreamAsync())
@@ -175,7 +254,7 @@ public sealed class SyncService
             var manifest = JsonSerializer.Deserialize<Manifest>(
                 await File.ReadAllTextAsync(Path.Combine(work, "manifest.json")));
             if (manifest == null || manifest.FormatVersion != FormatVersion ||
-                manifest.SchemaVersion != SchemaVersion ||
+                manifest.SchemaVersion > SchemaVersion ||
                 !string.Equals(manifest.AccountSha256, Hash(Path.Combine(work, "specter.db")), StringComparison.OrdinalIgnoreCase) ||
                 !string.Equals(manifest.ClientsSha256, Hash(Path.Combine(work, "specter_clients.db")), StringComparison.OrdinalIgnoreCase))
                 throw new InvalidDataException(AppStrings.SyncInvalidBundle);
@@ -184,9 +263,18 @@ public sealed class SyncService
             if (!await SQLiteConnectionSetup.CheckPasswordAsync(Path.Combine(work, "specter.db"), databasePassword, true) ||
                 !await SQLiteConnectionSetup.CheckPasswordAsync(Path.Combine(work, "specter_clients.db"), databasePassword, true))
                 throw new InvalidDataException(AppStrings.SyncWrongDatabasePassword);
-            await VerifyStagedSchemaAsync(Path.Combine(work, "specter.db"),
+            var (accountCounter, clientCounter, oldSchema) = await InspectStagedAsync(
+                Path.Combine(work, "specter.db"),
                 Path.Combine(work, "specter_clients.db"), databasePassword);
+            if (!discardLocalChanges && await HasLocalChangesAsync())
+                throw new SyncGuardException(SyncGuardKind.LocalChanges);
+            if (startingCounters.HasValue &&
+                startingCounters.Value != await ReadLocalCountersAsync())
+                throw new SyncGuardException(SyncGuardKind.LocalChanges);
             await InstallPairAsync(work, databasePassword);
+            LastDownloadHadOlderSchema = oldSchema || manifest.SchemaVersion < SchemaVersion;
+            await _mode.SaveCheckpointAsync(new SyncCheckpoint(modified,
+                new FileInfo(bundle).Length, accountCounter, clientCounter));
             _mode.LastDownloadUtc = DateTime.UtcNow;
         }
         finally
@@ -204,7 +292,8 @@ public sealed class SyncService
         return connection;
     }
 
-    private static async Task VerifyStagedSchemaAsync(string accountPath, string clientsPath, string password)
+    private static async Task<(long AccountCounter, long ClientCounter, bool OldSchema)> InspectStagedAsync(
+        string accountPath, string clientsPath, string password)
     {
         var accounts = new SQLiteAsyncConnection(new SQLiteConnectionString(accountPath,
             SQLiteOpenFlags.ReadOnly | SQLiteOpenFlags.FullMutex,
@@ -214,8 +303,15 @@ public sealed class SyncService
             storeDateTimeAsTicks: false, key: password));
         try
         {
-            await DatabaseService.VerifySnapshotSchemaAsync(accounts);
-            await ClientDatabaseService.VerifySnapshotSchemaAsync(clients);
+            bool oldSchema = false;
+            try
+            {
+                await DatabaseService.VerifySnapshotSchemaAsync(accounts);
+                await ClientDatabaseService.VerifySnapshotSchemaAsync(clients);
+            }
+            catch (InvalidOperationException) { oldSchema = true; }
+            return (await SyncChangeTracker.ReadIfPresentAsync(accounts),
+                await SyncChangeTracker.ReadIfPresentAsync(clients), oldSchema);
         }
         finally
         {

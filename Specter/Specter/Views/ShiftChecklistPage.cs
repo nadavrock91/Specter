@@ -57,6 +57,12 @@ public class ShiftChecklistPage : LocalizedContentPage
         await LoadAsync();
     }
 
+    internal override async Task RefreshAfterSyncAsync()
+    {
+        await base.RefreshAfterSyncAsync();
+        await LoadAsync();
+    }
+
     protected override void ApplyLocalizedStrings()
     {
         Title = AppStrings.ShiftChecklistTitle;
@@ -247,6 +253,12 @@ public class ShiftChecklistSectionPage : LocalizedContentPage
         _addEntry.Placeholder = AppStrings.ChecklistAddPlaceholder;
         _addButton.Text = AppStrings.AddBtn;
         RenderList();
+    }
+
+    internal override async Task RefreshAfterSyncAsync()
+    {
+        await base.RefreshAfterSyncAsync();
+        await LoadAsync();
     }
 
     private async Task LoadAsync()

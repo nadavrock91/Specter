@@ -1,25 +1,21 @@
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.Json;
 
 namespace Specter.Services;
 
-public sealed class DeviceModeService : IDeviceAccessPolicy
-{
-    public enum Mode { Master, Secondary }
+public sealed record SyncCheckpoint(long ServerModifiedUnixSeconds, long ServerSize,
+    long AccountChangeCounter, long ClientChangeCounter);
 
-    private const string ModeKey = "specter_device_mode";
+public sealed class SyncConfigurationService
+{
     private const string ServerUrlKey = "specter_sync_server_url";
     private const string LastUploadKey = "specter_sync_last_upload_utc";
     private const string LastDownloadKey = "specter_sync_last_download_utc";
     private const string SyncUserKey = "specter_sync_username";
     private const string SyncHashKey = "specter_sync_password_hash";
-
-    public event Action? ModeChanged;
-
-    public Mode CurrentMode => Enum.TryParse<Mode>(Preferences.Get(ModeKey, nameof(Mode.Master)), out var mode)
-        ? mode : Mode.Master;
-
-    public bool IsReadOnly => CurrentMode == Mode.Secondary;
+    private const string CheckpointKey = "specter_sync_checkpoint_v2";
+    private sealed record StoredCheckpoint(string Identity, SyncCheckpoint State);
 
     public string ServerUrl
     {
@@ -39,13 +35,6 @@ public sealed class DeviceModeService : IDeviceAccessPolicy
         set => WriteTime(LastDownloadKey, value);
     }
 
-    public void SetMode(Mode mode)
-    {
-        if (CurrentMode == mode) return;
-        Preferences.Set(ModeKey, mode.ToString());
-        ModeChanged?.Invoke();
-    }
-
     public async Task SaveCredentialsAsync(string username, string password)
     {
         await SecureStorage.SetAsync(SyncUserKey, username.Trim().ToLowerInvariant());
@@ -62,17 +51,37 @@ public sealed class DeviceModeService : IDeviceAccessPolicy
         await SecureStorage.SetAsync(SyncHashKey, hash);
     }
 
-    public void ClearCredentials()
+    public async Task<SyncCheckpoint?> GetCheckpointAsync()
     {
-        SecureStorage.Remove(SyncUserKey);
-        SecureStorage.Remove(SyncHashKey);
+        string saved = Preferences.Get(CheckpointKey, "");
+        if (string.IsNullOrEmpty(saved)) return null;
+        try
+        {
+            var checkpoint = JsonSerializer.Deserialize<StoredCheckpoint>(saved);
+            return checkpoint?.Identity == await IdentityAsync() &&
+                   checkpoint.State.ServerModifiedUnixSeconds > 0
+                ? checkpoint.State : null;
+        }
+        catch (JsonException) { return null; }
+    }
+
+    public async Task SaveCheckpointAsync(SyncCheckpoint checkpoint)
+    {
+        Preferences.Set(CheckpointKey, JsonSerializer.Serialize(
+            new StoredCheckpoint(await IdentityAsync(), checkpoint)));
+    }
+
+    private async Task<string> IdentityAsync()
+    {
+        var (username, _) = await GetCredentialsAsync();
+        return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(
+            ServerUrl.TrimEnd('/').ToLowerInvariant() + "\n" + username)));
     }
 
     public static string HashForTransport(string password)
     {
-        using var pbkdf2 = new Rfc2898DeriveBytes(
-            password, Encoding.UTF8.GetBytes("specter-sync-v1"),
-            50_000, HashAlgorithmName.SHA256);
+        using var pbkdf2 = new Rfc2898DeriveBytes(password,
+            Encoding.UTF8.GetBytes("specter-sync-v1"), 50_000, HashAlgorithmName.SHA256);
         return Convert.ToBase64String(pbkdf2.GetBytes(32));
     }
 

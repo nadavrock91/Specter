@@ -5,22 +5,6 @@ namespace Specter.Views;
 
 public class HomePage : LocalizedContentPage
 {
-    protected override bool AllowButtonOnSecondary(Button button) =>
-        ReferenceEquals(button, _logoutButton) ||
-        ReferenceEquals(button, _clientsBtn) ||
-        ReferenceEquals(button, _calendarBtn) ||
-        ReferenceEquals(button, _archivedBtn) ||
-        ReferenceEquals(button, _expiredBtn) ||
-        ReferenceEquals(button, _statsBtn) ||
-        ReferenceEquals(button, _shiftChecklistBtn) ||
-        ReferenceEquals(button, _logObjectionsBtn) ||
-        ReferenceEquals(button, _objectionsBtn) ||
-        ReferenceEquals(button, _lookoutsBtn) ||
-        ReferenceEquals(button, _settingsBtn) ||
-        ReferenceEquals(button, _openPointsButton) ||
-        ReferenceEquals(button, _openQueueButton) ||
-        ReferenceEquals(button, _langToggleBtn) ||
-        ReferenceEquals(button, _privacyBtn);
     private readonly AuthService _authService;
     private readonly BackupService _backup;
     private readonly ClientDatabaseService _clientDb;
@@ -640,6 +624,12 @@ public class HomePage : LocalizedContentPage
     {
         RenderTodayQueue();
         return Task.CompletedTask;
+    }
+
+    internal override async Task RefreshAfterSyncAsync()
+    {
+        await base.RefreshAfterSyncAsync();
+        await RefreshHomeDataAsync();
     }
 
     protected override async void OnAppearing()

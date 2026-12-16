@@ -64,6 +64,14 @@ public class ObjectionsPage : LocalizedContentPage
         await LoadSummariesAsync();
     }
 
+    internal override async Task RefreshAfterSyncAsync()
+    {
+        await base.RefreshAfterSyncAsync();
+        _categories = await _clientDb.GetCategoriesAsync(_username);
+        PopulateFilter();
+        await LoadSummariesAsync();
+    }
+
     protected override void ApplyLocalizedStrings()
     {
         Title = AppStrings.ObjectionsTitle;
@@ -264,6 +272,16 @@ public class ObjectionDetailPage : LocalizedContentPage
     protected override async void OnAppearing()
     {
         base.OnAppearing();
+        _effectiveness = await _clientDb.GetObjectionResponseEffectivenessAsync(
+            _objection.Id, _username, _allLeadTypes, _categoryId);
+        _leadTypeCounts = await _clientDb.GetObjectionLeadTypeCountsAsync(
+            _objection.Id, _username);
+        Render();
+    }
+
+    internal override async Task RefreshAfterSyncAsync()
+    {
+        await base.RefreshAfterSyncAsync();
         _effectiveness = await _clientDb.GetObjectionResponseEffectivenessAsync(
             _objection.Id, _username, _allLeadTypes, _categoryId);
         _leadTypeCounts = await _clientDb.GetObjectionLeadTypeCountsAsync(
@@ -501,6 +519,14 @@ public class ObjectionResponseHistoryPage : LocalizedContentPage
             _username,
             _allLeadTypes,
             _categoryId);
+        Render();
+    }
+
+    internal override async Task RefreshAfterSyncAsync()
+    {
+        await base.RefreshAfterSyncAsync();
+        _history = await _clientDb.GetObjectionResponseHistoryAsync(
+            _objection.Id, _response?.Id, _username, _allLeadTypes, _categoryId);
         Render();
     }
 

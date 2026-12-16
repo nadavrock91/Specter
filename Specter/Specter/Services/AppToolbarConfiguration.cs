@@ -19,7 +19,9 @@ public enum AppToolbarDestination
     Stats,
     Settings,
     Sync,
-    Privacy
+    Privacy,
+    Upload,
+    Download
 }
 
 public sealed record AppToolbarItem(string Code, AppToolbarDestination Destination, bool IsVisible);
@@ -43,6 +45,8 @@ public static class AppToolbarConfiguration
     public const string SettingsCode = "settings";
     public const string SyncCode = "sync";
     public const string PrivacyCode = "privacy";
+    public const string UploadCode = "upload";
+    public const string DownloadCode = "download";
 
     private static readonly IReadOnlyList<(string Code, AppToolbarDestination Destination, bool DefaultVisible)>
         Available =
@@ -61,7 +65,9 @@ public static class AppToolbarConfiguration
             (StatsCode, AppToolbarDestination.Stats, false),
             (SettingsCode, AppToolbarDestination.Settings, false),
             (SyncCode, AppToolbarDestination.Sync, false),
-            (PrivacyCode, AppToolbarDestination.Privacy, true)
+            (PrivacyCode, AppToolbarDestination.Privacy, true),
+            (UploadCode, AppToolbarDestination.Upload, true),
+            (DownloadCode, AppToolbarDestination.Download, true)
         ];
 
     public static event Action? Changed;
@@ -95,10 +101,20 @@ public static class AppToolbarConfiguration
         {
             if (seen.Add(definition.Code))
             {
-                items.Add(new AppToolbarItem(
+                var added = new AppToolbarItem(
                     definition.Code,
                     definition.Destination,
-                    false));
+                    definition.Code is UploadCode or DownloadCode);
+                if (definition.Code is UploadCode or DownloadCode)
+                {
+                    int privacyIndex = items.FindIndex(item => item.Code == PrivacyCode);
+                    int uploadIndex = items.FindIndex(item => item.Code == UploadCode);
+                    int insertAfter = definition.Code == DownloadCode && uploadIndex >= 0
+                        ? uploadIndex : privacyIndex;
+                    if (insertAfter >= 0) items.Insert(insertAfter + 1, added);
+                    else items.Add(added);
+                }
+                else items.Add(added);
             }
         }
 

@@ -9,9 +9,8 @@ public class LoginPage : LocalizedContentPage
     private readonly AuthService _auth;
     private readonly BackupService _backup;
     private readonly SyncService _sync;
-    private readonly DeviceModeService _mode;
+    private readonly SyncConfigurationService _mode;
     private readonly DatabaseService _accounts;
-    private readonly ClientDatabaseService _clients;
     private Button _importButton = null!;
     private Entry _usernameEntry = null!;
     private Entry _passwordEntry = null!;
@@ -21,19 +20,16 @@ public class LoginPage : LocalizedContentPage
     private Button _loginButton = null!;
     private Button _registerButton = null!;
     private Label _rememberLabel = null!;
-    private Label _readOnlyLabel = null!;
     private bool _isRestoring;
 
     public LoginPage(AuthService authService, BackupService backup,
-        SyncService sync, DeviceModeService mode, DatabaseService accounts,
-        ClientDatabaseService clients)
+        SyncService sync, SyncConfigurationService mode, DatabaseService accounts)
     {
         _auth = authService;
         _backup = backup;
         _sync = sync;
         _mode = mode;
         _accounts = accounts;
-        _clients = clients;
         LoginControlStyles.ApplyTo(Resources);
         BackgroundColor = Color.FromArgb("#1A1A2E");
         BuildUI();
@@ -70,18 +66,13 @@ public class LoginPage : LocalizedContentPage
         _importButton.Clicked += async (_, _) =>
         {
             await Navigation.PushAsync(new SyncSettingsPage(
-                _sync, _mode, _accounts, _clients, isImport: true));
+                _sync, _mode, _accounts, isImport: true));
         };
         _rememberLabel = new Label
         {
             Text = AppStrings.RememberMe,
             TextColor = Colors.White,
             VerticalTextAlignment = TextAlignment.Center
-        };
-        _readOnlyLabel = new Label
-        {
-            TextColor = Colors.Orange,
-            IsVisible = _mode.IsReadOnly
         };
 
         var stack = new VerticalStackLayout
@@ -101,7 +92,6 @@ public class LoginPage : LocalizedContentPage
                 },
                 _usernameEntry,
                 _passwordEntry,
-                _readOnlyLabel,
                 new HorizontalStackLayout
                 {
                     Spacing = 8,
@@ -276,7 +266,7 @@ public class LoginPage : LocalizedContentPage
         manualBackupItem.Click += async (_, _) => await ManualBackupAsync();
 
         menu.Items.Add(openDataFolderItem);
-        if (!_mode.IsReadOnly) menu.Items.Add(manualBackupItem);
+        menu.Items.Add(manualBackupItem);
         nativeView.ContextFlyout = menu;
     }
 
@@ -337,13 +327,7 @@ public class LoginPage : LocalizedContentPage
         _passwordEntry.Placeholder = AppStrings.Password;
         _loginButton.Text = AppStrings.Login;
         _registerButton.Text = AppStrings.Register;
-        _registerButton.IsVisible = !_mode.IsReadOnly;
         _importButton.Text = AppStrings.SyncImport;
-        _readOnlyLabel.Text = AppStrings.ReadOnlyOnDevice;
-        _readOnlyLabel.IsVisible = _mode.IsReadOnly;
-#if DEBUG
-        _btnTestDev.IsVisible = !_mode.IsReadOnly;
-#endif
         _rememberLabel.Text = AppStrings.RememberMe;
 #if DEBUG
         _btnTestDev.Text = AppStrings.CreateTestUser;
