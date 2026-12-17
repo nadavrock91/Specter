@@ -602,7 +602,7 @@ public class SettingsPage : LocalizedContentPage
                 AppStrings.Cancel);
             if (!confirmed) return;
             await _clientDb.EnableAutoArchiveForAllActiveAsync(_username);
-            await _clientDb.AutoArchiveInactiveLeadsAsync(_username);
+            await AutoArchiveReviewFlow.TryOpenAsync(this, _clientDb, _username, manual: true);
         }
         finally
         {

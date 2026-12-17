@@ -9,6 +9,8 @@ public sealed class LeadSelectionBar : ContentView
     private readonly Func<IReadOnlyList<Client>, Task<bool>> _archiveSelected;
     private readonly Func<IReadOnlyList<Client>, Task<bool>> _postponeSelected;
     private readonly Func<Task> _reloadAfterSave;
+    private readonly Func<string> _archiveLabel;
+    private readonly Func<string> _postponeLabel;
     private readonly Dictionary<int, Client> _knownClients = new();
     private readonly HashSet<int> _selectedIds = new();
     private readonly Label _selectedCountLabel;
@@ -24,12 +26,16 @@ public sealed class LeadSelectionBar : ContentView
         Action renderCards,
         Func<IReadOnlyList<Client>, Task<bool>> archiveSelected,
         Func<IReadOnlyList<Client>, Task<bool>> postponeSelected,
-        Func<Task> reloadAfterSave)
+        Func<Task> reloadAfterSave,
+        Func<string>? archiveLabel = null,
+        Func<string>? postponeLabel = null)
     {
         _renderCards = renderCards;
         _archiveSelected = archiveSelected;
         _postponeSelected = postponeSelected;
         _reloadAfterSave = reloadAfterSave;
+        _archiveLabel = archiveLabel ?? (() => AppStrings.ArchiveSelected);
+        _postponeLabel = postponeLabel ?? (() => AppStrings.PostponeSelected);
 
         _selectedCountLabel = new Label
         {
@@ -107,8 +113,8 @@ public sealed class LeadSelectionBar : ContentView
     public void ApplyLocalizedStrings()
     {
         _selectAllButton.Text = AppStrings.SelectAll;
-        _archiveButton.Text = AppStrings.ArchiveSelected;
-        _postponeButton.Text = AppStrings.PostponeSelected;
+        _archiveButton.Text = _archiveLabel();
+        _postponeButton.Text = _postponeLabel();
         _clearButton.Text = AppStrings.Clear;
         _selectedCountLabel.Text = AppStrings.SelectedCount(_selectedIds.Count);
     }

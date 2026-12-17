@@ -195,7 +195,6 @@ public class CalendarPage : LocalizedContentPage
         ClearMonthCells();
 
         await _clientDb.ExpireOverdueLeadsAsync(_username);
-        await _clientDb.AutoArchiveInactiveLeadsAsync(_username);
         await RefreshLeadStatsAsync();
         DateTime monthToLoad = _displayedMonth;
         _monthLabel.Text = FormatMonth(monthToLoad);
@@ -279,6 +278,7 @@ public class CalendarPage : LocalizedContentPage
             int column = index % 7;
             _calendarGrid.Add(dayCell, column, row);
         }
+        await AutoArchiveReviewFlow.TryOpenAsync(this, _clientDb, _username);
     }
 
     private void ClearMonthCells()
@@ -390,6 +390,7 @@ public class CalendarPage : LocalizedContentPage
         {
             base.OnAppearing();
             await ReloadClientsAsync(runExpiryCheck: true);
+            await AutoArchiveReviewFlow.TryOpenAsync(this, _clientDb, _username);
         }
 
         private async Task ReloadClientsAsync(
@@ -404,7 +405,6 @@ public class CalendarPage : LocalizedContentPage
                 if (runExpiryCheck)
                 {
                     await _clientDb.ExpireOverdueLeadsAsync(_username);
-                    await _clientDb.AutoArchiveInactiveLeadsAsync(_username);
                 }
 
                 _clients = (await _clientDb.GetActiveScheduledClientsAsync(

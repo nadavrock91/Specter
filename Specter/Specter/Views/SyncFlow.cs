@@ -5,6 +5,8 @@ namespace Specter.Views;
 // The Sync page and toolbar use the same confirmation and result handling.
 public static class SyncFlow
 {
+    private static int _activeDownloads;
+    public static bool IsDownloading => Volatile.Read(ref _activeDownloads) > 0;
     public static async Task<bool> UploadAsync(Page page, SyncService sync)
     {
         try
@@ -31,6 +33,7 @@ public static class SyncFlow
     public static async Task<bool> DownloadAsync(LocalizedContentPage page,
         SyncService sync, string databasePassword)
     {
+        Interlocked.Increment(ref _activeDownloads);
         try
         {
             try { await sync.DownloadAsync(databasePassword); }
@@ -57,5 +60,6 @@ public static class SyncFlow
             await page.DisplayAlert(AppStrings.Error, AppStrings.SyncFailed(exception.Message), AppStrings.Ok);
             return false;
         }
+        finally { Interlocked.Decrement(ref _activeDownloads); }
     }
 }

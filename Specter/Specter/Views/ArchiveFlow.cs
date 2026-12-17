@@ -5,6 +5,10 @@ namespace Specter.Views;
 
 public static class ArchiveFlow
 {
+    public static Task<int> ArchiveAutoNoContactAsync(
+        ClientDatabaseService db, string username, IEnumerable<int> clientIds) =>
+        db.ArchiveReviewedAutoArchiveLeadsAsync(username, clientIds);
+
     public static async Task<bool> RunAsync(
         Page page,
         ClientDatabaseService db,

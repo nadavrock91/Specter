@@ -111,14 +111,14 @@ public static class AppStrings
         ? $"Days: {AppLayout.FixedText(days)}"
         : $"ימים: {AppLayout.FixedText(days)}";
     public static string AutoArchiveDefaultDays => Language == AppLanguage.English
-        ? "Auto-archive after N days without a call"
-        : "ארכוב אוטומטי לאחר N ימים ללא שיחה";
+        ? "Review for auto-archive after N days without a call"
+        : "בדיקה לפני ארכוב לאחר N ימים ללא שיחה";
     public static string AutoArchiveNewLeads => Language == AppLanguage.English
-        ? "Turn on auto-archive for new leads"
-        : "הפעל ארכוב אוטומטי ללידים חדשים";
+        ? "Enable auto-archive review for new leads"
+        : "הפעל בדיקת ארכוב ללידים חדשים";
     public static string AutoArchiveIfNotCalled => Language == AppLanguage.English
-        ? "Auto-archive if not called"
-        : "ארכב אוטומטית אם לא בוצעה שיחה";
+        ? "Review for auto-archive if not called"
+        : "בדוק לפני ארכוב אם לא בוצעה שיחה";
     public static string AutoArchiveDaysOptional => Language == AppLanguage.English
         ? "Days without a call (blank uses Settings default)"
         : "ימים ללא שיחה (ריק משתמש בברירת המחדל שבהגדרות)";
@@ -126,20 +126,37 @@ public static class AppStrings
         ? $"{AppLayout.FixedText(days)} (default)"
         : $"{AppLayout.FixedText(days)} (ברירת מחדל)";
     public static string AutoArchiveEffectiveDays(int days) => Language == AppLanguage.English
-        ? $"Will auto-archive after {AppLayout.FixedText(days)} days without a call"
-        : $"יארכב אוטומטית לאחר {AppLayout.FixedText(days)} ימים ללא שיחה";
+        ? $"Review for auto-archive after {AppLayout.FixedText(days)} days without a call"
+        : $"יוצג לבדיקה לפני ארכוב לאחר {AppLayout.FixedText(days)} ימים ללא שיחה";
     public static string AutoArchiveDaysError => Language == AppLanguage.English
         ? "Enter a whole number of days, zero or greater."
         : "יש להזין מספר שלם של ימים, אפס או יותר.";
     public static string ApplyAutoArchiveToAllActive => Language == AppLanguage.English
-        ? "Apply to all active leads"
-        : "החל על כל הלידים הפעילים";
+        ? "Enable review for all active leads"
+        : "הפעל בדיקה לכל הלידים הפעילים";
     public static string ApplyAutoArchiveMessage(int total, int due) => Language == AppLanguage.English
-        ? $"Enable auto-archive for {AppLayout.FixedText(total)} active leads? {AppLayout.FixedText(due)} would be archived immediately."
-        : $"להפעיל ארכוב אוטומטי עבור {AppLayout.FixedText(total)} לידים פעילים? {AppLayout.FixedText(due)} יועברו לארכיון מיד.";
+        ? $"Enable auto-archive review for {AppLayout.FixedText(total)} active leads? {AppLayout.FixedText(due)} would need review immediately."
+        : $"להפעיל בדיקת ארכוב עבור {AppLayout.FixedText(total)} לידים פעילים? {AppLayout.FixedText(due)} ימתינו לבדיקה מיד.";
     public static string AutoArchiveInDays(int days) => Language == AppLanguage.English
-        ? $"Auto-archive in {AppLayout.FixedText(days)} days"
-        : $"ארכוב אוטומטי בעוד {AppLayout.FixedText(days)} ימים";
+        ? $"Auto-archive review in {AppLayout.FixedText(days)} days"
+        : $"בדיקת ארכוב בעוד {AppLayout.FixedText(days)} ימים";
+    public static string AutoArchiveScheduledAhead => Language == AppLanguage.English
+        ? "Scheduled ahead, auto-archive paused" : "מתוזמן לעתיד, בדיקת הארכוב מושהית";
+    public static string AutoArchiveWaitingForReview => Language == AppLanguage.English
+        ? "Waiting for your review" : "ממתין לבדיקה שלך";
+    public static string ReviewAutoArchiveCount(int count) => Language == AppLanguage.English
+        ? $"Review auto-archive ({AppLayout.FixedText(count)})"
+        : $"בדיקת ארכוב ({AppLayout.FixedText(count)})";
+    public static string ReviewAutoArchiveTitle => Language == AppLanguage.English
+        ? "Review auto-archive" : "בדיקת ארכוב";
+    public static string ReviewAutoArchiveEmpty => Language == AppLanguage.English
+        ? "No leads need auto-archive review." : "אין לידים שממתינים לבדיקת ארכוב.";
+    public static string KeepSelected => Language == AppLanguage.English
+        ? "Keep selected" : "השאר נבחרים";
+    public static string ArchiveAll => Language == AppLanguage.English
+        ? "Archive all" : "ארכב הכול";
+    public static string KeepAll => Language == AppLanguage.English
+        ? "Keep all" : "השאר הכול";
     public static string AutoArchiveOutcome => Language == AppLanguage.English
         ? "Auto-archived: no call"
         : "אורכב אוטומטית: ללא שיחה";

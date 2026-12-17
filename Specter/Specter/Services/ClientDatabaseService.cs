@@ -593,8 +593,7 @@ public class ClientDatabaseService
             .ToListAsync();
         var preference = LeadAutoArchiveService.GetPreference();
         int due = active.Count(client =>
-            (GetLeadAging(client, resetAtUtc: client.AutoArchiveResetAt).DaysSinceCall ?? int.MaxValue) >=
-            LeadAutoArchiveService.GetDays(client, preference));
+            LeadAutoArchiveService.GetStatus(client, preference, assumeEnabled: true).IsDue);
         return (active.Count, due);
     }
 
@@ -606,27 +605,63 @@ public class ClientDatabaseService
             DateTime.UtcNow, username);
     }
 
-    public async Task<int> AutoArchiveInactiveLeadsAsync(string username, DateTime? localToday = null)
+    public async Task<List<Client>> GetAutoArchiveDueLeadsAsync(
+        string username, DateTime? localToday = null)
     {
-        if (_uploadLock.IsLocked) return 0;
         var conn = await GetConnectionAsync();
         var preference = LeadAutoArchiveService.GetPreference();
-        int archived = 0;
         DateTime today = (localToday ?? DateTime.Today).Date;
-        DateTime changedAt = DateTime.UtcNow;
-        if (_uploadLock.IsLocked) return 0;
+        var candidates = await conn.Table<Client>()
+            .Where(c => c.Username == username && !c.IsArchived &&
+                c.LookoutId == null && c.AutoArchiveEnabled)
+            .ToListAsync();
+        return candidates.Where(c => LeadAutoArchiveService.GetStatus(c, preference, today).IsDue)
+            .OrderBy(c => c.ScheduledDate).ThenBy(c => c.Name).ToList();
+    }
+
+    public async Task<int> KeepAutoArchiveLeadsAsync(string username, IEnumerable<int> clientIds)
+    {
+        int[] ids = clientIds.Distinct().ToArray();
+        if (ids.Length == 0) return 0;
+        var conn = await GetConnectionAsync();
+        var preference = LeadAutoArchiveService.GetPreference();
+        DateTime today = DateTime.Today;
+        DateTime now = DateTime.UtcNow;
+        int kept = 0;
         await conn.RunInTransactionAsync(database =>
         {
             var candidates = database.Table<Client>()
-                .Where(c => c.Username == username && !c.IsArchived && c.LookoutId == null && c.AutoArchiveEnabled)
-                .ToList();
-            foreach (var client in candidates)
+                .Where(c => c.Username == username && !c.IsArchived &&
+                    c.LookoutId == null && c.AutoArchiveEnabled).ToList();
+            foreach (var client in candidates.Where(c => ids.Contains(c.Id) &&
+                LeadAutoArchiveService.GetStatus(c, preference, today).IsDue))
+                kept += database.Execute(
+                    "UPDATE clients SET AutoArchiveResetAt = ?, UpdatedAt = ? WHERE Id = ? AND Username = ? AND IsArchived = 0",
+                    now, now, client.Id, username);
+        });
+        return kept;
+    }
+
+    public async Task<int> ArchiveReviewedAutoArchiveLeadsAsync(
+        string username, IEnumerable<int> clientIds)
+    {
+        int[] ids = clientIds.Distinct().ToArray();
+        if (ids.Length == 0) return 0;
+        var conn = await GetConnectionAsync();
+        var preference = LeadAutoArchiveService.GetPreference();
+        DateTime today = DateTime.Today;
+        DateTime now = DateTime.UtcNow;
+        int archived = 0;
+        await conn.RunInTransactionAsync(database =>
+        {
+            var candidates = database.Table<Client>()
+                .Where(c => c.Username == username && !c.IsArchived &&
+                    c.LookoutId == null && c.AutoArchiveEnabled).ToList();
+            foreach (var client in candidates.Where(c => ids.Contains(c.Id) &&
+                LeadAutoArchiveService.GetStatus(c, preference, today).IsDue))
             {
-                int? days = GetLeadAging(client, today, client.AutoArchiveResetAt).DaysSinceCall;
-                if ((days ?? int.MaxValue) < LeadAutoArchiveService.GetDays(client, preference)) continue;
                 ApplyArchiveChange(database,
-                    new ArchiveLeadChange(client, false, ArchiveOutcomeValues.AutoNoContact, ""),
-                    changedAt);
+                    new ArchiveLeadChange(client, false, ArchiveOutcomeValues.AutoNoContact, ""), now);
                 archived++;
             }
         });

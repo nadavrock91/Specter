@@ -43,6 +43,9 @@ public class HomePage : LocalizedContentPage
     private readonly Label _queueHeading;
     private readonly VerticalStackLayout _queueList;
     private readonly Button _openQueueButton;
+    private readonly Button _reviewAutoArchiveButton;
+    private int _autoArchiveDueCount;
+    private bool _isOpeningAutoArchiveReview;
     private List<Client> _dueClients = new();
     private bool _isQueueActionRunning;
     private bool _isOpeningQueue;
@@ -115,6 +118,14 @@ public class HomePage : LocalizedContentPage
             HorizontalOptions = LayoutOptions.Start
         };
         _openQueueButton.Clicked += async (_, _) => await OpenQueueAsync();
+        _reviewAutoArchiveButton = new Button
+        {
+            BackgroundColor = Color.FromArgb("#6D4C41"),
+            TextColor = Colors.White,
+            CornerRadius = 8,
+            HeightRequest = 44
+        };
+        _reviewAutoArchiveButton.Clicked += async (_, _) => await OpenAutoArchiveReviewAsync();
 
         _welcomeLabel = new Label
         {
@@ -362,6 +373,7 @@ public class HomePage : LocalizedContentPage
                 {
                     pointsSection,
                     _welcomeLabel,
+                    _reviewAutoArchiveButton,
                     _clientsBtn,
                     _calendarBtn,
                     _archivedBtn,
@@ -388,6 +400,8 @@ public class HomePage : LocalizedContentPage
         var username = _authService.CurrentUsername ?? "";
         var clients = await _clientDb.GetActiveClientsAsync(username);
         _dueClients = await _clientDb.GetDueClientsAsync(username);
+        _autoArchiveDueCount = (await _clientDb.GetAutoArchiveDueLeadsAsync(username)).Count;
+        UpdateAutoArchiveReviewButton();
         var counts = Enum.GetValues<LeadAgingBucket>()
             .ToDictionary(bucket => bucket, _ => 0);
         foreach (var c in clients)
@@ -494,6 +508,29 @@ public class HomePage : LocalizedContentPage
         }
     }
 
+    private async Task OpenAutoArchiveReviewAsync()
+    {
+        if (_isOpeningAutoArchiveReview) return;
+        _isOpeningAutoArchiveReview = true;
+        _reviewAutoArchiveButton.IsEnabled = false;
+        try
+        {
+            await AutoArchiveReviewFlow.TryOpenAsync(this, _clientDb,
+                _authService.CurrentUsername ?? "", manual: true);
+        }
+        finally
+        {
+            _reviewAutoArchiveButton.IsEnabled = true;
+            _isOpeningAutoArchiveReview = false;
+        }
+    }
+
+    private void UpdateAutoArchiveReviewButton()
+    {
+        _reviewAutoArchiveButton.IsVisible = _autoArchiveDueCount > 0;
+        _reviewAutoArchiveButton.Text = AppStrings.ReviewAutoArchiveCount(_autoArchiveDueCount);
+    }
+
     private async Task RunQueueActionAsync(Func<Task<bool>> action)
     {
         if (_isQueueActionRunning) return;
@@ -526,6 +563,7 @@ public class HomePage : LocalizedContentPage
         _settingsBtn.Text = AppStrings.SettingsButton;
         _langToggleBtn.Text = AppStrings.ToggleLang;
         _privacyBtn.Text = AppStrings.PrivacyMode ? AppStrings.PrivacyOn : AppStrings.PrivacyOff;
+        UpdateAutoArchiveReviewButton();
         for (int index = 0; index < AgingBuckets.Length; index++)
             _compactLeadCaptions[index].Text = AppStrings.LeadAgingBucketTitle(AgingBuckets[index]);
         RenderPoints();
@@ -554,10 +592,10 @@ public class HomePage : LocalizedContentPage
         }
         await _clientDb.ExpireOverdueLeadsAsync(
             _authService.CurrentUsername ?? "");
-        await _clientDb.AutoArchiveInactiveLeadsAsync(
-            _authService.CurrentUsername ?? "");
         await _backup.AutoBackupAsync("login");
         await RefreshHomeDataAsync();
+        await AutoArchiveReviewFlow.TryOpenAsync(this, _clientDb,
+            _authService.CurrentUsername ?? "");
     }
 
     protected override void OnDisappearing()
