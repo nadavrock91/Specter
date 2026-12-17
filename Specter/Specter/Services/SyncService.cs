@@ -29,18 +29,22 @@ public sealed class SyncService
     private readonly DatabaseService _accounts;
     private readonly ClientDatabaseService _clients;
     private readonly ISpecterDataPathProvider _paths;
+    private readonly UploadLockService _uploadLock;
     private readonly SemaphoreSlim _operation = new(1, 1);
     public bool LastDownloadHadOlderSchema { get; private set; }
+    public bool LastCompanionRestartFailed { get; private set; }
 
     private sealed record ServerInfo(bool Exists, long Size, long? LastModified);
 
     public SyncService(SyncConfigurationService mode, DatabaseService accounts,
-        ClientDatabaseService clients, ISpecterDataPathProvider paths)
+        ClientDatabaseService clients, ISpecterDataPathProvider paths,
+        UploadLockService uploadLock)
     {
         _mode = mode;
         _accounts = accounts;
         _clients = clients;
         _paths = paths;
+        _uploadLock = uploadLock;
     }
 
     private sealed record Manifest(int FormatVersion, int SchemaVersion,
@@ -200,6 +204,8 @@ public sealed class SyncService
             await _mode.SaveCheckpointAsync(new SyncCheckpoint(modified, size,
                 accountChangeCounter, clientChangeCounter));
             _mode.LastUploadUtc = DateTime.UtcNow;
+            if (_mode.LockAfterUpload)
+                _uploadLock.SetLocked(true);
         }
         finally
         {
@@ -211,6 +217,8 @@ public sealed class SyncService
     public async Task DownloadAsync(string databasePassword, bool discardLocalChanges = false)
     {
         await _operation.WaitAsync();
+        IReadOnlyList<string> companionPaths = [];
+        LastCompanionRestartFailed = false;
         string work = Path.Combine(_paths.DataDirectory, ".sync_" + Guid.NewGuid().ToString("N"));
         try
         {
@@ -271,14 +279,17 @@ public sealed class SyncService
             if (startingCounters.HasValue &&
                 startingCounters.Value != await ReadLocalCountersAsync())
                 throw new SyncGuardException(SyncGuardKind.LocalChanges);
+            companionPaths = await SpecterToolsDownloadCoordinator.CloseForReplacementAsync();
             await InstallPairAsync(work, databasePassword);
             LastDownloadHadOlderSchema = oldSchema || manifest.SchemaVersion < SchemaVersion;
             await _mode.SaveCheckpointAsync(new SyncCheckpoint(modified,
                 new FileInfo(bundle).Length, accountCounter, clientCounter));
             _mode.LastDownloadUtc = DateTime.UtcNow;
+            _uploadLock.SetLocked(false);
         }
         finally
         {
+            LastCompanionRestartFailed = !SpecterToolsDownloadCoordinator.Restart(companionPaths);
             if (Directory.Exists(work)) Directory.Delete(work, true);
             _operation.Release();
         }
@@ -329,14 +340,34 @@ public sealed class SyncService
         bool hadClients = File.Exists(_clients.DatabasePath);
         await _accounts.CloseConnectionAsync();
         await _clients.CloseConnectionAsync();
-        if (hadAccounts) File.Copy(_accounts.DatabasePath, oldAccounts);
-        if (hadClients) File.Copy(_clients.DatabasePath, oldClients);
-        foreach (string suffix in new[] { "-wal", "-shm" })
+        try
         {
-            if (File.Exists(_accounts.DatabasePath + suffix))
-                File.Copy(_accounts.DatabasePath + suffix, oldAccounts + suffix);
-            if (File.Exists(_clients.DatabasePath + suffix))
-                File.Copy(_clients.DatabasePath + suffix, oldClients + suffix);
+            EnsureFilesReplaceable();
+            if (hadAccounts) File.Copy(_accounts.DatabasePath, oldAccounts);
+            if (hadClients) File.Copy(_clients.DatabasePath, oldClients);
+            foreach (string suffix in new[] { "-wal", "-shm" })
+            {
+                if (File.Exists(_accounts.DatabasePath + suffix))
+                    File.Copy(_accounts.DatabasePath + suffix, oldAccounts + suffix);
+                if (File.Exists(_clients.DatabasePath + suffix))
+                    File.Copy(_clients.DatabasePath + suffix, oldClients + suffix);
+            }
+        }
+        catch
+        {
+            if (oldPassword != null)
+            {
+                try
+                {
+                    await _accounts.GetConnectionAsync();
+                    await _clients.GetConnectionAsync();
+                }
+                catch (Exception reopenException)
+                {
+                    System.Diagnostics.Debug.WriteLine($"[Sync.ReopenAfterAbort] {reopenException}");
+                }
+            }
+            throw;
         }
         try
         {
@@ -376,6 +407,30 @@ public sealed class SyncService
             }
             throw;
         }
+    }
+
+    private void EnsureFilesReplaceable()
+    {
+#if WINDOWS
+        try
+        {
+            foreach (string path in new[] { _accounts.DatabasePath, _clients.DatabasePath })
+            foreach (string suffix in new[] { "", "-wal", "-shm" })
+            {
+                string file = path + suffix;
+                if (!File.Exists(file)) continue;
+                using var handle = File.Open(file, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+            }
+        }
+        catch (IOException exception)
+        {
+            throw new IOException(AppStrings.SyncCloseSpecterTools, exception);
+        }
+        catch (UnauthorizedAccessException exception)
+        {
+            throw new IOException(AppStrings.SyncCloseSpecterTools, exception);
+        }
+#endif
     }
 
     private static void DeleteSidecars(string path)

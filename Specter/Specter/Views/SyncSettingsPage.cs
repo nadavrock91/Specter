@@ -19,6 +19,8 @@ public sealed class SyncSettingsPage : LocalizedContentPage
     private readonly Entry _user = new() { TextColor = Colors.White, BackgroundColor = Color.FromArgb("#2A2A3E") };
     private readonly Entry _password = new() { TextColor = Colors.White, BackgroundColor = Color.FromArgb("#2A2A3E"), IsPassword = true };
     private readonly Entry _databasePassword = new() { TextColor = Colors.White, BackgroundColor = Color.FromArgb("#2A2A3E"), IsPassword = true };
+    private readonly Label _lockAfterUploadLabel = new() { TextColor = Colors.White, VerticalTextAlignment = TextAlignment.Center };
+    private readonly Switch _lockAfterUploadSwitch = new();
     private readonly Button _save = new();
     private readonly Button _register = new();
     private readonly Button _upload = new();
@@ -43,6 +45,19 @@ public sealed class SyncSettingsPage : LocalizedContentPage
         _url.Text = mode.ServerUrl;
         _databasePassword.IsVisible = isImport;
         _databasePasswordLabel.IsVisible = isImport;
+        _lockAfterUploadSwitch.IsToggled = mode.LockAfterUpload;
+        _lockAfterUploadSwitch.Toggled += (_, e) => _mode.LockAfterUpload = e.Value;
+        var lockAfterUploadRow = new Grid
+        {
+            IsVisible = !isImport,
+            ColumnDefinitions =
+            {
+                new ColumnDefinition(GridLength.Star),
+                new ColumnDefinition(GridLength.Auto)
+            }
+        };
+        lockAfterUploadRow.Add(_lockAfterUploadLabel, 0, 0);
+        lockAfterUploadRow.Add(_lockAfterUploadSwitch, 1, 0);
         _save.Clicked += async (_, _) => await RunAsync(SaveAsync);
         _register.Clicked += async (_, _) => await RunAsync(RegisterAsync);
         _upload.Clicked += async (_, _) => await RunAsync(UploadAsync, Operation.Upload);
@@ -54,7 +69,7 @@ public sealed class SyncSettingsPage : LocalizedContentPage
             Children = { _urlLabel, _url,
                 _userLabel, _user, _passwordLabel, _password,
                 _databasePasswordLabel, _databasePassword,
-                _save, _register, _upload, _download,
+                lockAfterUploadRow, _save, _register, _upload, _download,
                 _lastUpload, _lastDownload, _status }
         }};
         ApplyLocalizedStrings();
@@ -84,6 +99,7 @@ public sealed class SyncSettingsPage : LocalizedContentPage
         _userLabel.Text = AppStrings.SyncUsername;
         _passwordLabel.Text = AppStrings.SyncPassword;
         _databasePasswordLabel.Text = AppStrings.SyncDatabasePassword;
+        _lockAfterUploadLabel.Text = AppStrings.SyncLockAfterUpload;
         _save.Text = AppStrings.SyncSaveCredentials;
         _register.Text = AppStrings.SyncRegister;
         _upload.Text = _busy && _operation == Operation.Upload
@@ -109,6 +125,7 @@ public sealed class SyncSettingsPage : LocalizedContentPage
         _upload.IsVisible = !_isImport;
         _download.IsVisible = true;
         _save.IsEnabled = !_busy;
+        _lockAfterUploadSwitch.IsEnabled = !_busy;
         _register.IsEnabled = !_busy;
         _upload.IsEnabled = !_busy;
         _download.IsEnabled = !_busy;

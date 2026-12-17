@@ -24,6 +24,7 @@ public static class MauiProgram
         builder.Services.AddSingleton<ISpecterDataPathProvider>(provider =>
             provider.GetRequiredService<SharedDataLocationService>());
         builder.Services.AddSingleton<ISharedLanguageStore, SharedLanguageStore>();
+        builder.Services.AddSingleton<UploadLockService>();
         builder.Services.AddSingleton<DatabaseService>();
         builder.Services.AddSingleton<PointsService>();
         builder.Services.AddSingleton<ClientDatabaseService>();

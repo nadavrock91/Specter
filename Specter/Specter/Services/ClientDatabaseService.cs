@@ -42,6 +42,7 @@ public class ClientDatabaseService
 {
     private readonly PointsService _points;
     private readonly ISpecterDataPathProvider _paths;
+    private readonly UploadLockService _uploadLock;
     private SQLiteAsyncConnection? _db;
     private bool _isInitialized = false;
     private static readonly SemaphoreSlim _initLock = new(1, 1);
@@ -53,10 +54,12 @@ public class ClientDatabaseService
 
     public ClientDatabaseService(
         PointsService points,
-        ISpecterDataPathProvider paths)
+        ISpecterDataPathProvider paths,
+        UploadLockService uploadLock)
     {
         _points = points;
         _paths = paths;
+        _uploadLock = uploadLock;
     }
 
     public void SetPassword(string password)
@@ -488,6 +491,7 @@ public class ClientDatabaseService
         string username,
         DateTime? today = null)
     {
+        if (_uploadLock.IsLocked) return 0;
         var preference = CalendarLeadExpiryService.GetPreference();
         if (!preference.ExpireOverdueLeads)
             return 0;
@@ -506,6 +510,8 @@ public class ClientDatabaseService
             .ToList();
         if (toExpire.Count == 0)
             return 0;
+
+        if (_uploadLock.IsLocked) return 0;
 
         DateTime expiredAt = DateTime.UtcNow;
         await conn.RunInTransactionAsync(db =>
@@ -544,11 +550,13 @@ public class ClientDatabaseService
 
     public async Task<int> AutoArchiveInactiveLeadsAsync(string username, DateTime? localToday = null)
     {
+        if (_uploadLock.IsLocked) return 0;
         var conn = await GetConnectionAsync();
         var preference = LeadAutoArchiveService.GetPreference();
         int archived = 0;
         DateTime today = (localToday ?? DateTime.Today).Date;
         DateTime changedAt = DateTime.UtcNow;
+        if (_uploadLock.IsLocked) return 0;
         await conn.RunInTransactionAsync(database =>
         {
             var candidates = database.Table<Client>()

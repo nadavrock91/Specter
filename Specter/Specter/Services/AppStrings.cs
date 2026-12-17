@@ -30,6 +30,23 @@ public static class AppStrings
         ? "This snapshot has an older database schema and will be upgraded on this device."
         : "לעותק הזה יש מבנה מסד נתונים ישן והוא יעודכן במכשיר זה.";
     public static string SyncTitle => Language == AppLanguage.English ? "Sync" : "סנכרון";
+    public static string SyncLockAfterUpload => Language == AppLanguage.English
+        ? "Lock this device after upload" : "נעל מכשיר זה לאחר העלאה";
+    public static string SyncLockedAfterUpload => Language == AppLanguage.English
+        ? "Uploaded. This device is locked so changes are made on the other device."
+        : "הנתונים הועלו. מכשיר זה נעול כדי לבצע שינויים במכשיר האחר.";
+    public static string SyncUnlock => Language == AppLanguage.English ? "Unlock" : "בטל נעילה";
+    public static string SyncUnlockWarning => Language == AppLanguage.English
+        ? "The other device may have newer changes. Unlock without downloading?"
+        : "ייתכן שבמכשיר האחר יש שינויים חדשים יותר. לבטל נעילה ללא הורדה?";
+    public static string SyncCloseSpecterTools => Language == AppLanguage.English
+        ? "Close SpecterTools and try again." : "סגור את SpecterTools ונסה שוב.";
+    public static string SyncRestartSpecterToolsManually => Language == AppLanguage.English
+        ? "Download completed, but SpecterTools could not restart. Open it manually."
+        : "ההורדה הושלמה, אך לא ניתן היה להפעיל מחדש את SpecterTools. פתח אותו ידנית.";
+    public static string ToolsLockedAfterUpload => Language == AppLanguage.English
+        ? "Locked after upload. Open Specter to download or unlock."
+        : "נעול לאחר העלאה. פתח את Specter כדי להוריד או לבטל נעילה.";
     public static string SyncImport => Language == AppLanguage.English ? "Import from Another Device" : "ייבוא ממכשיר אחר";
     public static string SyncServerUrl => Language == AppLanguage.English ? "Sync server URL (HTTPS)" : "כתובת שרת הסנכרון (HTTPS)";
     public static string SyncUsername => Language == AppLanguage.English ? "Sync username" : "שם משתמש לסנכרון";

@@ -59,6 +59,7 @@
     <Compile Include="..\Specter\Services\PointsService.cs" Link="Services\PointsService.cs" />
     <Compile Include="..\Specter\Services\SyncChangeTracker.cs" Link="Services\SyncChangeTracker.cs" />
     <Compile Include="..\Specter\Services\SharedLanguageStore.cs" Link="Services\SharedLanguageStore.cs" />
+    <Compile Include="..\Specter\Services\UploadLockService.cs" Link="Services\UploadLockService.cs" />
     <Compile Include="..\Specter\Services\SQLiteConnectionSetup.cs" Link="Services\SQLiteConnectionSetup.cs" />
     <Compile Include="..\Specter\Services\SpecterWindowLayout.cs" Link="Services\SpecterWindowLayout.cs" />
   </ItemGroup>

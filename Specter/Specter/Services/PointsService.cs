@@ -33,6 +33,8 @@ public sealed record RecalculationPreview(int BeforeTotal, int AfterTotal);
 public sealed class PointsService
 {
     private const string RevertNotePrefix = "revert:";
+    private readonly UploadLockService _uploadLock;
+    public PointsService(UploadLockService uploadLock) => _uploadLock = uploadLock;
     public event Action<string>? PointsChanged;
 
     public async Task<int> RecordActionAsync(
@@ -41,7 +43,11 @@ public sealed class PointsService
         string actionCode,
         int? clientId = null)
     {
+        if (_uploadLock.IsLocked)
+            throw new InvalidOperationException(AppStrings.SyncLockedAfterUpload);
         var connection = await clientDatabase.GetConnectionAsync();
+        if (_uploadLock.IsLocked)
+            throw new InvalidOperationException(AppStrings.SyncLockedAfterUpload);
         int awardedPoints = 0;
         await connection.RunInTransactionAsync(database =>
         {
@@ -63,6 +69,8 @@ public sealed class PointsService
         int? clientId,
         DateTime occurredAtUtc)
     {
+        if (_uploadLock.IsLocked)
+            throw new InvalidOperationException(AppStrings.SyncLockedAfterUpload);
         var version = EnsureActiveVersion(database, username);
         var rule = database.Table<ScoringRule>()
             .FirstOrDefault(candidate =>
@@ -388,6 +396,7 @@ public sealed class PointsService
         ISQLiteAsyncConnection connection,
         string username)
     {
+        if (_uploadLock.IsLocked) return;
         await connection.RunInTransactionAsync(database =>
             EnsureActiveVersion(database, username));
     }

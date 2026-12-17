@@ -10,10 +10,12 @@ public sealed class MainPage : ContentPage
     private readonly AuthService _auth;
     private readonly ClientDatabaseService _clients;
     private readonly PointsService _points;
+    private readonly UploadLockService _uploadLock;
     private Label? _pointsLabel;
     private Label? _callsLabel;
     private Button? _quickCallButton;
     private Label? _loginStatusLabel;
+    private Label? _lockStatusLabel;
     private FileSystemWatcher? _languageWatcher;
     private bool _busy;
     private bool _restoreAttempted;
@@ -23,13 +25,16 @@ public sealed class MainPage : ContentPage
         ISharedLanguageStore languageStore,
         AuthService auth,
         ClientDatabaseService clients,
-        PointsService points)
+        PointsService points,
+        UploadLockService uploadLock)
     {
         _locations = locations;
         _languageStore = languageStore;
         _auth = auth;
         _clients = clients;
         _points = points;
+        _uploadLock = uploadLock;
+        _uploadLock.Changed += _ => UpdateLockState();
         LoginControlStyles.ApplyTo(Resources);
         BackgroundColor = Color.FromArgb("#111827");
         AppStrings.LanguageChanged += Rebuild;
@@ -77,6 +82,7 @@ public sealed class MainPage : ContentPage
                 Rebuild();
             }
             await RefreshTotalsAsync();
+            UpdateLockState();
         }
         catch (Exception exception)
         {
@@ -87,6 +93,7 @@ public sealed class MainPage : ContentPage
     public void Reload()
     {
         StartLanguageWatcher();
+        _uploadLock.StartWatching();
         Rebuild();
     }
 
@@ -99,6 +106,7 @@ public sealed class MainPage : ContentPage
             : _auth.IsLoggedIn
                 ? BuildPointsPanel()
                 : BuildLoginPanel();
+        UpdateLockState();
     }
 
     private View BuildLocationPanel()
@@ -133,6 +141,7 @@ public sealed class MainPage : ContentPage
         };
         var remember = new CheckBox { IsChecked = Preferences.Get(RememberPreferenceKey, false) };
         var status = new Label { TextColor = Color.FromArgb("#FCA5A5") };
+        _lockStatusLabel = new Label { TextColor = Color.FromArgb("#FCD34D") };
         _loginStatusLabel = status;
         var login = Button(AppStrings.ToolsLogin);
         login.Clicked += async (_, _) =>
@@ -189,6 +198,7 @@ public sealed class MainPage : ContentPage
             },
             login,
             reset,
+            _lockStatusLabel,
             status);
     }
 
@@ -212,6 +222,11 @@ public sealed class MainPage : ContentPage
         _quickCallButton.HeightRequest = 72;
         _quickCallButton.BackgroundColor = Color.FromArgb("#15803D");
         _quickCallButton.Clicked += async (_, _) => await LogCallAsync();
+        _lockStatusLabel = new Label
+        {
+            TextColor = Color.FromArgb("#FCD34D"),
+            HorizontalTextAlignment = TextAlignment.Center
+        };
         var logout = Button(AppStrings.ToolsLogout);
         logout.Clicked += async (_, _) =>
         {
@@ -228,13 +243,14 @@ public sealed class MainPage : ContentPage
             _pointsLabel,
             _callsLabel,
             _quickCallButton,
+            _lockStatusLabel,
             logout,
             reset);
     }
 
     private async Task LogCallAsync()
     {
-        if (_busy || _quickCallButton == null) return;
+        if (_busy || _quickCallButton == null || _uploadLock.IsLocked) return;
         _busy = true;
         _quickCallButton.IsEnabled = false;
         try
@@ -252,7 +268,7 @@ public sealed class MainPage : ContentPage
         finally
         {
             _busy = false;
-            _quickCallButton.IsEnabled = true;
+            _quickCallButton.IsEnabled = !_uploadLock.IsLocked;
         }
     }
 
@@ -274,6 +290,7 @@ public sealed class MainPage : ContentPage
         if (_auth.IsLoggedIn)
             await _auth.Logout();
         _locations.Reset();
+        _uploadLock.StopWatching();
         _languageWatcher?.Dispose();
         _languageWatcher = null;
         Preferences.Set(RememberPreferenceKey, false);
@@ -314,6 +331,18 @@ public sealed class MainPage : ContentPage
                 System.Diagnostics.Debug.WriteLine($"[SpecterTools.Language] {exception}");
             }
         });
+    }
+
+    private void UpdateLockState()
+    {
+        bool locked = _uploadLock.IsLocked;
+        if (_lockStatusLabel != null)
+        {
+            _lockStatusLabel.Text = locked ? AppStrings.ToolsLockedAfterUpload : "";
+            _lockStatusLabel.IsVisible = locked;
+        }
+        if (_quickCallButton != null)
+            _quickCallButton.IsEnabled = !locked && !_busy;
     }
 
     private static VerticalStackLayout Panel(params View[] children)

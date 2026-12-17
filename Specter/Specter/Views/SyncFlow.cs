@@ -43,7 +43,9 @@ public static class SyncFlow
             }
             await page.RefreshAfterSyncAsync();
             await page.DisplayAlert(AppStrings.SyncTitle,
-                sync.LastDownloadHadOlderSchema
+                sync.LastCompanionRestartFailed
+                    ? AppStrings.SyncRestartSpecterToolsManually
+                    : sync.LastDownloadHadOlderSchema
                     ? AppStrings.SyncOlderSchemaUpgraded
                     : AppStrings.SyncDownloadComplete, AppStrings.Ok);
             return true;

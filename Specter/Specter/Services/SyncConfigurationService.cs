@@ -15,12 +15,19 @@ public sealed class SyncConfigurationService
     private const string SyncUserKey = "specter_sync_username";
     private const string SyncHashKey = "specter_sync_password_hash";
     private const string CheckpointKey = "specter_sync_checkpoint_v2";
+    private const string LockAfterUploadKey = "specter_sync_lock_after_upload";
     private sealed record StoredCheckpoint(string Identity, SyncCheckpoint State);
 
     public string ServerUrl
     {
         get => Preferences.Get(ServerUrlKey, "");
         set => Preferences.Set(ServerUrlKey, value?.Trim() ?? "");
+    }
+
+    public bool LockAfterUpload
+    {
+        get => Preferences.Get(LockAfterUploadKey, false);
+        set => Preferences.Set(LockAfterUploadKey, value);
     }
 
     public DateTime? LastUploadUtc

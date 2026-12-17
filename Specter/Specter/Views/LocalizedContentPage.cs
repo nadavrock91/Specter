@@ -8,6 +8,13 @@ public abstract class LocalizedContentPage : ContentPage
     private static readonly object LivePagesLock = new();
     private static readonly List<WeakReference<LocalizedContentPage>> LivePages = new();
     private AppToolbar? _toolbar;
+    private Grid? _toolbarHost;
+    private Grid? _pageHost;
+    private UploadLockOverlay? _lockOverlay;
+    private UploadLockService? _uploadLock;
+    private AuthService? _auth;
+    private bool _isWrappingContent;
+    private bool _isListeningForLock;
 
     protected virtual bool ShowSharedToolbar => true;
 
@@ -21,8 +28,31 @@ public abstract class LocalizedContentPage : ContentPage
     protected override void OnAppearing()
     {
         base.OnAppearing();
-        EnsureSharedToolbar();
+        EnsurePageChrome();
+        if (_uploadLock != null && !_isListeningForLock)
+        {
+            _uploadLock.Changed += HandleLockChanged;
+            _isListeningForLock = true;
+        }
+        RefreshLockVisibility();
         ApplyLanguageAndDirection();
+    }
+
+    protected override void OnDisappearing()
+    {
+        if (_uploadLock != null && _isListeningForLock)
+        {
+            _uploadLock.Changed -= HandleLockChanged;
+            _isListeningForLock = false;
+        }
+        base.OnDisappearing();
+    }
+
+    protected override void OnPropertyChanged(string propertyName)
+    {
+        base.OnPropertyChanged(propertyName);
+        if (propertyName == ContentProperty.PropertyName && Handler != null && !_isWrappingContent)
+            EnsurePageChrome();
     }
 
     protected abstract void ApplyLocalizedStrings();
@@ -41,52 +71,99 @@ public abstract class LocalizedContentPage : ContentPage
         await RefreshPrivacyContentAsync();
     }
 
-    private void EnsureSharedToolbar()
+    private void EnsurePageChrome()
     {
-        if (!ShowSharedToolbar || _toolbar != null || Content == null)
+        if (_isWrappingContent || Content == null || Content == _pageHost)
             return;
-
-        var navigation = MauiProgram.AppServices?.GetService(
-            typeof(AppToolbarNavigationService)) as AppToolbarNavigationService;
-        if (navigation == null)
+        _isWrappingContent = true;
+        try
         {
-            const string message =
-                "Unable to add the shared app toolbar because AppToolbarNavigationService " +
-                "could not be resolved from the app service provider.";
-            Debug.WriteLine(message);
-#if DEBUG
-            throw new InvalidOperationException(message);
-#else
-            return;
-#endif
-        }
-
-        View pageContent = Content;
-        Content = null;
-        _toolbar = new AppToolbar(this, navigation);
-        var host = new Grid
-        {
-            RowDefinitions =
+            View pageContent = Content;
+            Content = null;
+            if (ShowSharedToolbar)
             {
-                new RowDefinition(GridLength.Auto),
-                new RowDefinition(GridLength.Star)
+                var navigation = MauiProgram.AppServices?.GetService(
+                    typeof(AppToolbarNavigationService)) as AppToolbarNavigationService;
+                if (navigation == null)
+                {
+                    const string message =
+                        "Unable to add the shared app toolbar because AppToolbarNavigationService " +
+                        "could not be resolved from the app service provider.";
+                    Debug.WriteLine(message);
+#if DEBUG
+                    throw new InvalidOperationException(message);
+#endif
+                }
+                else
+                {
+                    _toolbar ??= new AppToolbar(this, navigation);
+                    if (_toolbar.Parent is Grid previousToolbarHost)
+                        previousToolbarHost.Remove(_toolbar);
+                    _toolbarHost = new Grid
+                    {
+                        RowDefinitions =
+                        {
+                            new RowDefinition(GridLength.Auto),
+                            new RowDefinition(GridLength.Star)
+                        }
+                    };
+                    _toolbarHost.Add(_toolbar, 0, 0);
+                    _toolbarHost.Add(pageContent, 0, 1);
+                    pageContent = _toolbarHost;
+                }
             }
-        };
-        host.Add(_toolbar, 0, 0);
-        host.Add(pageContent, 0, 1);
-        Content = host;
+
+            var services = MauiProgram.AppServices;
+            _uploadLock ??= services?.GetService(typeof(UploadLockService)) as UploadLockService;
+            _auth ??= services?.GetService(typeof(AuthService)) as AuthService;
+            if (_uploadLock != null)
+            {
+                if (_lockOverlay == null)
+                {
+                    var sync = services?.GetService(typeof(SyncService)) as SyncService;
+                    var accounts = services?.GetService(typeof(DatabaseService)) as DatabaseService;
+                    if (sync != null && accounts != null)
+                        _lockOverlay = new UploadLockOverlay(this, sync, accounts, _uploadLock)
+                        { ZIndex = 1 };
+                }
+                if (_lockOverlay != null)
+                {
+                    if (_lockOverlay.Parent is Grid previousPageHost)
+                        previousPageHost.Remove(_lockOverlay);
+                    _pageHost = new Grid();
+                    _pageHost.Add(pageContent);
+                    _pageHost.Add(_lockOverlay);
+                    Content = _pageHost;
+                    RefreshLockVisibility();
+                    return;
+                }
+            }
+            Content = pageContent;
+        }
+        finally
+        {
+            _isWrappingContent = false;
+        }
     }
 
     private void HandleHandlerChanged(object? sender, EventArgs e)
     {
-        if (_toolbar == null)
-            EnsureSharedToolbar();
+        EnsurePageChrome();
+    }
+
+    private void HandleLockChanged(bool locked) => RefreshLockVisibility();
+
+    private void RefreshLockVisibility()
+    {
+        if (_lockOverlay != null && _uploadLock != null)
+            _lockOverlay.IsVisible = _uploadLock.IsLocked && (_auth?.IsLoggedIn ?? false);
     }
 
     private void ApplyPageAndToolbarStrings()
     {
         ApplyLocalizedStrings();
         _toolbar?.ApplyLocalizedStrings();
+        _lockOverlay?.ApplyLocalizedStrings();
     }
 
     internal void ApplyLanguageAndDirection()

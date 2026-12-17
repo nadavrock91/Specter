@@ -10,13 +10,15 @@ namespace Specter
         public App(
             Services.ISharedLanguageStore languageStore,
             Services.AuthService auth,
-            Services.PointsService points)
+            Services.PointsService points,
+            Services.UploadLockService uploadLock)
         {
             _auth = auth;
             _points = points;
             Services.AppStrings.ConfigureLanguageStore(languageStore);
             Services.AppStrings.Initialize();
             languageStore.Write(Services.AppStrings.Language);
+            uploadLock.StartWatching();
             InitializeComponent();
         }
 
