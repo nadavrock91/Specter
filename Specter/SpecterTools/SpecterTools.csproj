@@ -43,6 +43,7 @@
     <Compile Include="..\Specter\Models\ShiftChecklistItem.cs" Link="Models\ShiftChecklistItem.cs" />
     <Compile Include="..\Specter\Models\ShiftChecklistSectionStyle.cs" Link="Models\ShiftChecklistSectionStyle.cs" />
     <Compile Include="..\Specter\Models\StylePreset.cs" Link="Models\StylePreset.cs" />
+    <Compile Include="..\Specter\Models\ToolbarItemSetting.cs" Link="Models\ToolbarItemSetting.cs" />
     <Compile Include="..\Specter\Helpers\PasswordHasher.cs" Link="Helpers\PasswordHasher.cs" />
     <Compile Include="..\Specter\Services\AppLayout.cs" Link="Services\AppLayout.cs" />
     <Compile Include="..\Specter\Services\AppStrings.cs" Link="Services\AppStrings.cs" />

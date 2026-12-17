@@ -201,6 +201,8 @@ public class ClientDatabaseService
                 conn.CreateTable<ScoringVersion>();
                 conn.CreateTable<ScoringRule>();
                 conn.CreateTable<PointEvent>();
+                conn.CreateTable<ToolbarItemSetting>();
+                conn.Execute("CREATE UNIQUE INDEX IF NOT EXISTS IX_toolbar_items_user_code ON toolbar_items (Username, DestinationCode)");
                 conn.Execute("CREATE UNIQUE INDEX IF NOT EXISTS IX_scoring_versions_active_user ON scoring_versions (Username) WHERE IsActive = 1");
                 conn.Execute("CREATE UNIQUE INDEX IF NOT EXISTS IX_scoring_rules_version_action ON scoring_rules (VersionId, ActionCode)");
                 conn.Execute("CREATE INDEX IF NOT EXISTS IX_point_events_user_date ON point_events (Username, LocalDate)");
@@ -256,7 +258,8 @@ public class ClientDatabaseService
             typeof(ShiftChecklistCheck), typeof(ShiftChecklistCompletion),
             typeof(ShiftChecklistSectionStyle), typeof(Objection),
             typeof(ObjectionCall), typeof(ObjectionResponse), typeof(ObjectionEvent),
-            typeof(ScoringVersion), typeof(ScoringRule), typeof(PointEvent)
+            typeof(ScoringVersion), typeof(ScoringRule), typeof(PointEvent),
+            typeof(ToolbarItemSetting)
         ];
         foreach (Type model in models)
         {
@@ -302,6 +305,61 @@ public class ClientDatabaseService
             objectionEvent.ResponseId = response.Id;
             conn.Update(objectionEvent);
         }
+    }
+
+    public async Task<List<ToolbarItemSetting>> GetOrCreateToolbarItemsAsync(
+        string username,
+        IReadOnlyList<ToolbarItemSetting> initialItems,
+        IReadOnlyList<ToolbarItemSetting> availableItems)
+    {
+        var connection = await GetConnectionAsync();
+        List<ToolbarItemSetting> result = [];
+        await connection.RunInTransactionAsync(database =>
+        {
+            var rows = database.Table<ToolbarItemSetting>()
+                .Where(item => item.Username == username).ToList();
+            if (rows.Count == 0 && !_uploadLock.IsLocked)
+            {
+                foreach (var item in initialItems)
+                {
+                    item.Username = username;
+                    database.Insert(item);
+                    rows.Add(item);
+                }
+            }
+            int nextOrder = rows.Count == 0 ? 0 : rows.Max(item => item.SortOrder) + 1;
+            var seen = rows.Select(item => item.DestinationCode)
+                .ToHashSet(StringComparer.Ordinal);
+            if (!_uploadLock.IsLocked)
+            {
+                foreach (var item in availableItems)
+                {
+                    if (!seen.Add(item.DestinationCode)) continue;
+                    item.Username = username;
+                    item.SortOrder = nextOrder++;
+                    database.Insert(item);
+                    rows.Add(item);
+                }
+            }
+            result = rows.OrderBy(item => item.SortOrder).ThenBy(item => item.Id).ToList();
+        });
+        return result;
+    }
+
+    public async Task SaveToolbarItemsAsync(string username,
+        IReadOnlyList<ToolbarItemSetting> items)
+    {
+        var connection = await GetConnectionAsync();
+        await connection.RunInTransactionAsync(database =>
+        {
+            database.Execute("DELETE FROM toolbar_items WHERE Username = ?", username);
+            foreach (var item in items)
+            {
+                item.Id = 0;
+                item.Username = username;
+                database.Insert(item);
+            }
+        });
     }
 
     public async Task<List<ClientCategory>> GetCategoriesAsync(string username)

@@ -96,7 +96,11 @@ public sealed class UploadLockOverlay : ContentView
         {
             bool confirmed = await _page.DisplayAlert(AppStrings.SyncTitle,
                 AppStrings.SyncUnlockWarning, AppStrings.SyncUnlock, AppStrings.Cancel);
-            if (confirmed) _lock.SetLocked(false);
+            if (confirmed)
+            {
+                _lock.SetLocked(false);
+                AppToolbarConfiguration.NotifyReload();
+            }
         }
         catch (Exception exception)
         {

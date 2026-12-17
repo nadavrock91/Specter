@@ -41,6 +41,7 @@ public static class SyncFlow
                 if (!discard) return false;
                 await sync.DownloadAsync(databasePassword, discardLocalChanges: true);
             }
+            AppToolbarConfiguration.NotifyReload();
             await page.RefreshAfterSyncAsync();
             await page.DisplayAlert(AppStrings.SyncTitle,
                 sync.LastCompanionRestartFailed

@@ -1,4 +1,5 @@
 using Microsoft.Maui.Storage;
+using Specter.Models;
 
 namespace Specter.Services;
 
@@ -72,12 +73,28 @@ public static class AppToolbarConfiguration
 
     public static event Action? Changed;
 
-    public static IReadOnlyList<AppToolbarItem> GetItems()
+    public static async Task<IReadOnlyList<AppToolbarItem>> GetItemsAsync(
+        ClientDatabaseService database, string username)
     {
+        if (string.IsNullOrWhiteSpace(username)) return CreateDefaults();
         string saved = Preferences.Get(PreferenceKey, "");
-        if (string.IsNullOrWhiteSpace(saved))
-            return CreateDefaults();
+        var initial = string.IsNullOrWhiteSpace(saved)
+            ? CreateDefaults() : ParseLegacy(saved);
+        var rows = await database.GetOrCreateToolbarItemsAsync(
+            username,
+            ToRows(initial),
+            ToRows(CreateDefaults()));
+        if (rows.Count > 0 && !string.IsNullOrWhiteSpace(saved))
+            Preferences.Remove(PreferenceKey);
+        var definitions = Available.ToDictionary(item => item.Code, StringComparer.Ordinal);
+        return rows.Where(row => definitions.ContainsKey(row.DestinationCode))
+            .Select(row => new AppToolbarItem(row.DestinationCode,
+                definitions[row.DestinationCode].Destination, row.IsVisible))
+            .ToList();
+    }
 
+    private static IReadOnlyList<AppToolbarItem> ParseLegacy(string saved)
+    {
         var definitions = Available.ToDictionary(item => item.Code, StringComparer.Ordinal);
         var items = new List<AppToolbarItem>();
         var seen = new HashSet<string>(StringComparer.Ordinal);
@@ -121,7 +138,8 @@ public static class AppToolbarConfiguration
         return items;
     }
 
-    public static void Save(IReadOnlyList<AppToolbarItem> items)
+    public static async Task SaveAsync(ClientDatabaseService database, string username,
+        IReadOnlyList<AppToolbarItem> items)
     {
         var availableCodes = Available.Select(item => item.Code).ToHashSet(StringComparer.Ordinal);
         var normalized = items
@@ -135,21 +153,30 @@ public static class AppToolbarConfiguration
                 normalized.Add(new AppToolbarItem(
                     definition.Code,
                     definition.Destination,
-                    false));
+                    definition.DefaultVisible));
             }
         }
 
-        Preferences.Set(
-            PreferenceKey,
-            string.Join(',', normalized.Select(item => $"{item.Code}:{(item.IsVisible ? 1 : 0)}")));
+        await database.SaveToolbarItemsAsync(username, ToRows(normalized));
         Changed?.Invoke();
     }
 
-    public static void Reset()
+    public static async Task ResetAsync(ClientDatabaseService database, string username)
     {
+        await database.SaveToolbarItemsAsync(username, ToRows(CreateDefaults()));
         Preferences.Remove(PreferenceKey);
         Changed?.Invoke();
     }
+
+    public static void NotifyReload() => Changed?.Invoke();
+
+    private static List<ToolbarItemSetting> ToRows(IReadOnlyList<AppToolbarItem> items) =>
+        items.Select((item, index) => new ToolbarItemSetting
+        {
+            DestinationCode = item.Code,
+            IsVisible = item.IsVisible,
+            SortOrder = index
+        }).ToList();
 
     private static IReadOnlyList<AppToolbarItem> CreateDefaults() => Available
         .Select(item => new AppToolbarItem(item.Code, item.Destination, item.DefaultVisible))

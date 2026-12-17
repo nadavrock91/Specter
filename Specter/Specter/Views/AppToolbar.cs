@@ -6,18 +6,25 @@ public sealed class AppToolbar : ContentView
 {
     private readonly LocalizedContentPage _owner;
     private readonly AppToolbarNavigationService _navigation;
+    private readonly ClientDatabaseService _database;
+    private readonly AuthService _auth;
     private readonly List<Button> _buttons = new();
     private readonly HorizontalStackLayout _buttonRow;
     private readonly ScrollView _scrollView;
     private bool _isActionRunning;
     private bool _isListeningForConfigurationChanges;
+    private int _reloadVersion;
 
     public AppToolbar(
         LocalizedContentPage owner,
-        AppToolbarNavigationService navigation)
+        AppToolbarNavigationService navigation,
+        ClientDatabaseService database,
+        AuthService auth)
     {
         _owner = owner;
         _navigation = navigation;
+        _database = database;
+        _auth = auth;
         BackgroundColor = Color.FromArgb("#24243A");
         Padding = new Thickness(6, 4);
 
@@ -33,13 +40,14 @@ public sealed class AppToolbar : ContentView
         Loaded += (_, _) =>
         {
             StartListening();
+            _ = ReloadButtonsAsync();
             AppLayout.ScrollToFlowStart(_scrollView, _buttonRow);
         };
         Unloaded += (_, _) => StopListening();
-        BuildButtons();
+        _ = ReloadButtonsAsync();
     }
 
-    public void ApplyLocalizedStrings() => BuildButtons();
+    public void ApplyLocalizedStrings() => _ = ReloadButtonsAsync();
 
     private void StartListening()
     {
@@ -56,15 +64,29 @@ public sealed class AppToolbar : ContentView
     }
 
     private void HandleConfigurationChanged() =>
-        MainThread.BeginInvokeOnMainThread(BuildButtons);
+        MainThread.BeginInvokeOnMainThread(() => _ = ReloadButtonsAsync());
 
-    private void BuildButtons()
+    private async Task ReloadButtonsAsync()
+    {
+        int version = ++_reloadVersion;
+        try
+        {
+            var items = await AppToolbarConfiguration.GetItemsAsync(
+                _database, _auth.CurrentUsername);
+            if (version == _reloadVersion) BuildButtons(items);
+        }
+        catch (Exception exception)
+        {
+            System.Diagnostics.Debug.WriteLine($"[AppToolbar.Reload] {exception}");
+        }
+    }
+
+    private void BuildButtons(IReadOnlyList<AppToolbarItem> items)
     {
         _buttonRow.Children.Clear();
         _buttons.Clear();
 
         AddDestinationButton(AppStrings.HomeTitle, AppToolbarDestination.Home);
-        var items = AppToolbarConfiguration.GetItems();
         foreach (var item in items.Where(item => item.IsVisible))
         {
             if (item.Destination == AppToolbarDestination.Privacy)
@@ -133,7 +155,7 @@ public sealed class AppToolbar : ContentView
         finally
         {
             _isActionRunning = false;
-            BuildButtons();
+            await ReloadButtonsAsync();
         }
     }
 
@@ -150,7 +172,7 @@ public sealed class AppToolbar : ContentView
         finally
         {
             _isActionRunning = false;
-            BuildButtons();
+            await ReloadButtonsAsync();
         }
     }
 

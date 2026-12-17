@@ -96,7 +96,12 @@ public abstract class LocalizedContentPage : ContentPage
                 }
                 else
                 {
-                    _toolbar ??= new AppToolbar(this, navigation);
+                    var clientDatabase = MauiProgram.AppServices?.GetService(
+                        typeof(ClientDatabaseService)) as ClientDatabaseService;
+                    var auth = MauiProgram.AppServices?.GetService(typeof(AuthService)) as AuthService;
+                    if (clientDatabase == null || auth == null)
+                        throw new InvalidOperationException("Unable to add the shared toolbar because its database or authentication service is unavailable.");
+                    _toolbar ??= new AppToolbar(this, navigation, clientDatabase, auth);
                     if (_toolbar.Parent is Grid previousToolbarHost)
                         previousToolbarHost.Remove(_toolbar);
                     _toolbarHost = new Grid

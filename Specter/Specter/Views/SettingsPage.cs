@@ -214,10 +214,15 @@ public class SettingsPage : LocalizedContentPage
             CornerRadius = 8,
             HorizontalOptions = LayoutOptions.Start
         };
-        _resetToolbarButton.Clicked += (_, _) =>
+        _resetToolbarButton.Clicked += async (_, _) =>
         {
-            AppToolbarConfiguration.Reset();
-            _toolbarItems = AppToolbarConfiguration.GetItems().ToList();
+            _resetToolbarButton.IsEnabled = false;
+            try
+            {
+                await AppToolbarConfiguration.ResetAsync(_clientDb, _username);
+                await LoadToolbarItemsAsync();
+            }
+            finally { _resetToolbarButton.IsEnabled = true; }
             RenderToolbarOptions();
         };
 
@@ -231,8 +236,6 @@ public class SettingsPage : LocalizedContentPage
         };
         _addCategoryButton.Clicked += async (_, _) => await AddCategoryAsync();
         _categoryList = new VerticalStackLayout { Spacing = 8 };
-
-        _toolbarItems = AppToolbarConfiguration.GetItems().ToList();
 
         Content = new ScrollView
         {
@@ -266,6 +269,7 @@ public class SettingsPage : LocalizedContentPage
     protected override async void OnAppearing()
     {
         base.OnAppearing();
+        await LoadToolbarItemsAsync();
         await LoadPresetsAsync();
         await LoadCategoriesAsync();
     }
@@ -273,6 +277,7 @@ public class SettingsPage : LocalizedContentPage
     internal override async Task RefreshAfterSyncAsync()
     {
         await base.RefreshAfterSyncAsync();
+        await LoadToolbarItemsAsync();
         await LoadPresetsAsync();
         await LoadCategoriesAsync();
     }
@@ -321,13 +326,13 @@ public class SettingsPage : LocalizedContentPage
                 canChangeVisibility: true,
                 canMoveUp: index > 0,
                 canMoveDown: index < _toolbarItems.Count - 1,
-                onVisibilityChanged: isVisible =>
+                onVisibilityChanged: async isVisible =>
                 {
                     _toolbarItems[itemIndex] = item with { IsVisible = isVisible };
-                    AppToolbarConfiguration.Save(_toolbarItems);
+                    await AppToolbarConfiguration.SaveAsync(_clientDb, _username, _toolbarItems);
                 },
-                onMoveUp: () => MoveToolbarItem(itemIndex, -1),
-                onMoveDown: () => MoveToolbarItem(itemIndex, 1)));
+                onMoveUp: async () => await MoveToolbarItemAsync(itemIndex, -1),
+                onMoveDown: async () => await MoveToolbarItemAsync(itemIndex, 1)));
         }
     }
 
@@ -385,7 +390,13 @@ public class SettingsPage : LocalizedContentPage
         return row;
     }
 
-    private void MoveToolbarItem(int index, int direction)
+    private async Task LoadToolbarItemsAsync()
+    {
+        _toolbarItems = (await AppToolbarConfiguration.GetItemsAsync(_clientDb, _username)).ToList();
+        RenderToolbarOptions();
+    }
+
+    private async Task MoveToolbarItemAsync(int index, int direction)
     {
         int targetIndex = index + direction;
         if (index < 0 || targetIndex < 0 || targetIndex >= _toolbarItems.Count)
@@ -393,7 +404,7 @@ public class SettingsPage : LocalizedContentPage
 
         (_toolbarItems[index], _toolbarItems[targetIndex]) =
             (_toolbarItems[targetIndex], _toolbarItems[index]);
-        AppToolbarConfiguration.Save(_toolbarItems);
+        await AppToolbarConfiguration.SaveAsync(_clientDb, _username, _toolbarItems);
         RenderToolbarOptions();
     }
 
