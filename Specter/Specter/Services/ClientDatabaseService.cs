@@ -266,6 +266,7 @@ public class ClientDatabaseService
                 int legacyUpdated = conn.Execute("UPDATE point_events SET StatCode = ActionCode, Units = 1, PointsPerUnit = Points, TriggerCode = 'live' WHERE RuleId IS NULL AND StatCode = ''");
                 int legacyCalls = conn.Execute("INSERT OR IGNORE INTO stat_occurrences (Username, StatCode, ClientId, OccurredAt, LocalDate, LegacyPointEventId) SELECT Username, 'call_attempt', ClientId, OccurredAt, LocalDate, Id FROM point_events WHERE ActionCode = 'call_attempt' AND RuleId IS NULL");
                 conn.CreateTable<ToolbarItemSetting>();
+                conn.CreateTable<LeadSetupSettings>();
                 conn.Execute("CREATE UNIQUE INDEX IF NOT EXISTS IX_toolbar_items_user_code ON toolbar_items (Username, DestinationCode)");
                 conn.Execute("CREATE UNIQUE INDEX IF NOT EXISTS IX_scoring_versions_active_user ON scoring_versions (Username) WHERE IsActive = 1");
                 conn.Execute("CREATE UNIQUE INDEX IF NOT EXISTS IX_scoring_rules_version_action ON scoring_rules (VersionId, ActionCode)");
@@ -1531,7 +1532,7 @@ public class ClientDatabaseService
             UpdateShiftChecklistCompletion(database, username, section, dateCode, reconcilePoints));
     }
 
-    private void UpdateShiftChecklistCompletion(SQLiteConnection database,
+    internal void UpdateShiftChecklistCompletion(SQLiteConnection database,
         string username, string section, string dateCode, bool reconcilePoints)
     {
         var sectionItems = database.Table<ShiftChecklistItem>()

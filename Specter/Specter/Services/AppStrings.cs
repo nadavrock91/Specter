@@ -7,6 +7,105 @@ public enum AppLanguage { English, Hebrew }
 
 public static class AppStrings
 {
+    public static string CommandsTitle => Language == AppLanguage.English ? "Commands" : "פקודות";
+    public static string CommandInput => Language == AppLanguage.English ? "Paste a JSON array of setup commands" : "הדבק מערך JSON של פקודות הגדרה";
+    public static string CommandPreview => Language == AppLanguage.English ? "Preview" : "תצוגה מקדימה";
+    public static string CommandApply => Language == AppLanguage.English ? "Apply" : "החל";
+    public static string CommandReferenceTitle => Language == AppLanguage.English ? "Command reference" : "מדריך פקודות";
+    public static string CommandReferenceOpen => Language == AppLanguage.English ? "Open command reference" : "פתח מדריך פקודות";
+    public static string CommandCopy => Language == AppLanguage.English ? "Copy Markdown" : "העתק Markdown";
+    public static string CommandSave => Language == AppLanguage.English ? "Save .md file" : "שמור קובץ ‎.md";
+    public static string CommandFileName => "Specter-commands.md";
+    public static string CommandCopied => Language == AppLanguage.English ? "Reference copied to clipboard" : "המדריך הועתק ללוח";
+    public static string CommandApplied => Language == AppLanguage.English ? "Setup commands applied" : "פקודות ההגדרה הוחלו";
+    public static string CommandChanges => Language == AppLanguage.English ? "Changes" : "שינויים";
+    public static string CommandDeletions => Language == AppLanguage.English ? "Deletions" : "מחיקות";
+    public static string CommandErrors => Language == AppLanguage.English ? "Errors" : "שגיאות";
+    public static string CommandConfirmDeletions => Language == AppLanguage.English ? "Apply these setup changes, including the listed deletions?" : "להחיל את שינויי ההגדרה, כולל המחיקות המפורטות?";
+    public static string CommandPreviewAgain => Language == AppLanguage.English ? "Preview this exact text again before applying." : "יש להציג שוב תצוגה מקדימה של הטקסט הזה לפני ההחלה.";
+    public static string CommandSetupChanged => Language == AppLanguage.English ? "Setup changed since the preview. Preview again." : "ההגדרות השתנו מאז התצוגה המקדימה. הצג אותן שוב.";
+    public static string CommandArrayRequired => Language == AppLanguage.English ? "Enter a nonempty JSON array." : "יש להזין מערך JSON שאינו ריק.";
+    public static string CommandInvalidJson => Language == AppLanguage.English ? "The pasted text is not valid JSON." : "הטקסט שהודבק אינו JSON תקין.";
+    public static string CommandObjectRequired => Language == AppLanguage.English ? "Each action must be a JSON object." : "כל פעולה חייבת להיות אובייקט JSON.";
+    public static string CommandUnknownAction(string code) => Language == AppLanguage.English ? $"Unknown action: {code}" : $"פעולה לא מוכרת: {code}";
+    public static string CommandUnknownField(string name) => Language == AppLanguage.English ? $"Unknown field: {name}" : $"שדה לא מוכר: {name}";
+    public static string CommandMissingField(string name) => Language == AppLanguage.English ? $"Missing field: {name}" : $"שדה חסר: {name}";
+    public static string CommandActionError(int number, string message) => Language == AppLanguage.English ? $"Action {number}: {message}" : $"פעולה {number}: {message}";
+    public static string CommandNoMatch => Language == AppLanguage.English ? "No matching item was found." : "לא נמצא פריט מתאים.";
+    public static string CommandAmbiguousMatch => Language == AppLanguage.English ? "The label matches more than one item. Use an ID." : "התווית מתאימה ליותר מפריט אחד. יש להשתמש במזהה.";
+    public static string CommandReferenceRequired => Language == AppLanguage.English ? "Use an item ID or exact label." : "יש להשתמש במזהה פריט או בתווית מדויקת.";
+    public static string CommandTextRequired => Language == AppLanguage.English ? "Enter nonempty text." : "יש להזין טקסט שאינו ריק.";
+    public static string CommandIntegerRequired => Language == AppLanguage.English ? "Enter a whole number." : "יש להזין מספר שלם.";
+    public static string CommandNonNegativeRequired => Language == AppLanguage.English ? "Enter zero or a positive whole number." : "יש להזין אפס או מספר שלם חיובי.";
+    public static string CommandBooleanRequired => Language == AppLanguage.English ? "Use true or false." : "יש להשתמש ב־true או ב־false.";
+    public static string CommandDecimalRequired => Language == AppLanguage.English ? "Enter a number." : "יש להזין מספר.";
+    public static string CommandInvalidPosition => Language == AppLanguage.English ? "Position is outside this list." : "המיקום מחוץ לרשימה הזו.";
+    public static string CommandInvalidColor => Language == AppLanguage.English ? "Enter a valid hex color." : "יש להזין צבע הקסדצימלי תקין.";
+    public static string CommandInvalidStat => Language == AppLanguage.English ? "Choose a tracked stat code or a number item." : "יש לבחור קוד נתון שנמדד או פריט מספרי.";
+    public static string CommandNumberItemRequired => Language == AppLanguage.English ? "That checklist item is not a number item." : "פריט רשימת הבדיקה הזה אינו פריט מספרי.";
+    public static string CommandInvalidValue(string value) => Language == AppLanguage.English ? $"Invalid value: {value}" : $"ערך לא תקין: {value}";
+    public static string CommandAdded(string name) => Language == AppLanguage.English ? $"Add {name}" : $"הוספה: {name}";
+    public static string CommandChanged(string name) => Language == AppLanguage.English ? $"Change {name}" : $"שינוי: {name}";
+    public static string CommandValueChange(string name, string before, string after) => Language == AppLanguage.English ? $"Change {name}: {before} → {after}" : $"שינוי {name}: {before} ← {after}";
+    public static string CommandPositionChange(string name, int position) => Language == AppLanguage.English ? $"Move {name} to position {position}" : $"העברת {name} למיקום {position}";
+    public static string CommandToolbarVisibility(string name, bool visible) => Language == AppLanguage.English ? $"{(visible ? "Show" : "Hide")} toolbar item {name}" : $"{(visible ? "הצגת" : "הסתרת")} פריט סרגל הכלים {name}";
+    public static string CommandChecklistAdd(string label, string section, string type) => Language == AppLanguage.English ? $"Add {type} checklist item '{label}' to {section}" : $"הוספת פריט {type} בשם '{label}' לרשימה {section}";
+    public static string CommandRewardAdd(string label) => Language == AppLanguage.English ? $"Add reward rule: {label}" : $"הוספת כלל תגמול: {label}";
+    public static string CommandSettingValue(string name, string value) => Language == AppLanguage.English ? $"Set {name} to {value}" : $"הגדרת {name} ל־{value}";
+    public static string CommandNoChangesApplied => Language == AppLanguage.English ? "Nothing is applied while there are errors." : "כאשר יש שגיאות, לא מוחל שום שינוי.";
+    public static string CommandOperationFailed => Language == AppLanguage.English ? "The command operation failed. Check the current setup before retrying." : "פעולת הפקודות נכשלה. יש לבדוק את ההגדרה הנוכחית לפני ניסיון נוסף.";
+    public static string CommandReferenceFailed => Language == AppLanguage.English ? "The command reference could not be loaded." : "לא ניתן לטעון את מדריך הפקודות.";
+    public static string CommandSaveFailed => Language == AppLanguage.English ? "The Markdown file could not be saved." : "לא ניתן לשמור את קובץ ה־Markdown.";
+    public static string LeadSettingsUnavailable => Language == AppLanguage.English ? "Lead settings could not be loaded." : "לא ניתן לטעון את הגדרות הלידים.";
+    public static string LeadSettingsNotInitialized => Language == AppLanguage.English ? "Lead settings are not ready yet." : "הגדרות הלידים עדיין אינן מוכנות.";
+    public static string CommandChecklistItemName => Language == AppLanguage.English ? "checklist item" : "פריט רשימת בדיקה";
+    public static string CommandCategoryName => Language == AppLanguage.English ? "category" : "קטגוריה";
+    public static string CommandRuleName => Language == AppLanguage.English ? "reward rule" : "כלל תגמול";
+    public static string CommandPresetName => Language == AppLanguage.English ? "style preset" : "ערכת עיצוב";
+    public static string CommandDeleted(string name) => Language == AppLanguage.English ? $"Delete {name}" : $"מחיקה: {name}";
+    public static string CommandRuleDisabled(string name) => Language == AppLanguage.English ? $"Disable rule {name}" : $"השבתת כלל: {name}";
+    public static string CommandStyleCleared(string name) => Language == AppLanguage.English ? $"Clear preset assignment on {name}" : $"ניקוי שיוך ערכת העיצוב של {name}";
+    public static string CommandChecklistRecomputed(string section) => Language == AppLanguage.English ? $"Recheck today's {section} completion and linked awards" : $"בדיקה מחדש של השלמת רשימת {section} היום ושל התגמולים הקשורים";
+    public static string CommandLlmInstruction => "You write Specter commands. Reply with one JSON array that uses only the actions and values listed below.";
+    public static string CommandReferenceFormat => Language == AppLanguage.English ? "Use fixed English action codes and field names. References accept an ID or an exact current label. Preview before applying." : "יש להשתמש בקודי פעולה ובשמות שדות קבועים באנגלית. הפניה מקבלת מזהה או תווית נוכחית מדויקת. יש להציג תצוגה מקדימה לפני ההחלה.";
+    public static string CommandRequiredFields => Language == AppLanguage.English ? "Required fields" : "שדות חובה";
+    public static string CommandOptionalFields => Language == AppLanguage.English ? "Optional fields" : "שדות רשות";
+    public static string CommandAllowedValues => Language == AppLanguage.English ? "Allowed values" : "ערכים מותרים";
+    public static string CommandAllowedValuesFor(string action)
+    {
+        string reference = Language == AppLanguage.English
+            ? "ID or exact current label" : "מזהה או תווית נוכחית מדויקת";
+        string position = Language == AppLanguage.English
+            ? "1-based position" : "מיקום החל מ־1";
+        return action switch
+        {
+            "add_checklist_item" => "checklist: start_of_shift|end_of_shift; type: tick|number",
+            "rename_checklist_item" or "delete_checklist_item" => $"item: {reference}",
+            "change_checklist_item_type" => "type: tick|number",
+            "move_checklist_item" or "move_reward_rule" or "move_style_preset" => $"position: {position}",
+            "add_reward_rule" => $"type: per_unit|percent_of_stat|ratio|daily_goal; trigger: live|checklist; " +
+                (Language == AppLanguage.English ? "Fields by type" : "שדות לפי סוג") +
+                ": per_unit(stat,points_per_unit); percent_of_stat(stat,percentage); ratio(numerator,denominator,points_per_percent); daily_goal(stat,target,target_percent,goal_points); checklist(checklist); " +
+                $"stat: {string.Join("|", RewardStatCodes.Available)}|call_attempts|checklist_number:<ID>",
+            "edit_reward_rule" => $"rule: {reference}; {CommandAllowedValuesFor("add_reward_rule")}",
+            "enable_reward_rule" or "disable_reward_rule" => $"rule: {reference}",
+            "delete_reward_rule" => $"rule|match: {reference}",
+            "show_toolbar_item" or "hide_toolbar_item" => $"destination: {reference} | {string.Join("|", AppToolbarConfiguration.DestinationCodes)}",
+            "move_toolbar_item" => $"destination: {reference} | {string.Join("|", AppToolbarConfiguration.DestinationCodes)}; position: {position}",
+            "add_category" => Language == AppLanguage.English ? "name: user text" : "name: טקסט שהמשתמש מזין",
+            "rename_category" => $"category: {reference}",
+            "add_style_preset" => "fill_color|font_color: #RGB|#RGBA|#RRGGBB|#RRGGBBAA",
+            "edit_style_preset" or "delete_style_preset" => $"preset: {reference}",
+            "set_setting" => $"name: {string.Join("|", LeadSetupSettingsService.SettingNames)}; value: true|false|integer",
+            _ => action
+        };
+    }
+    public static string CommandStatCodes => Language == AppLanguage.English ? "Stat codes" : "קודי נתונים";
+    public static string CommandChecklistCodes => Language == AppLanguage.English ? "Checklist codes" : "קודי רשימות בדיקה";
+    public static string CommandToolbarCodes => Language == AppLanguage.English ? "Toolbar destination codes" : "קודי יעדים בסרגל הכלים";
+    public static string CommandCurrentSetup => Language == AppLanguage.English ? "Current setup" : "הגדרה נוכחית";
+    public static string CommandChecklistItems => Language == AppLanguage.English ? "Checklist items" : "פריטי רשימות בדיקה";
+    public static string CommandUnavailableDeviceSettings => Language == AppLanguage.English ? "Language and privacy: not available as commands; change in the app." : "שפה ופרטיות: אינן זמינות כפקודות; יש לשנות אותן באפליקציה.";
     public static string RewardRules => Language == AppLanguage.English ? "Reward rules" : "כללי תגמול";
     public static string RewardAddRule => Language == AppLanguage.English ? "Add rule" : "הוסף כלל";
     public static string RewardTodayBreakdown => Language == AppLanguage.English ? "Today's points by rule" : "נקודות היום לפי כלל";
@@ -811,6 +910,7 @@ public static class AppStrings
         AppToolbarConfiguration.SyncCode => SyncTitle,
         AppToolbarConfiguration.UploadCode => SyncUpload,
         AppToolbarConfiguration.DownloadCode => SyncDownload,
+        AppToolbarConfiguration.CommandsCode => CommandsTitle,
         AppToolbarConfiguration.PrivacyCode => Language == AppLanguage.English ? "Privacy" : "פרטיות",
         _ => code
     };

@@ -48,6 +48,7 @@ namespace Specter
             builder.Services.AddSingleton<DatabaseService>();
             builder.Services.AddSingleton<PointsService>();
             builder.Services.AddSingleton<ClientDatabaseService>();
+            builder.Services.AddSingleton<ILegacyLeadSettingsSource, SpecterLegacyLeadSettingsSource>();
             builder.Services.AddSingleton<StylePresetService>();
             builder.Services.AddSingleton<AppToolbarNavigationService>();
             builder.Services.AddSingleton<AuthService>();

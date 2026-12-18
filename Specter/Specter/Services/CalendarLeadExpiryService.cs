@@ -1,5 +1,3 @@
-using Microsoft.Maui.Storage;
-
 namespace Specter.Services;
 
 public sealed record CalendarLeadExpiryPreference(bool ExpireOverdueLeads, int Days)
@@ -13,26 +11,27 @@ public sealed record CalendarLeadExpiryPreference(bool ExpireOverdueLeads, int D
 /// </summary>
 public static class CalendarLeadExpiryService
 {
-    private const string EnabledPreferenceKey = "calendar_hide_old_leads_enabled";
-    private const string DaysPreferenceKey = "calendar_hide_old_leads_days";
     private const int MinimumDays = 0;
     private const int MaximumDays = 36500;
 
     public static CalendarLeadExpiryPreference GetPreference()
     {
-        bool enabled = Preferences.Get(EnabledPreferenceKey, false);
-        int days = Math.Clamp(
-            Preferences.Get(DaysPreferenceKey, CalendarLeadExpiryPreference.Default.Days),
-            MinimumDays,
-            MaximumDays);
+        var settings = LeadSetupSettingsService.Current;
+        bool enabled = settings.ExpiryEnabled;
+        int days = Math.Clamp(settings.ExpiryDays, MinimumDays, MaximumDays);
         return new CalendarLeadExpiryPreference(enabled, days);
     }
 
-    public static void SetEnabled(bool enabled) =>
-        Preferences.Set(EnabledPreferenceKey, enabled);
+    public static Task SetEnabledAsync(bool enabled)
+    {
+        return LeadSetupSettingsService.SaveFieldAsync(nameof(Specter.Models.LeadSetupSettings.ExpiryEnabled), enabled);
+    }
 
-    public static void SetDays(int days) =>
-        Preferences.Set(DaysPreferenceKey, Math.Clamp(days, MinimumDays, MaximumDays));
+    public static Task SetDaysAsync(int days)
+    {
+        return LeadSetupSettingsService.SaveFieldAsync(nameof(Specter.Models.LeadSetupSettings.ExpiryDays),
+            Math.Clamp(days, MinimumDays, MaximumDays));
+    }
 
     public static DateTime GetCutoffDate(
         CalendarLeadExpiryPreference preference,

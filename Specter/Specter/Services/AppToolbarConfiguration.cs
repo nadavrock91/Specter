@@ -22,7 +22,8 @@ public enum AppToolbarDestination
     Sync,
     Privacy,
     Upload,
-    Download
+    Download,
+    Commands
 }
 
 public sealed record AppToolbarItem(string Code, AppToolbarDestination Destination, bool IsVisible);
@@ -48,6 +49,7 @@ public static class AppToolbarConfiguration
     public const string PrivacyCode = "privacy";
     public const string UploadCode = "upload";
     public const string DownloadCode = "download";
+    public const string CommandsCode = "commands";
 
     private static readonly IReadOnlyList<(string Code, AppToolbarDestination Destination, bool DefaultVisible)>
         Available =
@@ -68,8 +70,18 @@ public static class AppToolbarConfiguration
             (SyncCode, AppToolbarDestination.Sync, false),
             (PrivacyCode, AppToolbarDestination.Privacy, true),
             (UploadCode, AppToolbarDestination.Upload, true),
-            (DownloadCode, AppToolbarDestination.Download, true)
+            (DownloadCode, AppToolbarDestination.Download, true),
+            (CommandsCode, AppToolbarDestination.Commands, true)
         ];
+
+    public static IReadOnlyList<string> DestinationCodes => Available.Select(item => item.Code).ToList();
+    public static IReadOnlyList<ToolbarItemSetting> DefaultRows => Available
+        .Select((item, index) => new ToolbarItemSetting
+        {
+            DestinationCode = item.Code,
+            IsVisible = item.DefaultVisible,
+            SortOrder = index
+        }).ToList();
 
     public static event Action? Changed;
 
@@ -121,7 +133,7 @@ public static class AppToolbarConfiguration
                 var added = new AppToolbarItem(
                     definition.Code,
                     definition.Destination,
-                    definition.Code is UploadCode or DownloadCode);
+                    definition.Code is UploadCode or DownloadCode or CommandsCode);
                 if (definition.Code is UploadCode or DownloadCode)
                 {
                     int privacyIndex = items.FindIndex(item => item.Code == PrivacyCode);

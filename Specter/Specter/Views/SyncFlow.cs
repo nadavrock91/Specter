@@ -45,6 +45,7 @@ public static class SyncFlow
                 await sync.DownloadAsync(databasePassword, discardLocalChanges: true);
             }
             AppToolbarConfiguration.NotifyReload();
+            await LeadSetupSettingsService.ReloadAsync();
             await page.RefreshAfterSyncAsync();
             await page.DisplayAlert(AppStrings.SyncTitle,
                 sync.LastCompanionRestartFailed

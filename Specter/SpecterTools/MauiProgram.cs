@@ -28,6 +28,7 @@ public static class MauiProgram
         builder.Services.AddSingleton<DatabaseService>();
         builder.Services.AddSingleton<PointsService>();
         builder.Services.AddSingleton<ClientDatabaseService>();
+        builder.Services.AddSingleton<ILegacyLeadSettingsSource, ToolsLegacyLeadSettingsSource>();
         builder.Services.AddSingleton<AuthService>();
         builder.Services.AddSingleton<MainPage>();
 #if DEBUG

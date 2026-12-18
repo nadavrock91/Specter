@@ -136,6 +136,8 @@ public sealed class AppToolbarNavigationService
                 new SettingsPage(_stylePresets, _clientDb, username),
             AppToolbarDestination.Sync =>
                 new SyncSettingsPage(_sync, _configuration, _accounts),
+            AppToolbarDestination.Commands =>
+                new CommandsPage(_clientDb, _points, username),
             _ => throw new ArgumentOutOfRangeException(nameof(destination))
         };
     }
@@ -158,6 +160,7 @@ public sealed class AppToolbarNavigationService
             AppToolbarDestination.Stats => page is StatsPage,
             AppToolbarDestination.Settings => page is SettingsPage,
             AppToolbarDestination.Sync => page is SyncSettingsPage,
+            AppToolbarDestination.Commands => page is CommandsPage or CommandReferencePage,
             _ => false
         };
 }

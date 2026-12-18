@@ -195,6 +195,21 @@ public abstract class LocalizedContentPage : ContentPage
             page.ApplyLanguageAndDirection();
     }
 
+    internal static async Task RefreshSetupOnLivePagesAsync()
+    {
+        List<LocalizedContentPage> pages = new();
+        lock (LivePagesLock)
+        {
+            for (int index = LivePages.Count - 1; index >= 0; index--)
+            {
+                if (LivePages[index].TryGetTarget(out var page)) pages.Add(page);
+                else LivePages.RemoveAt(index);
+            }
+        }
+        foreach (var page in pages.Where(page => page.Handler != null))
+            await page.RefreshAfterSyncAsync();
+    }
+
     private static void RegisterLivePage(LocalizedContentPage page)
     {
         lock (LivePagesLock)

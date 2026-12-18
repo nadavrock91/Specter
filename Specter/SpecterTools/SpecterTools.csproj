@@ -36,6 +36,7 @@
     <Compile Include="..\Specter\Models\Client.cs" Link="Models\Client.cs" />
     <Compile Include="..\Specter\Models\ClientCategory.cs" Link="Models\ClientCategory.cs" />
     <Compile Include="..\Specter\Models\Lookout.cs" Link="Models\Lookout.cs" />
+    <Compile Include="..\Specter\Models\LeadSetupSettings.cs" Link="Models\LeadSetupSettings.cs" />
     <Compile Include="..\Specter\Models\ObjectionTracking.cs" Link="Models\ObjectionTracking.cs" />
     <Compile Include="..\Specter\Models\Scoring.cs" Link="Models\Scoring.cs" />
     <Compile Include="..\Specter\Models\ShiftChecklistCheck.cs" Link="Models\ShiftChecklistCheck.cs" />
@@ -56,6 +57,8 @@
     <Compile Include="..\Specter\Services\EncryptedDatabaseBackup.cs" Link="Services\EncryptedDatabaseBackup.cs" />
     <Compile Include="..\Specter\Services\ISpecterDataPathProvider.cs" Link="Services\ISpecterDataPathProvider.cs" />
     <Compile Include="..\Specter\Services\LeadAutoArchiveService.cs" Link="Services\LeadAutoArchiveService.cs" />
+    <Compile Include="..\Specter\Services\LeadSetupSettingsService.cs" Link="Services\LeadSetupSettingsService.cs" />
+    <Compile Include="..\Specter\Services\ILegacyLeadSettingsSource.cs" Link="Services\ILegacyLeadSettingsSource.cs" />
     <Compile Include="..\Specter\Services\LoginControlStyles.cs" Link="Services\LoginControlStyles.cs" />
     <Compile Include="..\Specter\Services\ObjectionSearch.cs" Link="Services\ObjectionSearch.cs" />
     <Compile Include="..\Specter\Services\PointsService.cs" Link="Services\PointsService.cs" />

@@ -17,13 +17,16 @@ public class AuthService
 
     private readonly DatabaseService _db;
     private readonly ClientDatabaseService _clientDb;
+    private readonly ILegacyLeadSettingsSource _legacyLeadSettings;
     private User? _currentUser;
     private string _lastRegisterError = "";
 
-    public AuthService(DatabaseService db, ClientDatabaseService clientDb)
+    public AuthService(DatabaseService db, ClientDatabaseService clientDb,
+        ILegacyLeadSettingsSource legacyLeadSettings)
     {
         _db = db;
         _clientDb = clientDb;
+        _legacyLeadSettings = legacyLeadSettings;
     }
 
     public User? CurrentUser => _currentUser;
@@ -131,6 +134,10 @@ public class AuthService
             }
 
             await _clientDb.GetConnectionAsync();
+            var accountUsernames = (await conn.Table<User>().ToListAsync())
+                .Select(account => account.Username).ToList();
+            await LeadSetupSettingsService.InitializeAsync(_clientDb, username,
+                _legacyLeadSettings, accountUsernames);
         }
         catch
         {
@@ -148,6 +155,7 @@ public class AuthService
     public async Task Logout()
     {
         _currentUser = null;
+        LeadSetupSettingsService.Reset();
         SecureStorage.Remove(SessionUserKey);
         SecureStorage.Remove(SessionPasswordKey);
         await _db.CloseConnectionAndClearPasswordAsync();

@@ -34,6 +34,7 @@ public class SettingsPage : LocalizedContentPage
     private bool _isCategoryActionRunning;
     private bool _isApplyingAutoArchive;
     private bool _isAutoArchiveDaysCommitting;
+    private bool _isRefreshingLeadSettings;
 
     public SettingsPage(
         StylePresetService stylePresets,
@@ -162,8 +163,11 @@ public class SettingsPage : LocalizedContentPage
         {
             IsToggled = autoArchivePreference.EnabledForNewLeads
         };
-        _autoArchiveNewLeadsSwitch.Toggled += (_, e) =>
-            LeadAutoArchiveService.SetEnabledForNewLeads(e.Value);
+        _autoArchiveNewLeadsSwitch.Toggled += async (_, e) =>
+        {
+            if (!_isRefreshingLeadSettings)
+                await LeadAutoArchiveService.SetEnabledForNewLeadsAsync(e.Value);
+        };
         _applyAutoArchiveButton = new Button
         {
             BackgroundColor = Color.FromArgb("#1565C0"),
@@ -269,6 +273,7 @@ public class SettingsPage : LocalizedContentPage
     protected override async void OnAppearing()
     {
         base.OnAppearing();
+        RefreshLeadSettings();
         await LoadToolbarItemsAsync();
         await LoadPresetsAsync();
         await LoadCategoriesAsync();
@@ -277,6 +282,7 @@ public class SettingsPage : LocalizedContentPage
     internal override async Task RefreshAfterSyncAsync()
     {
         await base.RefreshAfterSyncAsync();
+        RefreshLeadSettings();
         await LoadToolbarItemsAsync();
         await LoadPresetsAsync();
         await LoadCategoriesAsync();
@@ -525,19 +531,21 @@ public class SettingsPage : LocalizedContentPage
         }
     }
 
-    private void OnCalendarExpiryToggled(object? sender, ToggledEventArgs e)
+    private async void OnCalendarExpiryToggled(object? sender, ToggledEventArgs e)
     {
-        CalendarLeadExpiryService.SetEnabled(e.Value);
+        if (_isRefreshingLeadSettings) return;
+        await CalendarLeadExpiryService.SetEnabledAsync(e.Value);
         _calendarExpiryDaysEntry.IsEnabled = e.Value;
         UpdateCalendarExpiryStatus();
     }
 
-    private void OnCalendarExpiryDaysCommitted(object? sender, EventArgs e)
+    private async void OnCalendarExpiryDaysCommitted(object? sender, EventArgs e)
     {
+        if (_isRefreshingLeadSettings) return;
         int days = int.TryParse(_calendarExpiryDaysEntry.Text, out int parsedDays)
             ? Math.Clamp(parsedDays, 0, 36500)
             : CalendarLeadExpiryPreference.Default.Days;
-        CalendarLeadExpiryService.SetDays(days);
+        await CalendarLeadExpiryService.SetDaysAsync(days);
         _calendarExpiryDaysEntry.Text = days.ToString();
         UpdateCalendarExpiryStatus();
     }
@@ -552,6 +560,7 @@ public class SettingsPage : LocalizedContentPage
 
     private async void OnAutoArchiveDaysCommitted(object? sender, EventArgs e)
     {
+        if (_isRefreshingLeadSettings) return;
         if (_isAutoArchiveDaysCommitting) return;
         _isAutoArchiveDaysCommitting = true;
         try
@@ -562,13 +571,30 @@ public class SettingsPage : LocalizedContentPage
                 await DisplayAlert(AppStrings.Error, AppStrings.AutoArchiveDaysError, AppStrings.Ok);
                 return;
             }
-            LeadAutoArchiveService.SetDefaultDays(days);
+            await LeadAutoArchiveService.SetDefaultDaysAsync(days);
             _autoArchiveDaysEntry.Text = days.ToString();
         }
         finally
         {
             _isAutoArchiveDaysCommitting = false;
         }
+    }
+
+    private void RefreshLeadSettings()
+    {
+        _isRefreshingLeadSettings = true;
+        try
+        {
+            var expiry = CalendarLeadExpiryService.GetPreference();
+            var archive = LeadAutoArchiveService.GetPreference();
+            _calendarExpirySwitch.IsToggled = expiry.ExpireOverdueLeads;
+            _calendarExpiryDaysEntry.Text = expiry.Days.ToString();
+            _calendarExpiryDaysEntry.IsEnabled = expiry.ExpireOverdueLeads;
+            _autoArchiveNewLeadsSwitch.IsToggled = archive.EnabledForNewLeads;
+            _autoArchiveDaysEntry.Text = archive.DefaultDays.ToString();
+            UpdateCalendarExpiryStatus();
+        }
+        finally { _isRefreshingLeadSettings = false; }
     }
 
     private static Grid CreateAutoArchiveSettingRow(View label, View control)
