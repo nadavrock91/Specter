@@ -31,7 +31,7 @@ public static class ArchiveFlow
         if (outcome == ArchiveOutcomeValues.Sold)
         {
             var promptPage = new ConductsPromptPage("");
-            await page.Navigation.PushAsync(promptPage);
+            await DiagnosticNavigation.PushAsync(page.Navigation, promptPage);
             conducts = await promptPage.WaitForResultAsync();
         }
 

@@ -34,7 +34,7 @@ public sealed class CommandsPage : LocalizedContentPage
         _previewButton.Clicked += async (_, _) => await PreviewAsync();
         _applyButton.Clicked += async (_, _) => await ApplyAsync();
         _referenceButton.Clicked += async (_, _) =>
-            await Navigation.PushAsync(new CommandReferencePage(_commands));
+            await DiagnosticNavigation.PushAsync(Navigation, new CommandReferencePage(_commands));
         _result = new Label { TextColor = Colors.White, LineBreakMode = LineBreakMode.WordWrap };
         var buttons = new FlexLayout { Direction = FlexDirection.Row, Wrap = FlexWrap.Wrap };
         buttons.Children.Add(_previewButton);

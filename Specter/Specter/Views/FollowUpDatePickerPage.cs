@@ -130,8 +130,13 @@ public sealed class FollowUpDatePickerPage : LocalizedContentPage
     public static async Task<DateTime?> PickAsync(INavigation navigation, Func<string> titleFactory)
     {
         var page = new FollowUpDatePickerPage(titleFactory);
-        await navigation.PushAsync(page);
-        return await page._resultSource.Task;
+        DiagnosticLog.Write("DatePicker opened request " + DiagnosticLog.StackState(navigation));
+        await DiagnosticNavigation.PushAsync(navigation, page);
+        DiagnosticLog.Write("DatePicker push finished " + DiagnosticLog.StackState(navigation));
+        var result = await page._resultSource.Task;
+        DiagnosticLog.Write($"DatePicker result returned canceled={result == null} " +
+            DiagnosticLog.StackState(navigation));
+        return result;
     }
 
     internal static DateTime GetInitialDate()
@@ -155,11 +160,14 @@ public sealed class FollowUpDatePickerPage : LocalizedContentPage
 
         _isCompleting = true;
         _confirmButton.IsEnabled = false;
+        DiagnosticLog.Write("DatePicker confirmed " + DiagnosticLog.StackState(Navigation));
         try
         {
-            await Navigation.PopAsync();
+            await DiagnosticNavigation.PopAsync(Navigation);
+            DiagnosticLog.Write("DatePicker popped " + DiagnosticLog.StackState(Navigation));
             _lastConfirmedDate = date.Date;
             _resultSource.TrySetResult(date.Date);
+            DiagnosticLog.Write("DatePicker result set " + DiagnosticLog.StackState(Navigation));
         }
         catch
         {

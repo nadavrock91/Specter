@@ -27,6 +27,8 @@ public abstract class LocalizedContentPage : ContentPage
 
     protected override void OnAppearing()
     {
+        DiagnosticLog.Write($"OnAppearing {DiagnosticLog.PageName(this)} " +
+            DiagnosticLog.StackState(Navigation));
         base.OnAppearing();
         EnsurePageChrome();
         if (_uploadLock != null && !_isListeningForLock)
@@ -40,6 +42,8 @@ public abstract class LocalizedContentPage : ContentPage
 
     protected override void OnDisappearing()
     {
+        DiagnosticLog.Write($"OnDisappearing {DiagnosticLog.PageName(this)} " +
+            DiagnosticLog.StackState(Navigation));
         if (_uploadLock != null && _isListeningForLock)
         {
             _uploadLock.Changed -= HandleLockChanged;

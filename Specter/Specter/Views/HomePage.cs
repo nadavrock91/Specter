@@ -93,7 +93,7 @@ public class HomePage : LocalizedContentPage
             TextColor = Colors.White,
             CornerRadius = 8
         };
-        _openPointsButton.Clicked += async (_, _) => await Navigation.PushAsync(
+        _openPointsButton.Clicked += async (_, _) => await DiagnosticNavigation.PushAsync(Navigation,
             new PointsPage(_clientDb, _points, _authService.CurrentUsername ?? ""));
 
         _queueHeading = new Label
@@ -160,7 +160,7 @@ public class HomePage : LocalizedContentPage
             };
             LeadAgingBucket bucket = AgingBuckets[index];
             var tap = new TapGestureRecognizer();
-            tap.Tapped += async (_, _) => await Navigation.PushAsync(
+            tap.Tapped += async (_, _) => await DiagnosticNavigation.PushAsync(Navigation,
                 new ClientsPage(_authService, _clientDb, bucket));
             tile.GestureRecognizers.Add(tap);
             compactAgingRow.Add(tile, index, 0);
@@ -370,7 +370,7 @@ public class HomePage : LocalizedContentPage
         _openQueueButton.IsEnabled = false;
         try
         {
-            await Navigation.PushAsync(new TodayQueuePage(
+            await DiagnosticNavigation.PushAsync(Navigation, new TodayQueuePage(
                 _clientDb, _authService.CurrentUsername ?? ""));
         }
         finally

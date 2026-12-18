@@ -76,7 +76,7 @@ public sealed class BulkArchivePage : LocalizedContentPage
         IReadOnlyList<Client> clients)
     {
         var page = new BulkArchivePage(clientDb, clients);
-        await navigation.PushAsync(page);
+        await DiagnosticNavigation.PushAsync(navigation, page);
         return await page._resultSource.Task;
     }
 
@@ -183,7 +183,7 @@ public sealed class BulkArchivePage : LocalizedContentPage
                     row.CalledCheckBox.IsChecked,
                     row.Outcome!,
                     row.ConductsEntry.Text ?? "")).ToList());
-            await Navigation.PopAsync();
+            await DiagnosticNavigation.PopAsync(Navigation);
             _resultSource.TrySetResult(true);
         }
         catch
@@ -201,7 +201,7 @@ public sealed class BulkArchivePage : LocalizedContentPage
         SetButtonsEnabled(false);
         try
         {
-            await Navigation.PopAsync();
+            await DiagnosticNavigation.PopAsync(Navigation);
             _resultSource.TrySetResult(result);
         }
         catch

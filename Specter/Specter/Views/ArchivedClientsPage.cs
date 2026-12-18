@@ -150,7 +150,7 @@ public class ArchivedClientsPage : LocalizedContentPage
                 editConductsBtn.Clicked += async (_, _) =>
                 {
                     var promptPage = new ConductsPromptPage(client.SaleConducs);
-                    await Navigation.PushAsync(promptPage);
+                    await DiagnosticNavigation.PushAsync(Navigation, promptPage);
                     await promptPage.WaitForResultAsync();
                     string? conducts = promptPage.Result;
                     if (conducts == null) return;

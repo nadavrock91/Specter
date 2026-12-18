@@ -166,14 +166,14 @@ public class ColorSelectionPage : LocalizedContentPage
             font,
             _saveAsPresetSwitch.IsToggled,
             _presetNameEntry.Text ?? "");
-        await Navigation.PopAsync();
+        await DiagnosticNavigation.PopAsync(Navigation);
         _resultSource.TrySetResult(result);
     }
 
     private async Task CancelAsync()
     {
         _resultPending = true;
-        await Navigation.PopAsync();
+        await DiagnosticNavigation.PopAsync(Navigation);
         _resultSource.TrySetResult(null);
     }
 

@@ -85,7 +85,7 @@ public class StylePresetPickerPage : LocalizedContentPage
     {
         if (_resultPending) return;
         _resultPending = true;
-        await Navigation.PopAsync();
+        await DiagnosticNavigation.PopAsync(Navigation);
         _resultSource.TrySetResult(result);
     }
 }

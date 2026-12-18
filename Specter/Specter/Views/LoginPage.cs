@@ -65,7 +65,7 @@ public class LoginPage : LocalizedContentPage
         _importButton = new Button { Text = AppStrings.SyncImport };
         _importButton.Clicked += async (_, _) =>
         {
-            await Navigation.PushAsync(new SyncSettingsPage(
+            await DiagnosticNavigation.PushAsync(Navigation, new SyncSettingsPage(
                 _sync, _mode, _accounts, isImport: true));
         };
         _rememberLabel = new Label
@@ -148,7 +148,7 @@ public class LoginPage : LocalizedContentPage
                 !string.IsNullOrEmpty(savedUser) && !string.IsNullOrEmpty(savedPassword);
 
             if (await _auth.TryRestoreSessionAsync())
-                await Shell.Current.GoToAsync("//home");
+                await DiagnosticNavigation.GoToAsync(Shell.Current, "//home");
         }
         catch (DatabaseAccessException ex)
         {
@@ -212,7 +212,7 @@ public class LoginPage : LocalizedContentPage
         try
         {
             if (await action())
-                await Shell.Current.GoToAsync("//home");
+                await DiagnosticNavigation.GoToAsync(Shell.Current, "//home");
         }
         catch (DatabaseAccessException ex)
         {
@@ -316,7 +316,7 @@ public class LoginPage : LocalizedContentPage
             return;
         }
 
-        await Shell.Current.GoToAsync("//home");
+        await DiagnosticNavigation.GoToAsync(Shell.Current, "//home");
     }
 #endif
 

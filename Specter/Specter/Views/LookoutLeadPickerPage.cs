@@ -104,7 +104,7 @@ public sealed class LookoutLeadPickerPage : LocalizedContentPage
         Lookout lookout)
     {
         var page = new LookoutLeadPickerPage(clientDb, username, lookout);
-        await navigation.PushAsync(page);
+        await DiagnosticNavigation.PushAsync(navigation, page);
         return await page._resultSource.Task;
     }
 
@@ -288,7 +288,7 @@ public sealed class LookoutLeadPickerPage : LocalizedContentPage
                 added = changed > 0;
             }
 
-            await Navigation.PopAsync();
+            await DiagnosticNavigation.PopAsync(Navigation);
             _resultSource.TrySetResult(added);
         }
         catch

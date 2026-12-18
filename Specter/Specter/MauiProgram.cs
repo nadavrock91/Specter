@@ -29,6 +29,7 @@ namespace Specter
                 var nativeWindow = handler.PlatformView;
                 nativeWindow.Activate();
                 SpecterWindowLayout.PositionMain(nativeWindow);
+                WindowsNavigationDiagnostics.Attach(nativeWindow);
             });
 
             Microsoft.Maui.Handlers.EditorHandler.Mapper.AppendToMapping("FixClipboard", (handler, view) =>

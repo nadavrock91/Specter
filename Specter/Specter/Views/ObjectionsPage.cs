@@ -181,7 +181,7 @@ public class ObjectionsPage : LocalizedContentPage
             Content = content
         };
         var tap = new TapGestureRecognizer();
-        tap.Tapped += async (_, _) => await Navigation.PushAsync(
+        tap.Tapped += async (_, _) => await DiagnosticNavigation.PushAsync(Navigation,
             new ObjectionDetailPage(
                 _clientDb,
                 _username,
@@ -382,7 +382,7 @@ public class ObjectionDetailPage : LocalizedContentPage
             Content = details
         };
         var tap = new TapGestureRecognizer();
-        tap.Tapped += async (_, _) => await Navigation.PushAsync(
+        tap.Tapped += async (_, _) => await DiagnosticNavigation.PushAsync(Navigation,
             new ObjectionResponseHistoryPage(
                 _clientDb,
                 _username,

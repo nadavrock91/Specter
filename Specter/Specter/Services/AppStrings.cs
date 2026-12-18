@@ -527,6 +527,13 @@ public static class AppStrings
     public static string LeadsSettingsHeading => Language == AppLanguage.English ? "Leads"        : "לידים";
     public static string ToolbarSettingsHeading => Language == AppLanguage.English ? "Toolbar" : "סרגל כלים";
     public static string ButtonsSettingsHeading => Language == AppLanguage.English ? "Buttons" : "כפתורים";
+    public static string DiagnosticsHeading => Language == AppLanguage.English ? "Diagnostics" : "אבחון";
+    public static string DiagnosticsCopyLog => Language == AppLanguage.English ? "Copy log" : "העתק יומן";
+    public static string DiagnosticsClearLog => Language == AppLanguage.English ? "Clear log" : "נקה יומן";
+    public static string DiagnosticsCopied => Language == AppLanguage.English ? "Diagnostic log copied." : "יומן האבחון הועתק.";
+    public static string DiagnosticsCopyFailed => Language == AppLanguage.English ? "Could not copy the diagnostic log." : "לא ניתן להעתיק את יומן האבחון.";
+    public static string DiagnosticsCleared => Language == AppLanguage.English ? "Diagnostic log cleared." : "יומן האבחון נוקה.";
+    public static string DiagnosticsClearFailed => Language == AppLanguage.English ? "Could not clear the diagnostic log." : "לא ניתן לנקות את יומן האבחון.";
     public static string ButtonsSettingsDescription => Language == AppLanguage.English
         ? "Choose which buttons appear in the top toolbar and on the Home page, and their order."
         : "בחרו אילו כפתורים יופיעו בסרגל הכלים העליון ובדף הבית, ובאיזה סדר.";

@@ -49,7 +49,7 @@ public sealed class AppToolbarNavigationService
                 {
                     await _backup.AutoBackupAsync("logout");
                     await _authService.Logout();
-                    await Shell.Current.GoToAsync("//login");
+                    await DiagnosticNavigation.GoToAsync(Shell.Current, "//login");
                 }
                 finally { _navigationLock.Release(); }
                 break;
@@ -80,13 +80,13 @@ public sealed class AppToolbarNavigationService
                 return;
 
             if (sourcePage is not HomePage)
-                await shell.GoToAsync("//home");
+                await DiagnosticNavigation.GoToAsync(shell, "//home");
 
             if (destination == AppToolbarDestination.Home)
                 return;
 
             Page destinationPage = CreateDestinationPage(destination);
-            await shell.Navigation.PushAsync(destinationPage);
+            await DiagnosticNavigation.PushAsync(shell.Navigation, destinationPage);
         }
         finally
         {

@@ -136,7 +136,7 @@ public sealed class LookoutsPage : LocalizedContentPage
                 }
             };
             var tap = new TapGestureRecognizer();
-            tap.Tapped += async (_, _) => await Navigation.PushAsync(
+            tap.Tapped += async (_, _) => await DiagnosticNavigation.PushAsync(Navigation,
                 new LookoutDetailPage(_clientDb, _username, summary.Lookout));
             card.GestureRecognizers.Add(tap);
             _list.Children.Add(card);

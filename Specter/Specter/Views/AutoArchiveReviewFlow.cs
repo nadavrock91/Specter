@@ -28,7 +28,7 @@ public static class AutoArchiveReviewFlow
         {
             if ((await database.GetAutoArchiveDueLeadsAsync(username)).Count == 0)
                 return false;
-            await page.Navigation.PushAsync(new AutoArchiveReviewPage(database, username));
+            await DiagnosticNavigation.PushAsync(page.Navigation, new AutoArchiveReviewPage(database, username));
             return true;
         }
         finally { Interlocked.Exchange(ref _opening, 0); }

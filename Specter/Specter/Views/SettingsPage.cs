@@ -28,6 +28,9 @@ public class SettingsPage : LocalizedContentPage
     private readonly Button _homeTab;
     private readonly VerticalStackLayout _toolbarList;
     private readonly Button _resetToolbarButton;
+    private readonly Label _diagnosticsHeading;
+    private readonly Button _copyLogButton;
+    private readonly Button _clearLogButton;
     private readonly Label _categoriesHeading;
     private readonly Button _addCategoryButton;
     private readonly VerticalStackLayout _categoryList;
@@ -53,7 +56,7 @@ public class SettingsPage : LocalizedContentPage
         _syncButton.Clicked += async (_, _) =>
         {
             var services = MauiProgram.AppServices!;
-            await Navigation.PushAsync(new SyncSettingsPage(
+            await DiagnosticNavigation.PushAsync(Navigation, new SyncSettingsPage(
                 (SyncService)services.GetService(typeof(SyncService))!,
                 (SyncConfigurationService)services.GetService(typeof(SyncConfigurationService))!,
                 (DatabaseService)services.GetService(typeof(DatabaseService))!));
@@ -264,6 +267,38 @@ public class SettingsPage : LocalizedContentPage
             RenderToolbarOptions();
         };
 
+        _diagnosticsHeading = CreateSectionHeading();
+        _copyLogButton = CreatePresetActionButton("");
+        _clearLogButton = CreatePresetActionButton("");
+        _copyLogButton.Clicked += async (_, _) =>
+        {
+            _copyLogButton.IsEnabled = false;
+            try
+            {
+                await Clipboard.Default.SetTextAsync(DiagnosticLog.ReadAll());
+                await DisplayAlert(AppStrings.DiagnosticsHeading,
+                    AppStrings.DiagnosticsCopied, AppStrings.Ok);
+            }
+            catch (Exception)
+            {
+                await DisplayAlert(AppStrings.DiagnosticsHeading,
+                    AppStrings.DiagnosticsCopyFailed, AppStrings.Ok);
+            }
+            finally { _copyLogButton.IsEnabled = true; }
+        };
+        _clearLogButton.Clicked += async (_, _) =>
+        {
+            _clearLogButton.IsEnabled = false;
+            try
+            {
+                bool cleared = DiagnosticLog.Clear();
+                await DisplayAlert(AppStrings.DiagnosticsHeading,
+                    cleared ? AppStrings.DiagnosticsCleared : AppStrings.DiagnosticsClearFailed,
+                    AppStrings.Ok);
+            }
+            finally { _clearLogButton.IsEnabled = true; }
+        };
+
         _categoriesHeading = CreateSectionHeading();
         _addCategoryButton = new Button
         {
@@ -293,6 +328,12 @@ public class SettingsPage : LocalizedContentPage
                     buttonPlaceTabs,
                     _toolbarList,
                     _resetToolbarButton,
+                    _diagnosticsHeading,
+                    new HorizontalStackLayout
+                    {
+                        Spacing = 8,
+                        Children = { _copyLogButton, _clearLogButton }
+                    },
                     _categoriesHeading,
                     _addCategoryButton,
                     _categoryList,
@@ -338,6 +379,9 @@ public class SettingsPage : LocalizedContentPage
         _toolbarHeading.Text = AppStrings.ButtonsSettingsHeading;
         _buttonsDescription.Text = AppStrings.ButtonsSettingsDescription;
         _resetToolbarButton.Text = AppStrings.ResetToDefault;
+        _diagnosticsHeading.Text = AppStrings.DiagnosticsHeading;
+        _copyLogButton.Text = AppStrings.DiagnosticsCopyLog;
+        _clearLogButton.Text = AppStrings.DiagnosticsClearLog;
         _categoriesHeading.Text = AppStrings.CategoriesSettingsHeading;
         _addCategoryButton.Text = AppStrings.AddCategory;
         UpdateCalendarExpiryStatus();
@@ -866,7 +910,7 @@ public class SettingsPage : LocalizedContentPage
         if (name == null) return;
 
         var colorPage = new ColorSelectionPage("#2A2A3E", "#FFFFFF", allowSaveAsPreset: false);
-        await Navigation.PushAsync(colorPage);
+        await DiagnosticNavigation.PushAsync(Navigation, colorPage);
         var colors = await colorPage.GetResultAsync();
         if (colors == null) return;
 
@@ -887,7 +931,7 @@ public class SettingsPage : LocalizedContentPage
 
         var colorPage = new ColorSelectionPage(
             preset.FillColor, preset.FontColor, allowSaveAsPreset: false);
-        await Navigation.PushAsync(colorPage);
+        await DiagnosticNavigation.PushAsync(Navigation, colorPage);
         var colors = await colorPage.GetResultAsync();
         if (colors == null) return;
 

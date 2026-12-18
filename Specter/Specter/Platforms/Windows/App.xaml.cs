@@ -16,6 +16,15 @@ namespace Specter.WinUI
         /// </summary>
         public App()
         {
+            UnhandledException += (_, e) =>
+            {
+                try
+                {
+                    global::Specter.Services.DiagnosticLog.Fatal("WinUI.Application.UnhandledException",
+                        e.Exception, $"Message={e.Message}");
+                }
+                catch { /* Diagnostics must not change crash behavior. */ }
+            };
             this.InitializeComponent();
         }
 

@@ -191,6 +191,7 @@ public class CalendarPage : LocalizedContentPage
 
     private async Task LoadMonthAsync()
     {
+        DiagnosticLog.Write("Calendar month reload started " + DiagnosticLog.StackState(Navigation));
         int loadVersion = ++_monthLoadVersion;
         ClearMonthCells();
 
@@ -208,7 +209,10 @@ public class CalendarPage : LocalizedContentPage
         var clients = allScheduledClients;
 
         if (loadVersion != _monthLoadVersion)
+        {
+            DiagnosticLog.Write("Calendar month reload superseded " + DiagnosticLog.StackState(Navigation));
             return;
+        }
 
         for (int index = 0; index < 42; index++)
         {
@@ -270,7 +274,7 @@ public class CalendarPage : LocalizedContentPage
             {
                 var tapGesture = new TapGestureRecognizer();
                 tapGesture.Tapped += async (_, _) =>
-                    await Navigation.PushAsync(BuildClientsForDatePage(date, _username, _clientDb));
+                    await DiagnosticNavigation.PushAsync(Navigation, BuildClientsForDatePage(date, _username, _clientDb));
                 dayCell.GestureRecognizers.Add(tapGesture);
             }
 
@@ -279,6 +283,7 @@ public class CalendarPage : LocalizedContentPage
             _calendarGrid.Add(dayCell, column, row);
         }
         await AutoArchiveReviewFlow.TryOpenAsync(this, _clientDb, _username);
+        DiagnosticLog.Write("Calendar month reload finished " + DiagnosticLog.StackState(Navigation));
     }
 
     private void ClearMonthCells()
@@ -397,6 +402,8 @@ public class CalendarPage : LocalizedContentPage
             bool runExpiryCheck,
             bool closeIfEmpty = false)
         {
+            DiagnosticLog.Write($"Calendar day reload started closeIfEmpty={closeIfEmpty} " +
+                DiagnosticLog.StackState(Navigation));
             await _reloadLock.WaitAsync();
             try
             {
@@ -420,12 +427,13 @@ public class CalendarPage : LocalizedContentPage
                     Navigation.NavigationStack.LastOrDefault() == this)
                 {
                     _isClosing = true;
-                    await Navigation.PopAsync();
+                    await DiagnosticNavigation.PopAsync(Navigation);
                 }
             }
             finally
             {
                 _reloadLock.Release();
+                DiagnosticLog.Write("Calendar day reload finished " + DiagnosticLog.StackState(Navigation));
             }
         }
 
@@ -535,14 +543,18 @@ public class CalendarPage : LocalizedContentPage
         {
             if (_isActionRunning || _isClosing) return;
             _isActionRunning = true;
+            DiagnosticLog.Write("Calendar day action started " + DiagnosticLog.StackState(Navigation));
             try
             {
                 if (!await action()) return;
+                DiagnosticLog.Write("Calendar day caller reload started " + DiagnosticLog.StackState(Navigation));
                 await ReloadClientsAsync(runExpiryCheck: false, closeIfEmpty: true);
+                DiagnosticLog.Write("Calendar day caller reload finished " + DiagnosticLog.StackState(Navigation));
             }
             finally
             {
                 _isActionRunning = false;
+                DiagnosticLog.Write("Calendar day action finished " + DiagnosticLog.StackState(Navigation));
             }
         }
 

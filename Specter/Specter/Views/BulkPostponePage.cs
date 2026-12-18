@@ -60,8 +60,11 @@ public sealed class BulkPostponePage : LocalizedContentPage
         IReadOnlyList<Client> clients)
     {
         var page = new BulkPostponePage(clientDb, clients);
-        await navigation.PushAsync(page);
-        return await page._resultSource.Task;
+        DiagnosticLog.Write($"Bulk postpone opening count={clients.Count}");
+        await DiagnosticNavigation.PushAsync(navigation, page);
+        var result = await page._resultSource.Task;
+        DiagnosticLog.Write($"Bulk postpone result returned saved={result}");
+        return result;
     }
 
     private static RowState CreateRow(Client client)
@@ -141,12 +144,15 @@ public sealed class BulkPostponePage : LocalizedContentPage
         SetControlsEnabled(false);
         try
         {
+            DiagnosticLog.Write($"Bulk postpone date save started count={_rows.Count}");
             await _clientDb.PostponeLeadsAsync(_rows.Select(row =>
                 new PostponeLeadChange(
                     row.Client,
                     row.CalledCheckBox.IsChecked,
                     row.DatePicker.Date)).ToList());
-            await Navigation.PopAsync();
+            DiagnosticLog.Write($"Bulk postpone date saved count={_rows.Count}");
+            await DiagnosticNavigation.PopAsync(Navigation);
+            DiagnosticLog.Write("Bulk postpone popped");
             _resultSource.TrySetResult(true);
         }
         catch
@@ -164,7 +170,7 @@ public sealed class BulkPostponePage : LocalizedContentPage
         SetControlsEnabled(false);
         try
         {
-            await Navigation.PopAsync();
+            await DiagnosticNavigation.PopAsync(Navigation);
             _resultSource.TrySetResult(result);
         }
         catch

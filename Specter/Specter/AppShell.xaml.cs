@@ -5,6 +5,16 @@
         public AppShell()
         {
             InitializeComponent();
+            Navigating += (_, e) => Services.DiagnosticLog.Write(
+                $"Shell Navigating source={e.Source} {Services.DiagnosticLog.StackState(Navigation)}");
+            Navigated += (_, e) =>
+            {
+                Services.DiagnosticLog.Write(
+                    $"Shell Navigated source={e.Source} {Services.DiagnosticLog.StackState(Navigation)}");
+#if WINDOWS
+                Services.WindowsNavigationDiagnostics.Scan();
+#endif
+            };
             ApplyLanguageAndDirection();
             Services.AppStrings.LanguageChanged += HandleLanguageChanged;
         }

@@ -181,7 +181,7 @@ public sealed class SyncSettingsPage : LocalizedContentPage
         if (await SyncFlow.DownloadAsync(this, _sync, password))
         {
             _statusKind = StatusKind.Downloaded;
-            if (_isImport) await Navigation.PopAsync();
+            if (_isImport) await DiagnosticNavigation.PopAsync(Navigation);
         }
     }
 }

@@ -90,7 +90,7 @@ public class ConductsPromptPage : LocalizedContentPage
         _cancelButton.IsEnabled = false;
         try
         {
-            await Navigation.PopAsync();
+            await DiagnosticNavigation.PopAsync(Navigation);
             Result = result;
             _resultSource.TrySetResult(result);
         }

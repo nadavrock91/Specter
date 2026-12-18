@@ -155,7 +155,11 @@ public sealed class LeadSelectionBar : ContentView
             if (!await action(selectedClients)) return;
             _selectedIds.Clear();
             UpdateState();
+            DiagnosticLog.Write("Bulk action caller reload started " +
+                DiagnosticLog.StackState(Shell.Current?.Navigation));
             await _reloadAfterSave();
+            DiagnosticLog.Write("Bulk action caller reload finished " +
+                DiagnosticLog.StackState(Shell.Current?.Navigation));
         }
         finally
         {

@@ -41,7 +41,7 @@ public static class StyleSelectionFlow
             }
 
             var picker = new StylePresetPickerPage(presets);
-            await page.Navigation.PushAsync(picker);
+            await DiagnosticNavigation.PushAsync(page.Navigation, picker);
             var preset = await picker.GetResultAsync();
             return preset == null
                 ? null
@@ -56,7 +56,7 @@ public static class StyleSelectionFlow
                 current?.FillColor ?? defaultFillColor,
                 current?.FontColor ?? defaultFontColor,
                 allowSaveAsPreset: true);
-            await page.Navigation.PushAsync(colorPage);
+            await DiagnosticNavigation.PushAsync(page.Navigation, colorPage);
             var colors = await colorPage.GetResultAsync();
             if (colors == null) return null;
 

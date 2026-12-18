@@ -962,7 +962,7 @@ public class ClientsPage : LocalizedContentPage
                 if (!confirm) return;
 
                 await _clientDb.DeleteClientAsync(client.Id);
-                await Navigation.PopAsync();
+                await DiagnosticNavigation.PopAsync(Navigation);
                 await LoadClientsAsync();
             };
         }
@@ -1092,11 +1092,11 @@ public class ClientsPage : LocalizedContentPage
                 ? categories[pickerIdx - 1].Id
                 : (int?)null;
             await _clientDb.SaveClientAsync(client);
-            await Navigation.PopAsync();
+            await DiagnosticNavigation.PopAsync(Navigation);
             await LoadClientsAsync();
         };
 
-        await Navigation.PushAsync(formPage);
+        await DiagnosticNavigation.PushAsync(Navigation, formPage);
         }
         finally
         {

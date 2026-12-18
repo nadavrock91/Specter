@@ -13,6 +13,7 @@ namespace Specter
             Services.PointsService points,
             Services.UploadLockService uploadLock)
         {
+            Services.DiagnosticLog.Start();
             _auth = auth;
             _points = points;
             Services.AppStrings.ConfigureLanguageStore(languageStore);

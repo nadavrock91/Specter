@@ -88,7 +88,7 @@ public class ShiftChecklistPage : LocalizedContentPage
     }
 
     private async Task OpenSectionAsync(string section) =>
-        await Navigation.PushAsync(new ShiftChecklistSectionPage(
+        await DiagnosticNavigation.PushAsync(Navigation, new ShiftChecklistSectionPage(
             _clientDb, _stylePresets, _username, section));
 
     private void UpdateButtons()
