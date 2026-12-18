@@ -200,7 +200,41 @@ public class ClientDatabaseService
                 conn.CreateTable<Lookout>();
                 conn.CreateTable<ScoringVersion>();
                 conn.CreateTable<ScoringRule>();
+                var pointColumns = conn.GetTableInfo("point_events");
+                if (pointColumns.Count > 0)
+                {
+                    if (!pointColumns.Any(c => c.Name == nameof(PointEvent.RuleId)))
+                        conn.Execute("ALTER TABLE point_events ADD COLUMN RuleId INTEGER");
+                    if (!pointColumns.Any(c => c.Name == nameof(PointEvent.StatCode)))
+                        conn.Execute("ALTER TABLE point_events ADD COLUMN StatCode TEXT NOT NULL DEFAULT ''");
+                    if (!pointColumns.Any(c => c.Name == nameof(PointEvent.Units)))
+                        conn.Execute("ALTER TABLE point_events ADD COLUMN Units INTEGER NOT NULL DEFAULT 1");
+                    if (!pointColumns.Any(c => c.Name == nameof(PointEvent.PointsPerUnit)))
+                        conn.Execute("ALTER TABLE point_events ADD COLUMN PointsPerUnit INTEGER NOT NULL DEFAULT 0");
+                    if (!pointColumns.Any(c => c.Name == nameof(PointEvent.TriggerCode)))
+                        conn.Execute("ALTER TABLE point_events ADD COLUMN TriggerCode TEXT NOT NULL DEFAULT 'live'");
+                    if (!pointColumns.Any(c => c.Name == nameof(PointEvent.ChecklistSection)))
+                        conn.Execute("ALTER TABLE point_events ADD COLUMN ChecklistSection TEXT NOT NULL DEFAULT ''");
+                }
                 conn.CreateTable<PointEvent>();
+                conn.CreateTable<RewardRule>();
+                var occurrenceColumns = conn.GetTableInfo("stat_occurrences");
+                bool newOccurrenceTable = occurrenceColumns.Count == 0;
+                if (!newOccurrenceTable)
+                {
+                    if (!occurrenceColumns.Any(c => c.Name == nameof(StatOccurrence.SourceKind)))
+                        conn.Execute("ALTER TABLE stat_occurrences ADD COLUMN SourceKind TEXT NOT NULL DEFAULT ''");
+                    if (!occurrenceColumns.Any(c => c.Name == nameof(StatOccurrence.SourceId)))
+                        conn.Execute("ALTER TABLE stat_occurrences ADD COLUMN SourceId INTEGER");
+                }
+                conn.CreateTable<StatOccurrence>();
+                conn.Execute("CREATE UNIQUE INDEX IF NOT EXISTS IX_stat_occurrences_legacy_event ON stat_occurrences (LegacyPointEventId) WHERE LegacyPointEventId IS NOT NULL");
+                conn.Execute("CREATE UNIQUE INDEX IF NOT EXISTS IX_stat_occurrences_source ON stat_occurrences (SourceKind, SourceId) WHERE SourceKind <> '' AND SourceId IS NOT NULL");
+                conn.Execute("CREATE INDEX IF NOT EXISTS IX_stat_occurrences_user_stat_date ON stat_occurrences (Username, StatCode, LocalDate)");
+                conn.Execute("CREATE INDEX IF NOT EXISTS IX_reward_rules_user_order ON reward_rules (Username, SortOrder)");
+                conn.Execute("CREATE UNIQUE INDEX IF NOT EXISTS IX_point_events_checklist_award ON point_events (RuleId, LocalDate) WHERE TriggerCode = 'checklist' AND RuleId IS NOT NULL");
+                int legacyUpdated = conn.Execute("UPDATE point_events SET StatCode = ActionCode, Units = 1, PointsPerUnit = Points, TriggerCode = 'live' WHERE RuleId IS NULL AND StatCode = ''");
+                int legacyCalls = conn.Execute("INSERT OR IGNORE INTO stat_occurrences (Username, StatCode, ClientId, OccurredAt, LocalDate, LegacyPointEventId) SELECT Username, 'call_attempt', ClientId, OccurredAt, LocalDate, Id FROM point_events WHERE ActionCode = 'call_attempt' AND RuleId IS NULL");
                 conn.CreateTable<ToolbarItemSetting>();
                 conn.Execute("CREATE UNIQUE INDEX IF NOT EXISTS IX_toolbar_items_user_code ON toolbar_items (Username, DestinationCode)");
                 conn.Execute("CREATE UNIQUE INDEX IF NOT EXISTS IX_scoring_versions_active_user ON scoring_versions (Username) WHERE IsActive = 1");
@@ -209,7 +243,10 @@ public class ClientDatabaseService
                 conn.CreateTable<Client>();
                 conn.Execute(
                     "UPDATE clients SET LastCalledDate = CreatedAt WHERE LastCalledDate IS NULL AND CreatedAt IS NOT NULL");
+                int backfilledStats = newOccurrenceTable ? BackfillRewardStatOccurrences(conn) : 0;
                 SyncChangeTracker.Install(conn);
+                if (legacyUpdated + legacyCalls + backfilledStats > 0)
+                    conn.Execute("UPDATE sync_change_marker SET ChangeCounter = ChangeCounter + 1 WHERE Id = 1");
             });
             _isInitialized = true;
         }
@@ -249,6 +286,58 @@ public class ClientDatabaseService
             _dbPassword ?? throw new InvalidOperationException("Client database password not set."));
     }
 
+    private static int BackfillRewardStatOccurrences(SQLiteConnection database)
+    {
+        int count = 0;
+        void Add(string username, string statCode, int? clientId, DateTime? occurredAt,
+            string sourceKind, int sourceId, string? date = null)
+        {
+            if (statCode.Length == 0) return;
+            count += database.Insert(new StatOccurrence
+            {
+                Username = username, StatCode = statCode, ClientId = clientId,
+                OccurredAt = occurredAt,
+                LocalDate = date ?? PointsService.LocalDateCode(occurredAt!.Value),
+                SourceKind = sourceKind, SourceId = sourceId
+            });
+        }
+
+        foreach (var client in database.Table<Client>().ToList())
+        {
+            Add(client.Username, RewardStatCodes.LeadAdded, client.Id,
+                client.CreatedAt, "client_created", client.Id);
+            if (client.IsArchived && client.ArchivedAt.HasValue)
+                Add(client.Username, RewardStatCodes.ForArchiveOutcome(
+                        AppStrings.GetArchiveOutcomeValue(client.ArchiveOutcome)),
+                    client.Id, client.ArchivedAt.Value, "client_archived", client.Id);
+        }
+        var calls = database.Table<ObjectionCall>().ToList()
+            .ToDictionary(call => call.Id);
+        foreach (var call in calls.Values)
+            Add(call.Username, RewardStatCodes.ObjectionCall, call.ClientId,
+                call.LoggedAt, "objection_call", call.Id);
+        foreach (var objectionEvent in database.Table<ObjectionEvent>().ToList())
+        {
+            if (!calls.TryGetValue(objectionEvent.CallId, out var call) ||
+                call.Username != objectionEvent.Username) continue;
+            Add(call.Username, RewardStatCodes.ObjectionLogged, call.ClientId,
+                call.LoggedAt, "objection_logged", objectionEvent.Id);
+            string statCode = objectionEvent.Outcome switch
+            {
+                ObjectionOutcomes.Passed => RewardStatCodes.ResponseWorked,
+                ObjectionOutcomes.Lost => RewardStatCodes.ResponseDidNotWork,
+                _ => ""
+            };
+            Add(call.Username, statCode, call.ClientId, call.LoggedAt,
+                "objection_response", objectionEvent.Id);
+        }
+        foreach (var completion in database.Table<ShiftChecklistCompletion>().ToList())
+            Add(completion.Username, RewardStatCodes.ForChecklistSection(completion.Section),
+                null, null, "checklist_completion", completion.Id,
+                completion.LocalDate);
+        return count;
+    }
+
     internal static async Task VerifySnapshotSchemaAsync(SQLiteAsyncConnection connection)
     {
         Type[] models =
@@ -259,6 +348,7 @@ public class ClientDatabaseService
             typeof(ShiftChecklistSectionStyle), typeof(Objection),
             typeof(ObjectionCall), typeof(ObjectionResponse), typeof(ObjectionEvent),
             typeof(ScoringVersion), typeof(ScoringRule), typeof(PointEvent),
+            typeof(RewardRule), typeof(StatOccurrence),
             typeof(ToolbarItemSetting)
         ];
         foreach (Type model in models)
@@ -665,6 +755,7 @@ public class ClientDatabaseService
                 archived++;
             }
         });
+        if (archived > 0) _points.NotifyPointsChanged(username);
         return archived;
     }
 
@@ -697,7 +788,7 @@ public class ClientDatabaseService
                 ApplyArchiveChange(database, change, changedAt);
         });
 
-        foreach (string username in changes.Where(change => change.Called)
+        foreach (string username in changes
             .Select(change => change.Client.Username)
             .Distinct(StringComparer.Ordinal))
         {
@@ -742,6 +833,10 @@ public class ClientDatabaseService
             changedAt, change.Client.Id, change.Client.Username);
         if (updated != 1)
             throw new InvalidOperationException("The client no longer exists or is archived.");
+        string statCode = RewardStatCodes.ForArchiveOutcome(change.Outcome);
+        if (statCode.Length > 0)
+            _points.RecordStat(database, change.Client.Username, statCode,
+                change.Client.Id, changedAt);
     }
 
     public async Task PostponeLeadsAsync(IReadOnlyList<PostponeLeadChange> changes)
@@ -1072,20 +1167,20 @@ public class ClientDatabaseService
         string text)
     {
         var conn = await GetConnectionAsync();
-        var sectionItems = await conn.Table<ShiftChecklistItem>()
-            .Where(item => item.Username == username && item.Section == section)
-            .ToListAsync();
-        int sortOrder = sectionItems.Count == 0
-            ? 0
-            : sectionItems.Max(item => item.SortOrder) + 1;
-        await conn.InsertAsync(new ShiftChecklistItem
+        string dateCode = DateTime.Today.ToString(
+            "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
+        await conn.RunInTransactionAsync(db =>
         {
-            Username = username,
-            Section = section,
-            Text = text,
-            SortOrder = sortOrder
+            var sectionItems = db.Table<ShiftChecklistItem>()
+                .Where(item => item.Username == username && item.Section == section).ToList();
+            db.Insert(new ShiftChecklistItem
+            {
+                Username = username, Section = section, Text = text,
+                SortOrder = sectionItems.Count == 0 ? 0 : sectionItems.Max(item => item.SortOrder) + 1
+            });
+            UpdateShiftChecklistCompletion(db, username, section, dateCode, true);
         });
-        await UpdateShiftChecklistCompletionAsync(conn, username, section, DateTime.Today);
+        _points.NotifyPointsChanged(username);
     }
 
     public async Task UpdateShiftChecklistItemAsync(
@@ -1159,6 +1254,8 @@ public class ClientDatabaseService
             .FirstOrDefaultAsync();
         if (item == null) return;
 
+        string dateCode = DateTime.Today.ToString(
+            "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
         await conn.RunInTransactionAsync(db =>
         {
             db.Execute(
@@ -1167,9 +1264,9 @@ public class ClientDatabaseService
             db.Execute(
                 "DELETE FROM shift_checklist_items WHERE Id = ? AND Username = ?",
                 itemId, username);
+            UpdateShiftChecklistCompletion(db, username, item.Section, dateCode, true);
         });
-        await UpdateShiftChecklistCompletionAsync(
-            conn, username, item.Section, DateTime.Today);
+        _points.NotifyPointsChanged(username);
     }
 
     public async Task MoveShiftChecklistItemAsync(
@@ -1222,13 +1319,13 @@ public class ClientDatabaseService
             "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
         await conn.RunInTransactionAsync(db =>
         {
+            var item = db.Table<ShiftChecklistItem>()
+                .FirstOrDefault(candidate => candidate.Id == itemId && candidate.Username == username);
+            if (item == null) return;
             db.Execute(
                 "DELETE FROM shift_checklist_checks WHERE ChecklistItemId = ? AND Username = ? AND LocalDate = ?",
                 itemId, username, dateCode);
-            int ownedItemCount = db.ExecuteScalar<int>(
-                "SELECT COUNT(*) FROM shift_checklist_items WHERE Id = ? AND Username = ?",
-                itemId, username);
-            if (isChecked && ownedItemCount > 0)
+            if (isChecked)
             {
                 db.Insert(new ShiftChecklistCheck
                 {
@@ -1237,12 +1334,9 @@ public class ClientDatabaseService
                     LocalDate = dateCode
                 });
             }
+            UpdateShiftChecklistCompletion(db, username, item.Section, dateCode, true);
         });
-        var item = await conn.Table<ShiftChecklistItem>()
-            .Where(candidate => candidate.Id == itemId && candidate.Username == username)
-            .FirstOrDefaultAsync();
-        if (item != null)
-            await UpdateShiftChecklistCompletionAsync(conn, username, item.Section, localDate);
+        _points.NotifyPointsChanged(username);
     }
 
     public async Task<int> GetShiftChecklistSectionStreakAsync(
@@ -1294,36 +1388,41 @@ public class ClientDatabaseService
         ISQLiteAsyncConnection conn,
         string username,
         string section,
-        DateTime localDate)
+        DateTime localDate,
+        bool reconcilePoints = false)
     {
         string dateCode = localDate.Date.ToString(
             "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
-        var sectionItems = await conn.Table<ShiftChecklistItem>()
-            .Where(item => item.Username == username && item.Section == section)
-            .ToListAsync();
-        var checkedIds = (await conn.Table<ShiftChecklistCheck>()
-            .Where(check => check.Username == username && check.LocalDate == dateCode)
-            .ToListAsync())
-            .Select(check => check.ChecklistItemId)
-            .ToHashSet();
+        await conn.RunInTransactionAsync(database =>
+            UpdateShiftChecklistCompletion(database, username, section, dateCode, reconcilePoints));
+    }
+
+    private void UpdateShiftChecklistCompletion(SQLiteConnection database,
+        string username, string section, string dateCode, bool reconcilePoints)
+    {
+        var sectionItems = database.Table<ShiftChecklistItem>()
+            .Where(item => item.Username == username && item.Section == section).ToList();
+        var checkedIds = database.Table<ShiftChecklistCheck>()
+            .Where(checkItem => checkItem.Username == username && checkItem.LocalDate == dateCode)
+            .ToList().Select(checkItem => checkItem.ChecklistItemId).ToHashSet();
         bool isComplete = sectionItems.Count > 0 &&
             sectionItems.All(item => checkedIds.Contains(item.Id));
-
-        await conn.RunInTransactionAsync(database =>
+        bool wasComplete = database.ExecuteScalar<int>(
+            "SELECT COUNT(*) FROM shift_checklist_completions WHERE Username = ? AND Section = ? AND LocalDate = ?",
+            username, section, dateCode) > 0;
+        if (isComplete != wasComplete)
         {
             database.Execute(
                 "DELETE FROM shift_checklist_completions WHERE Username = ? AND Section = ? AND LocalDate = ?",
                 username, section, dateCode);
             if (isComplete)
-            {
                 database.Insert(new ShiftChecklistCompletion
                 {
-                    Username = username,
-                    Section = section,
-                    LocalDate = dateCode
+                    Username = username, Section = section, LocalDate = dateCode
                 });
-            }
-        });
+        }
+        if (reconcilePoints && (isComplete || wasComplete))
+            _points.ReconcileChecklistAwards(database, username, section, dateCode, isComplete);
     }
 
     public async Task<int> SaveClientAsync(Client client)
@@ -1335,7 +1434,15 @@ public class ClientDatabaseService
             client.CreatedAt = DateTime.UtcNow;
             client.CallAttemptCount = 0;
             client.LastCalledDate = DateTime.UtcNow;
-            return await conn.InsertAsync(client);
+            int inserted = 0;
+            await conn.RunInTransactionAsync(db =>
+            {
+                inserted = db.Insert(client);
+                _points.RecordStat(db, client.Username, RewardStatCodes.LeadAdded,
+                    client.Id, client.CreatedAt);
+            });
+            _points.NotifyPointsChanged(client.Username);
+            return inserted;
         }
         // Editing a stale form must never overwrite a separately recorded attempt.
         return await conn.ExecuteAsync(
@@ -1599,6 +1706,8 @@ public class ClientDatabaseService
                 LoggedAt = loggedAt
             };
             database.Insert(call);
+            _points.RecordStat(database, username, RewardStatCodes.ObjectionCall,
+                clientId, loggedAt);
             foreach (var pendingEvent in events)
             {
                 database.Insert(new ObjectionEvent
@@ -1610,6 +1719,16 @@ public class ClientDatabaseService
                     Outcome = pendingEvent.Outcome,
                     Words = pendingEvent.Words
                 });
+                _points.RecordStat(database, username, RewardStatCodes.ObjectionLogged,
+                    clientId, loggedAt);
+                string statCode = pendingEvent.Outcome switch
+                {
+                    ObjectionOutcomes.Passed => RewardStatCodes.ResponseWorked,
+                    ObjectionOutcomes.Lost => RewardStatCodes.ResponseDidNotWork,
+                    _ => ""
+                };
+                if (statCode.Length > 0)
+                    _points.RecordStat(database, username, statCode, clientId, loggedAt);
             }
             _points.RecordAction(
                 database,

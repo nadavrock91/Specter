@@ -9,6 +9,59 @@ public static class PointActionCodes
     public const string CallAttempt = "call_attempt";
 }
 
+public static class RewardStatCodes
+{
+    public const string CallAttempt = PointActionCodes.CallAttempt;
+    public const string LeadAdded = "lead_added";
+    public const string ArchivedSold = "archived_sold";
+    public const string ArchivedNotSold = "archived_not_sold";
+    public const string ArchivedNotALead = "archived_not_a_lead";
+    public const string ArchivedSoldByAnother = "archived_sold_by_another";
+    public const string ArchivedAutoNoContact = "archived_auto_no_contact";
+    public const string ObjectionCall = "objection_call";
+    public const string ObjectionLogged = "objection_logged";
+    public const string ResponseWorked = "response_worked";
+    public const string ResponseDidNotWork = "response_did_not_work";
+    public const string ChecklistStartCompleted = "checklist_start_completed";
+    public const string ChecklistEndCompleted = "checklist_end_completed";
+
+    public static readonly IReadOnlyList<string> Available =
+    [
+        CallAttempt, LeadAdded, ArchivedSold, ArchivedNotSold,
+        ArchivedNotALead, ArchivedSoldByAnother, ArchivedAutoNoContact,
+        ObjectionCall, ObjectionLogged, ResponseWorked, ResponseDidNotWork,
+        ChecklistStartCompleted, ChecklistEndCompleted
+    ];
+
+    public static string ForArchiveOutcome(string outcome) => outcome switch
+    {
+        ArchiveOutcomeValues.Sold => ArchivedSold,
+        ArchiveOutcomeValues.NotSold => ArchivedNotSold,
+        ArchiveOutcomeValues.NotALead => ArchivedNotALead,
+        ArchiveOutcomeValues.SoldByAnother => ArchivedSoldByAnother,
+        ArchiveOutcomeValues.AutoNoContact => ArchivedAutoNoContact,
+        _ => ""
+    };
+
+    public static string ForChecklistSection(string section) => section switch
+    {
+        ShiftChecklistSections.Start => ChecklistStartCompleted,
+        ShiftChecklistSections.End => ChecklistEndCompleted,
+        _ => ""
+    };
+}
+
+public static class RewardTriggerCodes
+{
+    public const string Live = "live";
+    public const string Checklist = "checklist";
+}
+
+public sealed record RulePointBreakdown(int? RuleId, string StatCode,
+    string TriggerCode, int Units, int PointsPerUnit, int Points);
+
+public sealed record ChecklistRulePreview(RewardRule Rule, int Units, int Points);
+
 public sealed record DailyPointTotal(DateTime Date, int Points);
 
 public sealed record MonthlyPointAverage(
@@ -27,8 +80,6 @@ public sealed record PointsDashboard(
 public sealed record ScoringVersionDetails(
     ScoringVersion Version,
     IReadOnlyList<ScoringRule> Rules);
-
-public sealed record RecalculationPreview(int BeforeTotal, int AfterTotal);
 
 public sealed class PointsService
 {
@@ -71,26 +122,38 @@ public sealed class PointsService
     {
         if (_uploadLock.IsLocked)
             throw new InvalidOperationException(AppStrings.SyncLockedAfterUpload);
-        var version = EnsureActiveVersion(database, username);
-        var rule = database.Table<ScoringRule>()
-            .FirstOrDefault(candidate =>
-                candidate.VersionId == version.Id &&
-                candidate.ActionCode == actionCode);
-        int points = rule?.Points ?? 0;
+        return RecordStat(database, username, actionCode, clientId, occurredAtUtc);
+    }
+
+    internal int RecordStat(SQLiteConnection database, string username,
+        string statCode, int? clientId, DateTime occurredAtUtc)
+    {
+        if (_uploadLock.IsLocked)
+            throw new InvalidOperationException(AppStrings.SyncLockedAfterUpload);
+        var rules = EnsureRewardRules(database, username);
         DateTime utc = occurredAtUtc.Kind == DateTimeKind.Utc
-            ? occurredAtUtc
-            : occurredAtUtc.ToUniversalTime();
-        database.Insert(new PointEvent
+            ? occurredAtUtc : occurredAtUtc.ToUniversalTime();
+        string date = utc.ToLocalTime().ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+        database.Insert(new StatOccurrence
         {
-            Username = username,
-            ActionCode = actionCode,
-            ClientId = clientId,
-            OccurredAt = utc,
-            LocalDate = utc.ToLocalTime().ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
-            VersionId = version.Id,
-            Points = points
+            Username = username, StatCode = statCode, ClientId = clientId,
+            OccurredAt = utc, LocalDate = date
         });
-        return points;
+        int total = 0;
+        foreach (var rule in rules.Where(rule => !rule.IsDeleted && rule.IsEnabled &&
+            rule.TriggerCode == RewardTriggerCodes.Live && rule.StatCode == statCode))
+        {
+            total = checked(total + rule.PointsPerUnit);
+            database.Insert(new PointEvent
+            {
+                Username = username, ActionCode = statCode, StatCode = statCode,
+                ClientId = clientId, OccurredAt = utc, LocalDate = date,
+                VersionId = 0, RuleId = rule.Id, Units = 1,
+                PointsPerUnit = rule.PointsPerUnit, Points = rule.PointsPerUnit,
+                TriggerCode = RewardTriggerCodes.Live
+            });
+        }
+        return total;
     }
 
     internal void NotifyPointsChanged(string username) =>
@@ -109,7 +172,7 @@ public sealed class PointsService
         string date = (localToday ?? DateTime.Today).Date
             .ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
         return await connection.ExecuteScalarAsync<int>(
-            "SELECT COUNT(*) FROM point_events WHERE Username = ? AND ActionCode = ? AND LocalDate = ?",
+            "SELECT COUNT(*) FROM stat_occurrences WHERE Username = ? AND StatCode = ? AND LocalDate = ?",
             username,
             actionCode,
             date);
@@ -171,7 +234,7 @@ public sealed class PointsService
         var connection = await clientDatabase.GetConnectionAsync();
         await EnsureUserVersionAsync(connection, username);
         var rows = await connection.QueryAsync<DailyTotalRow>(
-            "SELECT LocalDate, SUM(Points) AS Points FROM point_events WHERE Username = ? GROUP BY LocalDate ORDER BY LocalDate",
+            "SELECT LocalDate, SUM(Points) AS Points, SUM(CASE WHEN Points <> 0 THEN 1 ELSE 0 END) AS AwardCount FROM point_events WHERE Username = ? GROUP BY LocalDate ORDER BY LocalDate",
             username);
         var dailyTotals = rows
             .Select(row => new
@@ -180,7 +243,8 @@ public sealed class PointsService
                     row.LocalDate,
                     "yyyy-MM-dd",
                     CultureInfo.InvariantCulture),
-                row.Points
+                row.Points,
+                row.AwardCount
             })
             .GroupBy(item => new DateTime(item.Date.Year, item.Date.Month, 1))
             .ToDictionary(group => group.Key, group => group.ToList());
@@ -194,7 +258,7 @@ public sealed class PointsService
         {
             var days = dailyTotals.GetValueOrDefault(month) ?? [];
             int total = days.Sum(item => item.Points);
-            int activeDays = days.Count(item => item.Points > 0);
+            int activeDays = days.Count(item => item.AwardCount > 0);
             int calendarDays = month == currentMonth
                 ? today.Day
                 : DateTime.DaysInMonth(month.Year, month.Month);
@@ -331,59 +395,6 @@ public sealed class PointsService
         NotifyPointsChanged(username);
     }
 
-    public async Task<RecalculationPreview> GetRecalculationPreviewAsync(
-        ClientDatabaseService clientDatabase,
-        string username,
-        int versionId)
-    {
-        var connection = await clientDatabase.GetConnectionAsync();
-        await EnsureUserVersionAsync(connection, username);
-        var version = await connection.Table<ScoringVersion>()
-            .Where(candidate => candidate.Id == versionId && candidate.Username == username)
-            .FirstOrDefaultAsync()
-            ?? throw new InvalidOperationException("The scoring version no longer exists.");
-        var rules = (await connection.Table<ScoringRule>()
-            .Where(rule => rule.VersionId == version.Id)
-            .ToListAsync())
-            .ToDictionary(rule => rule.ActionCode, rule => rule.Points);
-        var events = await connection.Table<PointEvent>()
-            .Where(pointEvent => pointEvent.Username == username)
-            .ToListAsync();
-        return new RecalculationPreview(
-            events.Sum(pointEvent => pointEvent.Points),
-            events.Sum(pointEvent => rules.GetValueOrDefault(pointEvent.ActionCode)));
-    }
-
-    public async Task RecalculateHistoryAsync(
-        ClientDatabaseService clientDatabase,
-        string username,
-        int versionId)
-    {
-        var connection = await clientDatabase.GetConnectionAsync();
-        await connection.RunInTransactionAsync(database =>
-        {
-            int versionCount = database.ExecuteScalar<int>(
-                "SELECT COUNT(*) FROM scoring_versions WHERE Id = ? AND Username = ?",
-                versionId,
-                username);
-            if (versionCount != 1)
-                throw new InvalidOperationException("The scoring version no longer exists.");
-            var rules = database.Table<ScoringRule>()
-                .Where(rule => rule.VersionId == versionId)
-                .ToList()
-                .ToDictionary(rule => rule.ActionCode, rule => rule.Points);
-            var events = database.Table<PointEvent>()
-                .Where(pointEvent => pointEvent.Username == username)
-                .ToList();
-            foreach (var pointEvent in events)
-            {
-                pointEvent.VersionId = versionId;
-                pointEvent.Points = rules.GetValueOrDefault(pointEvent.ActionCode);
-                database.Update(pointEvent);
-            }
-        });
-        NotifyPointsChanged(username);
-    }
 
     public static bool TryGetRevertedVersionId(string note, out int versionId)
     {
@@ -392,13 +403,224 @@ public sealed class PointsService
             int.TryParse(note[RevertNotePrefix.Length..], out versionId);
     }
 
+    public async Task<IReadOnlyList<RewardRule>> GetRulesAsync(
+        ClientDatabaseService clientDatabase, string username)
+    {
+        var connection = await clientDatabase.GetConnectionAsync();
+        await EnsureUserVersionAsync(connection, username);
+        return (await connection.Table<RewardRule>()
+            .Where(rule => rule.Username == username && !rule.IsDeleted)
+            .ToListAsync())
+            .OrderBy(rule => rule.SortOrder).ThenBy(rule => rule.Id).ToList();
+    }
+
+    public async Task AddRuleAsync(ClientDatabaseService clientDatabase,
+        string username, string statCode, string triggerCode,
+        string checklistSection, int pointsPerUnit)
+    {
+        ValidateRule(statCode, triggerCode, checklistSection);
+        var connection = await clientDatabase.GetConnectionAsync();
+        await connection.RunInTransactionAsync(database =>
+        {
+            var rules = EnsureRewardRules(database, username);
+            database.Insert(new RewardRule
+            {
+                Username = username, StatCode = statCode, TriggerCode = triggerCode,
+                ChecklistSection = triggerCode == RewardTriggerCodes.Checklist ? checklistSection : "",
+                PointsPerUnit = pointsPerUnit, IsEnabled = true,
+                SortOrder = rules.Count == 0 ? 0 : rules.Max(rule => rule.SortOrder) + 1
+            });
+        });
+        NotifyPointsChanged(username);
+    }
+
+    public async Task UpdateRuleAsync(ClientDatabaseService clientDatabase,
+        string username, RewardRule updated)
+    {
+        ValidateRule(updated.StatCode, updated.TriggerCode, updated.ChecklistSection);
+        var connection = await clientDatabase.GetConnectionAsync();
+        await connection.RunInTransactionAsync(database =>
+        {
+            var existing = database.Table<RewardRule>()
+                .FirstOrDefault(rule => rule.Id == updated.Id && rule.Username == username && !rule.IsDeleted)
+                ?? throw new InvalidOperationException(AppStrings.RewardRuleMissing);
+            existing.StatCode = updated.StatCode;
+            existing.TriggerCode = updated.TriggerCode;
+            existing.ChecklistSection = updated.TriggerCode == RewardTriggerCodes.Checklist
+                ? updated.ChecklistSection : "";
+            existing.PointsPerUnit = updated.PointsPerUnit;
+            existing.IsEnabled = updated.IsEnabled;
+            database.Update(existing);
+        });
+        NotifyPointsChanged(username);
+    }
+
+    public async Task DeleteRuleAsync(ClientDatabaseService clientDatabase,
+        string username, int ruleId)
+    {
+        var connection = await clientDatabase.GetConnectionAsync();
+        await connection.ExecuteAsync(
+            "UPDATE reward_rules SET IsDeleted = 1, IsEnabled = 0 WHERE Id = ? AND Username = ?",
+            ruleId, username);
+        NotifyPointsChanged(username);
+    }
+
+    public async Task MoveRuleAsync(ClientDatabaseService clientDatabase,
+        string username, int ruleId, int direction)
+    {
+        var connection = await clientDatabase.GetConnectionAsync();
+        await connection.RunInTransactionAsync(database =>
+        {
+            var rules = EnsureRewardRules(database, username)
+                .Where(rule => !rule.IsDeleted)
+                .OrderBy(rule => rule.SortOrder).ThenBy(rule => rule.Id).ToList();
+            int index = rules.FindIndex(rule => rule.Id == ruleId);
+            int target = index + direction;
+            if (index < 0 || target < 0 || target >= rules.Count) return;
+            (rules[index], rules[target]) = (rules[target], rules[index]);
+            for (int order = 0; order < rules.Count; order++)
+            {
+                rules[order].SortOrder = order;
+                database.Update(rules[order]);
+            }
+        });
+        NotifyPointsChanged(username);
+    }
+
+    public async Task<IReadOnlyList<RulePointBreakdown>> GetTodayBreakdownAsync(
+        ClientDatabaseService clientDatabase, string username)
+    {
+        var connection = await clientDatabase.GetConnectionAsync();
+        await EnsureUserVersionAsync(connection, username);
+        string date = DateTime.Today.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+        var events = await connection.Table<PointEvent>()
+            .Where(item => item.Username == username && item.LocalDate == date)
+            .ToListAsync();
+        return events.GroupBy(item => new
+            { item.RuleId, item.StatCode, item.TriggerCode, item.PointsPerUnit })
+            .Select(group => new RulePointBreakdown(group.Key.RuleId,
+                group.Key.StatCode, group.Key.TriggerCode,
+                group.Sum(item => item.Units), group.Key.PointsPerUnit,
+                group.Sum(item => item.Points)))
+            .OrderBy(item => item.RuleId).ToList();
+    }
+
+    public async Task<IReadOnlyList<ChecklistRulePreview>> GetChecklistPreviewAsync(
+        ClientDatabaseService clientDatabase, string username, string section,
+        DateTime? localDate = null)
+    {
+        var connection = await clientDatabase.GetConnectionAsync();
+        await EnsureUserVersionAsync(connection, username);
+        string date = (localDate ?? DateTime.Today).Date
+            .ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+        List<ChecklistRulePreview> result = [];
+        await connection.RunInTransactionAsync(database =>
+        {
+            var rules = database.Table<RewardRule>()
+                .Where(rule => rule.Username == username && !rule.IsDeleted &&
+                    rule.IsEnabled && rule.TriggerCode == RewardTriggerCodes.Checklist &&
+                    rule.ChecklistSection == section).ToList();
+            result = rules.OrderBy(rule => rule.SortOrder).Select(rule =>
+            {
+                int units = GetDailyStatCount(database, username, rule.StatCode, date,
+                    completingSection: section);
+                return new ChecklistRulePreview(rule, units,
+                    checked(units * rule.PointsPerUnit));
+            }).ToList();
+        });
+        return result;
+    }
+
+    internal void ReconcileChecklistAwards(SQLiteConnection database,
+        string username, string section, string date, bool isComplete)
+    {
+        string completionStat = RewardStatCodes.ForChecklistSection(section);
+        if (!isComplete)
+        {
+            database.Execute("DELETE FROM point_events WHERE Username = ? AND LocalDate = ? AND TriggerCode = ? AND ChecklistSection = ?",
+                username, date, RewardTriggerCodes.Checklist, section);
+            database.Execute("DELETE FROM point_events WHERE Username = ? AND LocalDate = ? AND TriggerCode = ? AND StatCode = ? AND RuleId IS NOT NULL",
+                username, date, RewardTriggerCodes.Live, completionStat);
+            database.Execute("DELETE FROM stat_occurrences WHERE Username = ? AND LocalDate = ? AND StatCode = ?",
+                username, date, completionStat);
+            return;
+        }
+
+        if (!string.IsNullOrEmpty(completionStat) && database.ExecuteScalar<int>(
+            "SELECT COUNT(*) FROM stat_occurrences WHERE Username = ? AND LocalDate = ? AND StatCode = ?",
+            username, date, completionStat) == 0)
+            RecordStat(database, username, completionStat, null, DateTime.UtcNow);
+
+        var rules = EnsureRewardRules(database, username)
+            .Where(rule => !rule.IsDeleted && rule.IsEnabled &&
+                rule.TriggerCode == RewardTriggerCodes.Checklist &&
+                rule.ChecklistSection == section).ToList();
+        database.Execute("DELETE FROM point_events WHERE Username = ? AND LocalDate = ? AND TriggerCode = ? AND ChecklistSection = ?",
+            username, date, RewardTriggerCodes.Checklist, section);
+        foreach (var rule in rules)
+        {
+            int units = GetDailyStatCount(database, username, rule.StatCode, date);
+            database.Insert(new PointEvent
+            {
+                Username = username, ActionCode = rule.StatCode, StatCode = rule.StatCode,
+                OccurredAt = DateTime.UtcNow, LocalDate = date, VersionId = 0,
+                RuleId = rule.Id, Units = units, PointsPerUnit = rule.PointsPerUnit,
+                Points = checked(units * rule.PointsPerUnit),
+                TriggerCode = RewardTriggerCodes.Checklist, ChecklistSection = section
+            });
+        }
+    }
+
+    private static void ValidateRule(string statCode, string triggerCode, string section)
+    {
+        if (!RewardStatCodes.Available.Contains(statCode) ||
+            (triggerCode != RewardTriggerCodes.Live && triggerCode != RewardTriggerCodes.Checklist) ||
+            (triggerCode == RewardTriggerCodes.Checklist &&
+                section is not (ShiftChecklistSections.Start or ShiftChecklistSections.End)))
+            throw new InvalidOperationException(AppStrings.RewardRuleInvalid);
+    }
+
+    internal static string LocalDateCode(DateTime storedUtc) =>
+        (storedUtc.Kind == DateTimeKind.Utc ? storedUtc
+            : DateTime.SpecifyKind(storedUtc, DateTimeKind.Utc))
+        .ToLocalTime().ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+
+    private static int GetDailyStatCount(SQLiteConnection database,
+        string username, string statCode, string date, string? completingSection = null)
+    {
+        if (statCode == RewardStatCodes.ForChecklistSection(completingSection ?? ""))
+            return 1;
+        return database.ExecuteScalar<int>(
+            "SELECT COUNT(*) FROM stat_occurrences WHERE Username = ? AND StatCode = ? AND LocalDate = ?",
+            username, statCode, date);
+    }
+
+    private static List<RewardRule> EnsureRewardRules(SQLiteConnection database, string username)
+    {
+        var version = EnsureActiveVersion(database, username);
+        var rules = database.Table<RewardRule>()
+            .Where(rule => rule.Username == username).ToList();
+        if (rules.Count > 0) return rules;
+        int points = database.Table<ScoringRule>()
+            .FirstOrDefault(rule => rule.VersionId == version.Id &&
+                rule.ActionCode == PointActionCodes.CallAttempt)?.Points ?? 1;
+        var defaultRule = new RewardRule
+        {
+            Username = username, StatCode = RewardStatCodes.CallAttempt,
+            TriggerCode = RewardTriggerCodes.Live, PointsPerUnit = points,
+            IsEnabled = true, SortOrder = 0
+        };
+        database.Insert(defaultRule);
+        return [defaultRule];
+    }
+
     private async Task EnsureUserVersionAsync(
         ISQLiteAsyncConnection connection,
         string username)
     {
         if (_uploadLock.IsLocked) return;
         await connection.RunInTransactionAsync(database =>
-            EnsureActiveVersion(database, username));
+            EnsureRewardRules(database, username));
     }
 
     private static ScoringVersion EnsureActiveVersion(
@@ -448,5 +670,6 @@ public sealed class PointsService
     {
         public string LocalDate { get; set; } = "";
         public int Points { get; set; }
+        public int AwardCount { get; set; }
     }
 }

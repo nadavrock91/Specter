@@ -6,6 +6,46 @@ public enum AppLanguage { English, Hebrew }
 
 public static class AppStrings
 {
+    public static string RewardRules => Language == AppLanguage.English ? "Reward rules" : "כללי תגמול";
+    public static string RewardAddRule => Language == AppLanguage.English ? "Add rule" : "הוסף כלל";
+    public static string RewardTodayBreakdown => Language == AppLanguage.English ? "Today's points by rule" : "נקודות היום לפי כלל";
+    public static string RewardNoRules => Language == AppLanguage.English ? "No rules yet" : "אין כללים עדיין";
+    public static string RewardChooseStat => Language == AppLanguage.English ? "Choose a tracked stat" : "בחר נתון שנמדד";
+    public static string RewardChooseTrigger => Language == AppLanguage.English ? "Choose when to award points" : "בחר מתי להעניק נקודות";
+    public static string RewardChooseChecklist => Language == AppLanguage.English ? "Choose a checklist" : "בחר רשימת בדיקה";
+    public static string RewardPointsPerUnit => Language == AppLanguage.English ? "Points per unit (whole number)" : "נקודות ליחידה (מספר שלם)";
+    public static string RewardEnabled => Language == AppLanguage.English ? "Enabled" : "פעיל";
+    public static string RewardDisabled => Language == AppLanguage.English ? "Disabled" : "כבוי";
+    public static string RewardDeleteRule => Language == AppLanguage.English ? "Delete rule? Past awards stay unchanged." : "למחוק את הכלל? התגמולים הקודמים לא ישתנו.";
+    public static string RewardRuleMissing => Language == AppLanguage.English ? "The reward rule no longer exists." : "כלל התגמול כבר לא קיים.";
+    public static string RewardRuleInvalid => Language == AppLanguage.English ? "Choose a valid stat, trigger, and checklist." : "בחר נתון, תנאי ורשימת בדיקה תקינים.";
+    public static string RewardServiceUnavailable => Language == AppLanguage.English ? "Points service is unavailable." : "שירות הנקודות אינו זמין.";
+    public static string RewardLive => Language == AppLanguage.English ? "Live" : "מיידי";
+    public static string RewardOnChecklist => Language == AppLanguage.English ? "On checklist completion" : "בהשלמת רשימת בדיקה";
+    public static string RewardChecklistPreview => Language == AppLanguage.English ? "Points when this checklist is complete today" : "נקודות כשהרשימה הזו מושלמת היום";
+    public static string RewardNoChecklistRules => Language == AppLanguage.English ? "No reward rules linked to this checklist" : "אין כללי תגמול המקושרים לרשימה הזו";
+    public static string RewardRuleLine(string stat, int points, string trigger, bool enabled) => Language == AppLanguage.English
+        ? $"{stat}: {points} points each · {trigger} · {(enabled ? RewardEnabled : RewardDisabled)}"
+        : $"{stat}: {points} נקודות ליחידה · {trigger} · {(enabled ? RewardEnabled : RewardDisabled)}";
+    public static string RewardAwardLine(string stat, int units, int points) => Language == AppLanguage.English
+        ? $"{stat}: {units} × {points} points" : $"{stat}: {units} × {points} נקודות";
+    public static string RewardStatName(string code) => code switch
+    {
+        "call_attempt" => Language == AppLanguage.English ? "Call attempts" : "ניסיונות שיחה",
+        "lead_added" => Language == AppLanguage.English ? "Leads added" : "לידים שנוספו",
+        "archived_sold" => Language == AppLanguage.English ? "Leads sold" : "לידים שנמכרו",
+        "archived_not_sold" => Language == AppLanguage.English ? "Archived: not sold" : "ארכיון: לא נמכר",
+        "archived_not_a_lead" => Language == AppLanguage.English ? "Archived: not a lead" : "ארכיון: לא ליד",
+        "archived_sold_by_another" => Language == AppLanguage.English ? "Archived: sold by another" : "ארכיון: נמכר בידי אחר",
+        "archived_auto_no_contact" => Language == AppLanguage.English ? "Archived: no contact" : "ארכיון: ללא קשר",
+        "objection_call" => Language == AppLanguage.English ? "Objection calls" : "שיחות התנגדות",
+        "objection_logged" => Language == AppLanguage.English ? "Objections logged" : "התנגדויות שנרשמו",
+        "response_worked" => Language == AppLanguage.English ? "Responses that worked" : "תגובות שהצליחו",
+        "response_did_not_work" => Language == AppLanguage.English ? "Responses that did not work" : "תגובות שלא הצליחו",
+        "checklist_start_completed" => Language == AppLanguage.English ? "Start checklist completed" : "רשימת תחילת משמרת הושלמה",
+        "checklist_end_completed" => Language == AppLanguage.English ? "End checklist completed" : "רשימת סוף משמרת הושלמה",
+        _ => code
+    };
     public static string SyncServerChanged => Language == AppLanguage.English
         ? "Another device uploaded since your last sync. Download first, or overwrite the server anyway."
         : "מכשיר אחר העלה נתונים מאז הסנכרון האחרון שלך. הורד תחילה, או דרוס את השרת בכל זאת.";

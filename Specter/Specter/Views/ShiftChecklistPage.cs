@@ -177,10 +177,14 @@ public class ShiftChecklistPage : LocalizedContentPage
 public class ShiftChecklistSectionPage : LocalizedContentPage
 {
     private readonly ClientDatabaseService _clientDb;
+    private readonly PointsService _points;
     private readonly StylePresetService _stylePresets;
     private readonly string _username;
     private readonly string _section;
     private readonly Label _progress;
+    private readonly Label _rewardsHeading;
+    private readonly VerticalStackLayout _rewards;
+    private IReadOnlyList<ChecklistRulePreview> _rewardPreview = [];
     private readonly Entry _addEntry;
     private readonly Button _addButton;
     private readonly VerticalStackLayout _list;
@@ -196,12 +200,16 @@ public class ShiftChecklistSectionPage : LocalizedContentPage
         string section)
     {
         _clientDb = clientDb;
+        _points = MauiProgram.AppServices?.GetService(typeof(PointsService)) as PointsService
+            ?? throw new InvalidOperationException(AppStrings.RewardServiceUnavailable);
         _stylePresets = stylePresets;
         _username = username;
         _section = section;
         BackgroundColor = Color.FromArgb("#1A1A2E");
 
         _progress = new Label { FontSize = 14, TextColor = Color.FromArgb("#90CAF9") };
+        _rewardsHeading = new Label { FontSize = 15, FontAttributes = FontAttributes.Bold, TextColor = Colors.White };
+        _rewards = new VerticalStackLayout { Spacing = 4 };
         _addEntry = new Entry
         {
             BackgroundColor = Color.FromArgb("#2A2A3E"),
@@ -235,7 +243,7 @@ public class ShiftChecklistSectionPage : LocalizedContentPage
             {
                 Padding = new Thickness(16),
                 Spacing = 14,
-                Children = { _progress, _list, addRow }
+                Children = { _progress, _rewardsHeading, _rewards, _list, addRow }
             }
         };
         ApplyLocalizedStrings();
@@ -252,6 +260,8 @@ public class ShiftChecklistSectionPage : LocalizedContentPage
         Title = _section == ShiftChecklistSections.Start ? AppStrings.StartOfShift : AppStrings.EndOfShift;
         _addEntry.Placeholder = AppStrings.ChecklistAddPlaceholder;
         _addButton.Text = AppStrings.AddBtn;
+        _rewardsHeading.Text = AppStrings.RewardChecklistPreview;
+        RenderRewards();
         RenderList();
     }
 
@@ -274,6 +284,9 @@ public class ShiftChecklistSectionPage : LocalizedContentPage
         _presets = await _stylePresets.GetPresetsAsync(_username);
         _streak = await _clientDb.GetShiftChecklistSectionStreakAsync(
             _username, _section);
+        _rewardPreview = await _points.GetChecklistPreviewAsync(
+            _clientDb, _username, _section);
+        RenderRewards();
         RenderList();
     }
 
@@ -305,6 +318,9 @@ public class ShiftChecklistSectionPage : LocalizedContentPage
             if (e.Value) _checkedItemIds.Add(item.Id); else _checkedItemIds.Remove(item.Id);
             _streak = await _clientDb.GetShiftChecklistSectionStreakAsync(
                 _username, _section);
+            _rewardPreview = await _points.GetChecklistPreviewAsync(
+                _clientDb, _username, _section);
+            RenderRewards();
             UpdateProgress();
         };
 
@@ -414,6 +430,28 @@ public class ShiftChecklistSectionPage : LocalizedContentPage
         int done = _items.Count(item => _checkedItemIds.Contains(item.Id));
         _progress.Text = AppStrings.ChecklistProgressWithStreak(
             done, _items.Count, _streak);
+    }
+
+    private void RenderRewards()
+    {
+        _rewards.Children.Clear();
+        if (_rewardPreview.Count == 0)
+        {
+            _rewards.Children.Add(new Label
+            {
+                Text = AppStrings.RewardNoChecklistRules,
+                TextColor = Color.FromArgb("#BDBDBD")
+            });
+            return;
+        }
+        foreach (var preview in _rewardPreview)
+            _rewards.Children.Add(new Label
+            {
+                Text = AppStrings.RewardAwardLine(
+                    AppStrings.RewardStatName(preview.Rule.StatCode),
+                    preview.Units, preview.Points),
+                TextColor = Color.FromArgb("#90CAF9")
+            });
     }
 
     private static Button CreateItemButton(string text) => new()

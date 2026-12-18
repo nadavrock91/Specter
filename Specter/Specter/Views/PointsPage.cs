@@ -1,3 +1,4 @@
+using Microsoft.Maui.Layouts;
 using Specter.Models;
 using Specter.Services;
 
@@ -18,13 +19,16 @@ public sealed class PointsPage : LocalizedContentPage
     private readonly Label _monthlyHeading;
     private readonly VerticalStackLayout _monthlyTable;
     private readonly Label _scoringHeading;
-    private readonly Button _newVersionButton;
-    private readonly VerticalStackLayout _versionList;
+    private readonly Button _addRuleButton;
+    private readonly VerticalStackLayout _ruleList;
+    private readonly Label _breakdownHeading;
+    private readonly VerticalStackLayout _breakdownList;
     private ChartRange _range = ChartRange.ThirtyDays;
     private IReadOnlyList<DailyPointTotal> _chartData = [];
     private IReadOnlyList<MonthlyPointAverage> _monthlyAverages = [];
-    private IReadOnlyList<ScoringVersionDetails> _versions = [];
-    private readonly List<Button> _versionActionButtons = [];
+    private IReadOnlyList<RewardRule> _rules = [];
+    private IReadOnlyList<RulePointBreakdown> _breakdown = [];
+    private readonly List<Button> _ruleActionButtons = [];
     private bool _isListening;
     private bool _isActionRunning;
 
@@ -49,9 +53,11 @@ public sealed class PointsPage : LocalizedContentPage
         _monthlyHeading = CreateHeading();
         _monthlyTable = new VerticalStackLayout { Spacing = 4 };
         _scoringHeading = CreateHeading();
-        _newVersionButton = CreatePrimaryButton();
-        _newVersionButton.Clicked += async (_, _) => await CreateVersionAsync();
-        _versionList = new VerticalStackLayout { Spacing = 10 };
+        _addRuleButton = CreatePrimaryButton();
+        _addRuleButton.Clicked += async (_, _) => await EditRuleAsync(null);
+        _ruleList = new VerticalStackLayout { Spacing = 10 };
+        _breakdownHeading = CreateHeading();
+        _breakdownList = new VerticalStackLayout { Spacing = 6 };
 
         Content = new ScrollView
         {
@@ -80,8 +86,10 @@ public sealed class PointsPage : LocalizedContentPage
                         Content = _monthlyTable
                     },
                     _scoringHeading,
-                    _newVersionButton,
-                    _versionList
+                    _addRuleButton,
+                    _ruleList,
+                    _breakdownHeading,
+                    _breakdownList
                 }
             }
         };
@@ -123,20 +131,24 @@ public sealed class PointsPage : LocalizedContentPage
         _ninetyDaysButton.Text = AppStrings.PointRangeNinetyDays;
         _twelveMonthsButton.Text = AppStrings.PointRangeTwelveMonths;
         _monthlyHeading.Text = AppStrings.MonthlyPointAverages;
-        _scoringHeading.Text = AppStrings.ScoringVersions;
-        _newVersionButton.Text = AppStrings.NewScoringVersion;
+        _scoringHeading.Text = AppStrings.RewardRules;
+        _addRuleButton.Text = AppStrings.RewardAddRule;
+        _breakdownHeading.Text = AppStrings.RewardTodayBreakdown;
         UpdateRangeButtons();
         RenderMonthlyTable();
-        RenderVersions();
+        RenderRules();
+        RenderBreakdown();
     }
 
     private async Task LoadAsync()
     {
         await LoadChartAsync();
         _monthlyAverages = await _points.GetMonthlyAveragesAsync(_clientDb, _username);
-        _versions = await _points.GetVersionsAsync(_clientDb, _username);
+        _rules = await _points.GetRulesAsync(_clientDb, _username);
+        _breakdown = await _points.GetTodayBreakdownAsync(_clientDb, _username);
         RenderMonthlyTable();
-        RenderVersions();
+        RenderRules();
+        RenderBreakdown();
     }
 
     private async Task LoadChartAsync()
@@ -214,164 +226,137 @@ public sealed class PointsPage : LocalizedContentPage
         }
     }
 
-    private void RenderVersions()
+    private void RenderRules()
     {
-        _versionList.Children.Clear();
-        _versionActionButtons.Clear();
-        var ordered = _versions
-            .OrderBy(item => item.Version.CreatedAt)
-            .ThenBy(item => item.Version.Id)
-            .ToList();
-        var versionNumbers = ordered
-            .Select((item, index) => (item.Version.Id, Number: index + 1))
-            .ToDictionary(item => item.Id, item => item.Number);
-        foreach (var details in _versions)
+        _ruleList.Children.Clear();
+        _ruleActionButtons.Clear();
+        if (_rules.Count == 0)
+            _ruleList.Children.Add(new Label { Text = AppStrings.RewardNoRules, TextColor = Colors.White });
+        foreach (var rule in _rules)
         {
-            int number = versionNumbers[details.Version.Id];
-            string note = GetVersionNote(details.Version.Note, versionNumbers);
-            var labels = new List<Label>
+            string trigger = rule.TriggerCode == RewardTriggerCodes.Live
+                ? AppStrings.RewardLive
+                : $"{AppStrings.RewardOnChecklist}: {(rule.ChecklistSection == ShiftChecklistSections.Start ? AppStrings.StartOfShift : AppStrings.EndOfShift)}";
+            var label = new Label
             {
-                new()
-                {
-                    Text = AppStrings.ScoringVersionTitle(number, details.Version.IsActive),
-                    TextColor = Colors.White,
-                    FontAttributes = FontAttributes.Bold,
-                    FontSize = 17
-                },
-                new()
-                {
-                    Text = AppStrings.ScoringVersionDate(details.Version.CreatedAt.ToLocalTime()),
-                    TextColor = Color.FromArgb("#BDBDBD")
-                }
+                Text = AppStrings.RewardRuleLine(AppStrings.RewardStatName(rule.StatCode),
+                    rule.PointsPerUnit, trigger, rule.IsEnabled),
+                TextColor = Colors.White,
+                LineBreakMode = LineBreakMode.WordWrap
             };
-            if (!string.IsNullOrWhiteSpace(note))
+            var actions = new FlexLayout { Direction = FlexDirection.Row, Wrap = FlexWrap.Wrap, AlignItems = FlexAlignItems.Center };
+            var enabled = new Switch { IsToggled = rule.IsEnabled };
+            enabled.Toggled += async (_, e) =>
             {
-                labels.Add(new Label
+                if (_isActionRunning) return;
+                await RunRuleActionAsync(async () =>
                 {
-                    Text = note,
-                    TextColor = Color.FromArgb("#E0E0E0")
+                    rule.IsEnabled = e.Value;
+                    await _points.UpdateRuleAsync(_clientDb, _username, rule);
                 });
-            }
-            foreach (var rule in details.Rules)
+            };
+            actions.Children.Add(enabled);
+            var edit = CreateSecondaryButton(AppStrings.Edit);
+            edit.Clicked += async (_, _) => await EditRuleAsync(rule);
+            actions.Children.Add(edit);
+            var up = CreateSecondaryButton(AppStrings.MoveUp);
+            up.Clicked += async (_, _) => await RunRuleActionAsync(() => _points.MoveRuleAsync(_clientDb, _username, rule.Id, -1));
+            actions.Children.Add(up);
+            var down = CreateSecondaryButton(AppStrings.MoveDown);
+            down.Clicked += async (_, _) => await RunRuleActionAsync(() => _points.MoveRuleAsync(_clientDb, _username, rule.Id, 1));
+            actions.Children.Add(down);
+            var delete = CreateSecondaryButton(AppStrings.Delete);
+            delete.Clicked += async (_, _) =>
             {
-                labels.Add(new Label
-                {
-                    Text = AppStrings.ScoringRule(rule.ActionCode, rule.Points),
-                    TextColor = Color.FromArgb("#90CAF9")
-                });
-            }
-
-            var actions = new HorizontalStackLayout { Spacing = 6 };
-            if (!details.Version.IsActive)
+                if (_isActionRunning) return;
+                if (await DisplayAlert(AppStrings.Delete, AppStrings.RewardDeleteRule, AppStrings.Delete, AppStrings.Cancel))
+                    await RunRuleActionAsync(() => _points.DeleteRuleAsync(_clientDb, _username, rule.Id));
+            };
+            actions.Children.Add(delete);
+            _ruleActionButtons.AddRange([edit, up, down, delete]);
+            _ruleList.Children.Add(new Frame
             {
-                var revertButton = CreateSecondaryButton(AppStrings.RevertScoringVersion);
-                revertButton.Clicked += async (_, _) => await RevertAsync(details.Version.Id, number);
-                actions.Children.Add(revertButton);
-                _versionActionButtons.Add(revertButton);
-            }
-            var recalculateButton = CreateSecondaryButton(AppStrings.RecalculatePointHistory);
-            recalculateButton.Clicked += async (_, _) => await RecalculateAsync(details.Version.Id, number);
-            actions.Children.Add(recalculateButton);
-            _versionActionButtons.Add(recalculateButton);
-
-            var content = new VerticalStackLayout { Spacing = 6 };
-            foreach (var label in labels)
-                content.Children.Add(label);
-            content.Children.Add(actions);
-            _versionList.Children.Add(new Frame
-            {
-                BackgroundColor = Color.FromArgb("#24243A"),
-                BorderColor = details.Version.IsActive
-                    ? Color.FromArgb("#42A5F5")
-                    : Color.FromArgb("#424242"),
-                CornerRadius = 8,
-                Padding = new Thickness(12),
-                HasShadow = false,
-                Content = content
+                BackgroundColor = Color.FromArgb("#24243A"), BorderColor = Color.FromArgb("#424242"),
+                CornerRadius = 8, Padding = new Thickness(12), HasShadow = false,
+                Content = new VerticalStackLayout { Spacing = 8, Children = { label, actions } }
             });
         }
     }
 
-    private async Task CreateVersionAsync()
+    private void RenderBreakdown()
     {
-        if (_isActionRunning) return;
-        _isActionRunning = true;
-        SetActionsEnabled(false);
-        try
+        _breakdownList.Children.Clear();
+        if (_breakdown.Count == 0)
         {
-            int currentPoints = _versions.FirstOrDefault(item => item.Version.IsActive)?
-                .Rules.FirstOrDefault(rule => rule.ActionCode == PointActionCodes.CallAttempt)?.Points ?? 1;
-            string? pointsText = await DisplayPromptAsync(
-                AppStrings.NewScoringVersion,
-                AppStrings.CallAttemptPointsPrompt,
-                AppStrings.Continue,
-                AppStrings.Cancel,
-                initialValue: currentPoints.ToString(),
-                keyboard: Keyboard.Default);
-            if (pointsText == null) return;
-            if (!int.TryParse(pointsText, out int points))
+            _breakdownList.Children.Add(new Label { Text = AppStrings.NoPointHistory, TextColor = Colors.White });
+            return;
+        }
+        foreach (var item in _breakdown)
+            _breakdownList.Children.Add(new Label
             {
-                await DisplayAlert(AppStrings.Error, AppStrings.PointsMustBeNumber, AppStrings.Ok);
-                return;
+                Text = AppStrings.RewardAwardLine(AppStrings.RewardStatName(item.StatCode),
+                    item.Units, item.Points),
+                TextColor = Color.FromArgb("#90CAF9")
+            });
+    }
+
+    private async Task EditRuleAsync(RewardRule? existing)
+    {
+        if (_isActionRunning) return;
+        string[] statNames = RewardStatCodes.Available.Select(AppStrings.RewardStatName).ToArray();
+        string? selectedStat = await DisplayActionSheet(AppStrings.RewardChooseStat,
+            AppStrings.Cancel, null, statNames);
+        int statIndex = Array.IndexOf(statNames, selectedStat);
+        if (statIndex < 0) return;
+        string[] triggerNames = [AppStrings.RewardLive, AppStrings.RewardOnChecklist];
+        string? selectedTrigger = await DisplayActionSheet(AppStrings.RewardChooseTrigger,
+            AppStrings.Cancel, null, triggerNames);
+        int triggerIndex = Array.IndexOf(triggerNames, selectedTrigger);
+        if (triggerIndex < 0) return;
+        string section = "";
+        if (triggerIndex == 1)
+        {
+            string[] sectionNames = [AppStrings.StartOfShift, AppStrings.EndOfShift];
+            string? selectedSection = await DisplayActionSheet(AppStrings.RewardChooseChecklist,
+                AppStrings.Cancel, null, sectionNames);
+            int sectionIndex = Array.IndexOf(sectionNames, selectedSection);
+            if (sectionIndex < 0) return;
+            section = sectionIndex == 0 ? ShiftChecklistSections.Start : ShiftChecklistSections.End;
+        }
+        string? pointsText = await DisplayPromptAsync(AppStrings.RewardRules,
+            AppStrings.RewardPointsPerUnit, AppStrings.Save, AppStrings.Cancel,
+            initialValue: existing?.PointsPerUnit.ToString() ?? "1", keyboard: Keyboard.Default);
+        if (pointsText == null) return;
+        if (!int.TryParse(pointsText, out int points))
+        {
+            await DisplayAlert(AppStrings.Error, AppStrings.PointsMustBeNumber, AppStrings.Ok);
+            return;
+        }
+        string stat = RewardStatCodes.Available[statIndex];
+        string trigger = triggerIndex == 0 ? RewardTriggerCodes.Live : RewardTriggerCodes.Checklist;
+        await RunRuleActionAsync(async () =>
+        {
+            if (existing == null)
+                await _points.AddRuleAsync(_clientDb, _username, stat, trigger, section, points);
+            else
+            {
+                existing.StatCode = stat;
+                existing.TriggerCode = trigger;
+                existing.ChecklistSection = section;
+                existing.PointsPerUnit = points;
+                await _points.UpdateRuleAsync(_clientDb, _username, existing);
             }
-            string? note = await DisplayPromptAsync(
-                AppStrings.NewScoringVersion,
-                AppStrings.ScoringNotePrompt,
-                AppStrings.Save,
-                AppStrings.Cancel);
-            if (note == null) return;
-            await _points.CreateVersionAsync(_clientDb, _username, points, note);
-            await LoadAsync();
-        }
-        finally
-        {
-            _isActionRunning = false;
-            SetActionsEnabled(true);
-        }
+        });
     }
 
-    private async Task RevertAsync(int versionId, int versionNumber)
+    private async Task RunRuleActionAsync(Func<Task> action)
     {
         if (_isActionRunning) return;
-        bool confirmed = await DisplayAlert(
-            AppStrings.RevertScoringVersion,
-            AppStrings.ConfirmScoringRevert(versionNumber),
-            AppStrings.Revert,
-            AppStrings.Cancel);
-        if (!confirmed) return;
         _isActionRunning = true;
         SetActionsEnabled(false);
         try
         {
-            await _points.RevertToVersionAsync(_clientDb, _username, versionId);
-            await LoadAsync();
-        }
-        finally
-        {
-            _isActionRunning = false;
-            SetActionsEnabled(true);
-        }
-    }
-
-    private async Task RecalculateAsync(int versionId, int versionNumber)
-    {
-        if (_isActionRunning) return;
-        var preview = await _points.GetRecalculationPreviewAsync(
-            _clientDb, _username, versionId);
-        bool confirmed = await DisplayAlert(
-            AppStrings.RecalculatePointHistory,
-            AppStrings.ConfirmPointRecalculation(
-                versionNumber,
-                preview.BeforeTotal,
-                preview.AfterTotal),
-            AppStrings.Recalculate,
-            AppStrings.Cancel);
-        if (!confirmed) return;
-        _isActionRunning = true;
-        SetActionsEnabled(false);
-        try
-        {
-            await _points.RecalculateHistoryAsync(_clientDb, _username, versionId);
+            await action();
             await LoadAsync();
         }
         finally
@@ -387,19 +372,10 @@ public sealed class PointsPage : LocalizedContentPage
         await MainThread.InvokeOnMainThreadAsync(LoadAsync);
     }
 
-    private string GetVersionNote(
-        string note,
-        IReadOnlyDictionary<int, int> versionNumbers)
-    {
-        if (PointsService.TryGetRevertedVersionId(note, out int sourceId))
-            return AppStrings.ScoringRevertedFrom(versionNumbers.GetValueOrDefault(sourceId, sourceId));
-        return string.IsNullOrWhiteSpace(note) ? AppStrings.DefaultScoringVersion : note;
-    }
-
     private void SetActionsEnabled(bool enabled)
     {
-        _newVersionButton.IsEnabled = enabled;
-        foreach (var button in _versionActionButtons)
+        _addRuleButton.IsEnabled = enabled;
+        foreach (var button in _ruleActionButtons)
             button.IsEnabled = enabled;
     }
 
