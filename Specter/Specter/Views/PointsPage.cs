@@ -30,6 +30,7 @@ public sealed class PointsPage : LocalizedContentPage
     private IReadOnlyList<DailyPointTotal> _chartData = [];
     private IReadOnlyList<MonthlyPointAverage> _monthlyAverages = [];
     private IReadOnlyList<RewardRule> _rules = [];
+    private IReadOnlyList<RewardStatOption> _statOptions = [];
     private IReadOnlyList<TodayRuleProgress> _progress = [];
     private IReadOnlyList<RulePointBreakdown> _breakdown = [];
     private readonly List<Button> _ruleActionButtons = [];
@@ -154,6 +155,7 @@ public sealed class PointsPage : LocalizedContentPage
     {
         await LoadChartAsync();
         _monthlyAverages = await _points.GetMonthlyAveragesAsync(_clientDb, _username);
+        _statOptions = await _points.GetStatOptionsAsync(_clientDb, _username);
         _rules = await _points.GetRulesAsync(_clientDb, _username);
         _progress = await _points.GetTodayRuleProgressAsync(_clientDb, _username);
         _breakdown = await _points.GetTodayBreakdownAsync(_clientDb, _username);
@@ -252,11 +254,12 @@ public sealed class PointsPage : LocalizedContentPage
             var label = new Label
             {
                 Text = AppStrings.RewardRuleWithStatus(AppStrings.RewardRuleDetails(rule.RuleType,
-                    AppStrings.RewardStatName(rule.StatCode),
-                    AppStrings.RewardStatName(rule.DenominatorStatCode),
+                    StatName(rule.StatCode),
+                    StatName(rule.DenominatorStatCode),
                     rule.RuleType == RewardRuleTypes.DailyGoal ? rule.TargetPercentage : rule.Percentage,
                     rule.PointsPerPercentagePoint, rule.MinimumPercentage, rule.FlatBonus,
-                    rule.TargetCount, rule.GoalPoints, rule.PointsPerUnit),
+                    rule.TargetCount, rule.GoalPoints, rule.PointsPerUnit,
+                    rule.MaximumPercentage),
                     trigger, rule.IsEnabled),
                 TextColor = Colors.White,
                 LineBreakMode = LineBreakMode.WordWrap
@@ -313,11 +316,12 @@ public sealed class PointsPage : LocalizedContentPage
             {
                 Text = item.RuleType is RewardRuleTypes.PercentOfStat or RewardRuleTypes.Ratio or RewardRuleTypes.DailyGoal
                     ? AppStrings.RewardDailyAwardDetails(item.RuleType,
-                        AppStrings.RewardStatName(item.StatCode), item.Units,
-                        AppStrings.RewardStatName(item.DenominatorStatCode),
+                        StatName(item.StatCode), item.Units,
+                        StatName(item.DenominatorStatCode),
                         item.DenominatorCount, item.RatioPercent, item.TargetCount, item.Points,
-                        item.Percentage, item.PointsPerPercentagePoint, item.TargetPercentage)
-                    : AppStrings.RewardAwardLine(AppStrings.RewardStatName(item.StatCode),
+                        item.Percentage, item.PointsPerPercentagePoint, item.TargetPercentage,
+                        item.MaximumPercentage)
+                    : AppStrings.RewardAwardLine(StatName(item.StatCode),
                         item.Units, item.PointsPerUnit, item.Points),
                 TextColor = Color.FromArgb("#90CAF9")
             });
@@ -339,12 +343,13 @@ public sealed class PointsPage : LocalizedContentPage
         {
             var rule = item.Rule;
             string line = AppStrings.RewardTodayProgressLine(rule.RuleType,
-                AppStrings.RewardStatName(rule.StatCode), item.Units,
-                AppStrings.RewardStatName(rule.DenominatorStatCode),
+                StatName(rule.StatCode), item.Units,
+                StatName(rule.DenominatorStatCode),
                 item.DenominatorCount, item.RatioPercent,
                 rule.TargetCount, item.GoalProgressPercent, rule.TargetPercentage,
                 rule.Percentage, rule.PointsPerPercentagePoint, rule.PointsPerUnit,
-                item.CalculatedPoints, item.AwardedPoints, rule.TriggerCode);
+                item.CalculatedPoints, item.AwardedPoints, rule.TriggerCode,
+                rule.MaximumPercentage);
             _progressList.Children.Add(new Label
             {
                 Text = rule.IsEnabled ? line : AppStrings.RewardDisabledProgress(line),
@@ -353,6 +358,11 @@ public sealed class PointsPage : LocalizedContentPage
             });
         }
     }
+
+    private string StatName(string code) =>
+        RewardStatCodes.TryGetChecklistNumberId(code, out _)
+            ? _statOptions.FirstOrDefault(option => option.Code == code)?.Name ?? code
+            : AppStrings.RewardStatName(code);
 
     private async Task EditRuleAsync(RewardRule? existing)
     {
@@ -366,7 +376,9 @@ public sealed class PointsPage : LocalizedContentPage
         int typeIndex = Array.IndexOf(typeNames, selectedType);
         if (typeIndex < 0) return;
         string type = typeCodes[typeIndex];
-        string[] statNames = RewardStatCodes.Available.Select(AppStrings.RewardStatName).ToArray();
+        var statOptions = (await _points.GetStatOptionsAsync(_clientDb, _username))
+            .Where(option => option.IsSelectable).ToList();
+        string[] statNames = statOptions.Select(option => option.PickerName).ToArray();
         string? selectedStat = await DisplayActionSheet(
             type == RewardRuleTypes.Ratio ? AppStrings.RewardChooseNumerator : AppStrings.RewardChooseStat,
             AppStrings.Cancel, null, statNames);
@@ -377,7 +389,7 @@ public sealed class PointsPage : LocalizedContentPage
             Id = existing?.Id ?? 0,
             IsEnabled = existing?.IsEnabled ?? true,
             RuleType = type,
-            StatCode = RewardStatCodes.Available[statIndex]
+            StatCode = statOptions[statIndex].Code
         };
         if (type == RewardRuleTypes.Ratio)
         {
@@ -385,7 +397,7 @@ public sealed class PointsPage : LocalizedContentPage
                 AppStrings.Cancel, null, statNames);
             int index = Array.IndexOf(statNames, denominator);
             if (index < 0) return;
-            rule.DenominatorStatCode = RewardStatCodes.Available[index];
+            rule.DenominatorStatCode = statOptions[index].Code;
         }
         string[] triggerNames = [AppStrings.RewardLive, AppStrings.RewardOnChecklist];
         string? selectedTrigger = await DisplayActionSheet(AppStrings.RewardChooseTrigger,
@@ -427,6 +439,11 @@ public sealed class PointsPage : LocalizedContentPage
                     optional: true);
                 if (minimum == null) return;
                 rule.MinimumPercentage = minimum;
+                var maximum = await PromptDecimalAsync(
+                    AppStrings.RewardMaximumPercentage,
+                    existing?.MaximumPercentage ?? "", optional: true);
+                if (maximum == null) return;
+                rule.MaximumPercentage = maximum;
                 if (rule.MinimumPercentage.Length > 0)
                 {
                     var bonus = await PromptIntegerAsync(AppStrings.RewardFlatBonus,

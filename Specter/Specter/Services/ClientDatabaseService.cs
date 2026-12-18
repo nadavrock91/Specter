@@ -182,9 +182,15 @@ public class ClientDatabaseService
                     conn.Execute("ALTER TABLE shift_checklist_items ADD COLUMN CustomFillColor TEXT");
                 if (checklistColumns.Count > 0 && !checklistColumns.Any(c => c.Name == nameof(ShiftChecklistItem.CustomFontColor)))
                     conn.Execute("ALTER TABLE shift_checklist_items ADD COLUMN CustomFontColor TEXT");
+                if (checklistColumns.Count > 0 && !checklistColumns.Any(c => c.Name == nameof(ShiftChecklistItem.ItemType)))
+                    conn.Execute("ALTER TABLE shift_checklist_items ADD COLUMN ItemType TEXT NOT NULL DEFAULT 'tick'");
+                if (checklistColumns.Count > 0 && !checklistColumns.Any(c => c.Name == nameof(ShiftChecklistItem.IsDeleted)))
+                    conn.Execute("ALTER TABLE shift_checklist_items ADD COLUMN IsDeleted INTEGER NOT NULL DEFAULT 0");
                 conn.CreateTable<StylePreset>();
                 conn.CreateTable<ShiftChecklistItem>();
                 conn.CreateTable<ShiftChecklistCheck>();
+                conn.CreateTable<ShiftChecklistNumber>();
+                conn.Execute("CREATE UNIQUE INDEX IF NOT EXISTS IX_shift_checklist_numbers_item_date ON shift_checklist_numbers (ChecklistItemId, LocalDate)");
                 conn.CreateTable<ShiftChecklistCompletion>();
                 conn.CreateTable<ShiftChecklistSectionStyle>();
                 conn.CreateTable<Objection>();
@@ -216,6 +222,8 @@ public class ClientDatabaseService
                         conn.Execute("ALTER TABLE point_events ADD COLUMN TriggerCode TEXT NOT NULL DEFAULT 'live'");
                     if (!pointColumns.Any(c => c.Name == nameof(PointEvent.ChecklistSection)))
                         conn.Execute("ALTER TABLE point_events ADD COLUMN ChecklistSection TEXT NOT NULL DEFAULT ''");
+                    if (!pointColumns.Any(c => c.Name == nameof(PointEvent.MaximumPercentage)))
+                        conn.Execute("ALTER TABLE point_events ADD COLUMN MaximumPercentage TEXT NOT NULL DEFAULT ''");
                     foreach (var column in new[] { "RuleType", "DenominatorStatCode", "RatioPercent", "Percentage", "PointsPerPercentagePoint", "MinimumPercentage", "TargetPercentage" })
                         if (!pointColumns.Any(c => c.Name == column))
                             conn.Execute($"ALTER TABLE point_events ADD COLUMN {column} TEXT NOT NULL DEFAULT ''");
@@ -227,6 +235,8 @@ public class ClientDatabaseService
                 var rewardColumns = conn.GetTableInfo("reward_rules");
                 if (rewardColumns.Count > 0)
                 {
+                    if (!rewardColumns.Any(c => c.Name == nameof(RewardRule.MaximumPercentage)))
+                        conn.Execute("ALTER TABLE reward_rules ADD COLUMN MaximumPercentage TEXT NOT NULL DEFAULT ''");
                     foreach (var column in new[] { "RuleType", "DenominatorStatCode", "Percentage", "PointsPerPercentagePoint", "MinimumPercentage", "TargetPercentage" })
                         if (!rewardColumns.Any(c => c.Name == column))
                             conn.Execute($"ALTER TABLE reward_rules ADD COLUMN {column} TEXT NOT NULL DEFAULT ''");
@@ -252,6 +262,7 @@ public class ClientDatabaseService
                 conn.Execute("CREATE INDEX IF NOT EXISTS IX_reward_rules_user_order ON reward_rules (Username, SortOrder)");
                 conn.Execute("CREATE UNIQUE INDEX IF NOT EXISTS IX_point_events_checklist_award ON point_events (RuleId, LocalDate) WHERE TriggerCode = 'checklist' AND RuleId IS NOT NULL");
                 conn.Execute("CREATE UNIQUE INDEX IF NOT EXISTS IX_point_events_daily_rule_award ON point_events (RuleId, LocalDate) WHERE RuleType IN ('percent_of_stat', 'ratio', 'daily_goal') AND RuleId IS NOT NULL");
+                conn.Execute("CREATE UNIQUE INDEX IF NOT EXISTS IX_point_events_daily_number_award ON point_events (RuleId, LocalDate) WHERE StatCode GLOB 'checklist_number:*' AND RuleId IS NOT NULL");
                 int legacyUpdated = conn.Execute("UPDATE point_events SET StatCode = ActionCode, Units = 1, PointsPerUnit = Points, TriggerCode = 'live' WHERE RuleId IS NULL AND StatCode = ''");
                 int legacyCalls = conn.Execute("INSERT OR IGNORE INTO stat_occurrences (Username, StatCode, ClientId, OccurredAt, LocalDate, LegacyPointEventId) SELECT Username, 'call_attempt', ClientId, OccurredAt, LocalDate, Id FROM point_events WHERE ActionCode = 'call_attempt' AND RuleId IS NULL");
                 conn.CreateTable<ToolbarItemSetting>();
@@ -390,7 +401,8 @@ public class ClientDatabaseService
         [
             typeof(Client), typeof(ClientCategory), typeof(Lookout),
             typeof(StylePreset), typeof(ShiftChecklistItem),
-            typeof(ShiftChecklistCheck), typeof(ShiftChecklistCompletion),
+            typeof(ShiftChecklistCheck), typeof(ShiftChecklistNumber),
+            typeof(ShiftChecklistCompletion),
             typeof(ShiftChecklistSectionStyle), typeof(Objection),
             typeof(ObjectionCall), typeof(ObjectionResponse), typeof(ObjectionEvent),
             typeof(ScoringVersion), typeof(ScoringRule), typeof(PointEvent),
@@ -1183,7 +1195,7 @@ public class ClientDatabaseService
     {
         var conn = await GetConnectionAsync();
         var items = await conn.Table<ShiftChecklistItem>()
-            .Where(item => item.Username == username)
+            .Where(item => item.Username == username && !item.IsDeleted)
             .ToListAsync();
         return items
             .OrderBy(item => item.Section)
@@ -1203,13 +1215,36 @@ public class ClientDatabaseService
             .Where(check => check.Username == username &&
                             check.LocalDate == dateCode)
             .ToListAsync();
-        return checks.Select(check => check.ChecklistItemId).Distinct().ToList();
+        var numbers = await conn.Table<ShiftChecklistNumber>()
+            .Where(number => number.Username == username && number.LocalDate == dateCode)
+            .ToListAsync();
+        var items = await conn.Table<ShiftChecklistItem>()
+            .Where(item => item.Username == username && !item.IsDeleted)
+            .ToListAsync();
+        var types = items.ToDictionary(item => item.Id, item => item.ItemType);
+        return checks.Select(check => check.ChecklistItemId)
+            .Where(id => types.GetValueOrDefault(id) == ShiftChecklistItemTypes.Tick)
+            .Concat(numbers.Select(number => number.ChecklistItemId)
+                .Where(id => types.GetValueOrDefault(id) == ShiftChecklistItemTypes.Number))
+            .Distinct().ToList();
+    }
+
+    public async Task<List<ShiftChecklistNumber>> GetShiftChecklistNumbersAsync(
+        string username, DateTime localDate)
+    {
+        var conn = await GetConnectionAsync();
+        string dateCode = localDate.Date.ToString("yyyy-MM-dd",
+            System.Globalization.CultureInfo.InvariantCulture);
+        return await conn.Table<ShiftChecklistNumber>()
+            .Where(number => number.Username == username && number.LocalDate == dateCode)
+            .ToListAsync();
     }
 
     public async Task AddShiftChecklistItemAsync(
         string username,
         string section,
-        string text)
+        string text,
+        string itemType = ShiftChecklistItemTypes.Tick)
     {
         var conn = await GetConnectionAsync();
         string dateCode = DateTime.Today.ToString(
@@ -1217,10 +1252,10 @@ public class ClientDatabaseService
         await conn.RunInTransactionAsync(db =>
         {
             var sectionItems = db.Table<ShiftChecklistItem>()
-                .Where(item => item.Username == username && item.Section == section).ToList();
+                .Where(item => item.Username == username && item.Section == section && !item.IsDeleted).ToList();
             db.Insert(new ShiftChecklistItem
             {
-                Username = username, Section = section, Text = text,
+                Username = username, Section = section, Text = text, ItemType = itemType,
                 SortOrder = sectionItems.Count == 0 ? 0 : sectionItems.Max(item => item.SortOrder) + 1
             });
             UpdateShiftChecklistCompletion(db, username, section, dateCode, true);
@@ -1231,12 +1266,31 @@ public class ClientDatabaseService
     public async Task UpdateShiftChecklistItemAsync(
         int itemId,
         string username,
-        string text)
+        string text,
+        string itemType)
     {
         var conn = await GetConnectionAsync();
-        await conn.ExecuteAsync(
-            "UPDATE shift_checklist_items SET Text = ? WHERE Id = ? AND Username = ?",
-            text, itemId, username);
+        string dateCode = DateTime.Today.ToString("yyyy-MM-dd",
+            System.Globalization.CultureInfo.InvariantCulture);
+        await conn.RunInTransactionAsync(db =>
+        {
+            var item = db.Table<ShiftChecklistItem>()
+                .FirstOrDefault(candidate => candidate.Id == itemId &&
+                    candidate.Username == username && !candidate.IsDeleted);
+            if (item == null) return;
+            if (item.ItemType == ShiftChecklistItemTypes.Number &&
+                itemType != ShiftChecklistItemTypes.Number)
+                _points.DisableRulesUsingNumberItem(db, username, itemId);
+            if (item.ItemType != ShiftChecklistItemTypes.Number &&
+                itemType == ShiftChecklistItemTypes.Number)
+                db.Execute("DELETE FROM shift_checklist_checks WHERE ChecklistItemId = ? AND Username = ? AND LocalDate = ?",
+                    itemId, username, dateCode);
+            item.Text = text;
+            item.ItemType = itemType;
+            db.Update(item);
+            UpdateShiftChecklistCompletion(db, username, item.Section, dateCode, true);
+        });
+        _points.NotifyPointsChanged(username);
     }
 
     public async Task SetShiftChecklistItemStyleAsync(
@@ -1303,11 +1357,9 @@ public class ClientDatabaseService
             "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
         await conn.RunInTransactionAsync(db =>
         {
-            db.Execute(
-                "DELETE FROM shift_checklist_checks WHERE ChecklistItemId = ? AND Username = ?",
-                itemId, username);
-            db.Execute(
-                "DELETE FROM shift_checklist_items WHERE Id = ? AND Username = ?",
+            if (item.ItemType == ShiftChecklistItemTypes.Number)
+                _points.DisableRulesUsingNumberItem(db, username, itemId);
+            db.Execute("UPDATE shift_checklist_items SET IsDeleted = 1 WHERE Id = ? AND Username = ?",
                 itemId, username);
             UpdateShiftChecklistCompletion(db, username, item.Section, dateCode, true);
         });
@@ -1321,7 +1373,7 @@ public class ClientDatabaseService
     {
         var conn = await GetConnectionAsync();
         var allItems = await conn.Table<ShiftChecklistItem>()
-            .Where(item => item.Username == username)
+            .Where(item => item.Username == username && !item.IsDeleted)
             .ToListAsync();
         var item = allItems.FirstOrDefault(candidate => candidate.Id == itemId);
         if (item == null) return;
@@ -1366,7 +1418,7 @@ public class ClientDatabaseService
         {
             var item = db.Table<ShiftChecklistItem>()
                 .FirstOrDefault(candidate => candidate.Id == itemId && candidate.Username == username);
-            if (item == null) return;
+            if (item == null || item.IsDeleted || item.ItemType != ShiftChecklistItemTypes.Tick) return;
             db.Execute(
                 "DELETE FROM shift_checklist_checks WHERE ChecklistItemId = ? AND Username = ? AND LocalDate = ?",
                 itemId, username, dateCode);
@@ -1384,6 +1436,43 @@ public class ClientDatabaseService
         _points.NotifyPointsChanged(username);
     }
 
+    public async Task SetShiftChecklistNumberAsync(int itemId, string username,
+        DateTime localDate, int? value)
+    {
+        if (value < 0) throw new InvalidOperationException(AppStrings.ChecklistNumberInvalid);
+        var conn = await GetConnectionAsync();
+        string dateCode = localDate.Date.ToString("yyyy-MM-dd",
+            System.Globalization.CultureInfo.InvariantCulture);
+        await conn.RunInTransactionAsync(db =>
+        {
+            var item = db.Table<ShiftChecklistItem>().FirstOrDefault(candidate =>
+                candidate.Id == itemId && candidate.Username == username &&
+                !candidate.IsDeleted && candidate.ItemType == ShiftChecklistItemTypes.Number);
+            if (item == null) return;
+            var existing = db.Table<ShiftChecklistNumber>().FirstOrDefault(number =>
+                number.ChecklistItemId == itemId && number.LocalDate == dateCode);
+            if (value.HasValue)
+            {
+                if (existing == null)
+                    db.Insert(new ShiftChecklistNumber
+                    {
+                        ChecklistItemId = itemId, Username = username,
+                        LocalDate = dateCode, Value = value.Value
+                    });
+                else if (existing.Value != value.Value)
+                {
+                    existing.Value = value.Value;
+                    db.Update(existing);
+                }
+            }
+            else if (existing != null)
+                db.Delete(existing);
+            UpdateShiftChecklistCompletion(db, username, item.Section, dateCode, true);
+            _points.ReconcileNumberStat(db, username, itemId, dateCode);
+        });
+        _points.NotifyPointsChanged(username);
+    }
+
     public async Task<int> GetShiftChecklistSectionStreakAsync(
         string username,
         string section,
@@ -1392,7 +1481,7 @@ public class ClientDatabaseService
         DateTime today = (localDate ?? DateTime.Today).Date;
         var conn = await GetConnectionAsync();
         int itemCount = await conn.Table<ShiftChecklistItem>()
-            .Where(item => item.Username == username && item.Section == section)
+            .Where(item => item.Username == username && item.Section == section && !item.IsDeleted)
             .CountAsync();
         if (itemCount == 0)
         {
@@ -1446,12 +1535,16 @@ public class ClientDatabaseService
         string username, string section, string dateCode, bool reconcilePoints)
     {
         var sectionItems = database.Table<ShiftChecklistItem>()
-            .Where(item => item.Username == username && item.Section == section).ToList();
+            .Where(item => item.Username == username && item.Section == section && !item.IsDeleted).ToList();
         var checkedIds = database.Table<ShiftChecklistCheck>()
             .Where(checkItem => checkItem.Username == username && checkItem.LocalDate == dateCode)
             .ToList().Select(checkItem => checkItem.ChecklistItemId).ToHashSet();
+        var enteredIds = database.Table<ShiftChecklistNumber>()
+            .Where(number => number.Username == username && number.LocalDate == dateCode)
+            .ToList().Select(number => number.ChecklistItemId).ToHashSet();
         bool isComplete = sectionItems.Count > 0 &&
-            sectionItems.All(item => checkedIds.Contains(item.Id));
+            sectionItems.All(item => item.ItemType == ShiftChecklistItemTypes.Number
+                ? enteredIds.Contains(item.Id) : checkedIds.Contains(item.Id));
         bool wasComplete = database.ExecuteScalar<int>(
             "SELECT COUNT(*) FROM shift_checklist_completions WHERE Username = ? AND Section = ? AND LocalDate = ?",
             username, section, dateCode) > 0;

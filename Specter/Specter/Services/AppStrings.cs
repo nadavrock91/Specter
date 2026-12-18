@@ -26,6 +26,19 @@ public static class AppStrings
     public static string RewardPercentage => Language == AppLanguage.English ? "Percentage of stat" : "אחוז מהנתון";
     public static string RewardPointsPerPercentagePoint => Language == AppLanguage.English ? "Points per percentage point" : "נקודות לכל נקודת אחוז";
     public static string RewardMinimumPercentage => Language == AppLanguage.English ? "Minimum percentage (optional)" : "אחוז מינימלי (רשות)";
+    public static string RewardMaximumPercentage => Language == AppLanguage.English ? "Maximum percentage (optional; blank means no cap)" : "אחוז מרבי (רשות; ריק פירושו ללא תקרה)";
+    public static string ChecklistNumberStatName(string label, int id) => Language == AppLanguage.English
+        ? $"{label} (number #{id})" : $"{label} (מספר #{AppLayout.FixedText(id)})";
+    public static string ChecklistChooseItemType => Language == AppLanguage.English ? "Choose item type" : "בחר סוג פריט";
+    public static string ChecklistTickItem => Language == AppLanguage.English ? "Tick item" : "פריט סימון";
+    public static string ChecklistNumberItem => Language == AppLanguage.English ? "Number item" : "פריט מספרי";
+    public static string ChecklistNumberPlaceholder => Language == AppLanguage.English ? "Number" : "מספר";
+    public static string ChecklistNumberInvalid => Language == AppLanguage.English
+        ? "Enter a whole number of zero or more." : "יש להזין מספר שלם שאינו שלילי.";
+    public static string ChecklistRulesAffectedTitle => Language == AppLanguage.English
+        ? "Linked reward rules" : "כללי תגמול מקושרים";
+    public static string ChecklistRulesAffected(string rules) => Language == AppLanguage.English
+        ? $"These rules will be disabled:\n{rules}" : $"הכללים האלה יושבתו:\n{rules}";
     public static string RewardFlatBonus => Language == AppLanguage.English ? "Bonus when minimum is reached (whole points)" : "בונוס בהגעה למינימום (נקודות שלמות)";
     public static string RewardDailyTarget => Language == AppLanguage.English ? "Daily target count" : "מספר יעד יומי";
     public static string RewardGoalThreshold => Language == AppLanguage.English ? "Percentage of target to reach" : "אחוז מהיעד שיש להגיע אליו";
@@ -40,14 +53,16 @@ public static class AppStrings
         _ => RewardTypePerUnit
     };
     public static string RewardRuleDetails(string type, string stat, string denominator,
-        string percentage, string rate, string minimum, int bonus, int target, int goalPoints, int perUnit)
+        string percentage, string rate, string minimum, int bonus, int target,
+        int goalPoints, int perUnit, string maximum = "")
     {
         if (Language == AppLanguage.English)
             return type switch
             {
                 "percent_of_stat" => $"{stat}: {percentage}% of today's count",
                 "ratio" => $"{stat} / {denominator}: {RewardPointsRate(rate)}" +
-                    (minimum.Length == 0 ? "" : $" at least {minimum}%" + (bonus == 0 ? "" : $", bonus {RewardPointsTotal(bonus)}")),
+                    (minimum.Length == 0 ? "" : $" at least {minimum}%" + (bonus == 0 ? "" : $", bonus {RewardPointsTotal(bonus)}")) +
+                    (maximum.Length == 0 ? "" : $", capped at {maximum}%"),
                 "daily_goal" => $"{stat}: {RewardPointsTotal(goalPoints)} at {percentage}% of {target}",
                 _ => $"{stat}: {RewardPointsEach(perUnit)}"
             };
@@ -55,7 +70,8 @@ public static class AppStrings
         {
             "percent_of_stat" => $"{stat}: {percentage}% מהכמות היומית",
             "ratio" => $"{stat} / {denominator}: {RewardPointsRate(rate)}" +
-                (minimum.Length == 0 ? "" : $" לפחות {minimum}%" + (bonus == 0 ? "" : $", בונוס {RewardPointsTotal(bonus)}")),
+                (minimum.Length == 0 ? "" : $" לפחות {minimum}%" + (bonus == 0 ? "" : $", בונוס {RewardPointsTotal(bonus)}")) +
+                (maximum.Length == 0 ? "" : $", תקרה {maximum}%"),
             "daily_goal" => $"{stat}: {RewardPointsTotal(goalPoints)} ב-{percentage}% מתוך {target}",
             _ => $"{stat}: {RewardPointsEach(perUnit)}"
         };
@@ -80,19 +96,19 @@ public static class AppStrings
         $"{details} · {trigger} · {(enabled ? RewardEnabled : RewardDisabled)}";
     public static string RewardDailyAwardDetails(string type, string stat, int numerator,
         string denominator, int denominatorCount, string ratio, int target, int points,
-        string percentage, string rate, string targetPercentage) =>
+        string percentage, string rate, string targetPercentage, string maximum = "") =>
         Language == AppLanguage.English
             ? type switch
             {
                 "percent_of_stat" => $"{stat}: {numerator} × {percentage}% = {RewardPointsTotal(points)}",
-                "ratio" => $"{stat} {numerator} / {denominator} {denominatorCount} = {RewardRatioDisplay(ratio)}% × {RewardPointsRate(rate)} = {RewardPointsTotal(points)}",
+                "ratio" => $"{stat} {numerator} / {denominator} {denominatorCount} = {RewardRatioValue(numerator, denominatorCount, ratio, maximum)} × {RewardPointsRate(rate)} → {RewardPointsTotal(points)}",
                 "daily_goal" => $"{stat}: {numerator}/{target} ({RewardTargetProgress(numerator, target)}%; goal {targetPercentage}%) = {RewardPointsTotal(points)}",
                 _ => $"{stat} {numerator}: {RewardPointsTotal(points)}"
             }
             : type switch
             {
                 "percent_of_stat" => $"{stat}: {numerator} × {percentage}% = {RewardPointsTotal(points)}",
-                "ratio" => $"{stat} {numerator} / {denominator} {denominatorCount} = {RewardRatioDisplay(ratio)}% × {RewardPointsRate(rate)} = {RewardPointsTotal(points)}",
+                "ratio" => $"{stat} {numerator} / {denominator} {denominatorCount} = {RewardRatioValue(numerator, denominatorCount, ratio, maximum)} × {RewardPointsRate(rate)} → {RewardPointsTotal(points)}",
                 "daily_goal" => $"{stat}: {numerator}/{target} ({RewardTargetProgress(numerator, target)}%; יעד {targetPercentage}%) = {RewardPointsTotal(points)}",
                 _ => $"{stat} {numerator}: {RewardPointsTotal(points)}"
             };
@@ -101,24 +117,38 @@ public static class AppStrings
     private static string RewardRatioDisplay(string ratio) =>
         decimal.TryParse(ratio, NumberStyles.Float, CultureInfo.InvariantCulture, out var value)
             ? value.ToString("0.##", CultureInfo.InvariantCulture) : "0";
+    private static string RewardRatioValue(int numerator, int denominator,
+        string effective, string maximum)
+    {
+        string shown = RewardRatioDisplay(effective) + "%";
+        if (denominator <= 0 || maximum.Length == 0) return shown;
+        decimal raw = 100m * numerator / denominator;
+        if (!decimal.TryParse(effective, NumberStyles.Float,
+            CultureInfo.InvariantCulture, out decimal capped) || raw <= capped)
+            return shown;
+        return Language == AppLanguage.English
+            ? $"{raw.ToString("0.##", CultureInfo.InvariantCulture)}% → {shown} cap"
+            : $"{raw.ToString("0.##", CultureInfo.InvariantCulture)}% → תקרה {shown}";
+    }
     public static string RewardTodayProgressLine(string type, string stat, int units,
         string denominator, int denominatorCount, string ratioPercent,
         int targetCount, string goalProgressPercent, string thresholdPercent,
         string percentage, string rate, int pointsPerUnit,
-        int calculatedPoints, int awardedPoints, string trigger)
+        int calculatedPoints, int awardedPoints, string trigger,
+        string maximum = "")
     {
         string value = Language == AppLanguage.English
             ? type switch
             {
                 "percent_of_stat" => $"{stat}: {units} × {percentage}%",
-                "ratio" => $"{stat} {units} / {denominator} {denominatorCount} = {RewardRatioDisplay(ratioPercent)}% × {rate} points/%",
+                "ratio" => $"{stat} {units} / {denominator} {denominatorCount} = {RewardRatioValue(units, denominatorCount, ratioPercent, maximum)} × {RewardPointsRate(rate)}",
                 "daily_goal" => $"{stat}: {units}/{targetCount} ({RewardRatioDisplay(goalProgressPercent)}%; goal {thresholdPercent}%)",
                 _ => $"{stat}: {units} × {pointsPerUnit}"
             }
             : type switch
             {
                 "percent_of_stat" => $"{stat}: {units} × {percentage}%",
-                "ratio" => $"{stat} {units} / {denominator} {denominatorCount} = {RewardRatioDisplay(ratioPercent)}% × {rate} נקודות לאחוז",
+                "ratio" => $"{stat} {units} / {denominator} {denominatorCount} = {RewardRatioValue(units, denominatorCount, ratioPercent, maximum)} × {RewardPointsRate(rate)}",
                 "daily_goal" => $"{stat}: {units}/{targetCount} ({RewardRatioDisplay(goalProgressPercent)}%; יעד {thresholdPercent}%)",
                 _ => $"{stat}: {units} × {pointsPerUnit}"
             };

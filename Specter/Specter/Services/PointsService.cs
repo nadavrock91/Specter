@@ -11,6 +11,16 @@ public static class PointActionCodes
 
 public static class RewardStatCodes
 {
+    public const string ChecklistNumberPrefix = "checklist_number:";
+    public static string ForChecklistNumber(int itemId) => ChecklistNumberPrefix +
+        itemId.ToString(CultureInfo.InvariantCulture);
+    public static bool TryGetChecklistNumberId(string code, out int itemId)
+    {
+        itemId = 0;
+        return code.StartsWith(ChecklistNumberPrefix, StringComparison.Ordinal) &&
+            int.TryParse(code[ChecklistNumberPrefix.Length..], NumberStyles.None,
+                CultureInfo.InvariantCulture, out itemId) && itemId > 0;
+    }
     public const string CallAttempt = PointActionCodes.CallAttempt;
     public const string LeadAdded = "lead_added";
     public const string ArchivedSold = "archived_sold";
@@ -70,7 +80,8 @@ public sealed record RulePointBreakdown(int? RuleId, string StatCode,
     string TriggerCode, int Units, int PointsPerUnit, int Points,
     string RuleType, string DenominatorStatCode, int DenominatorCount,
     string RatioPercent, int TargetCount, string Percentage,
-    string PointsPerPercentagePoint, string TargetPercentage);
+    string PointsPerPercentagePoint, string TargetPercentage,
+    string MaximumPercentage);
 
 public sealed record ChecklistRulePreview(RewardRule Rule, int Units, int Points,
     int DenominatorCount = 0, string RatioPercent = "");
@@ -78,6 +89,16 @@ public sealed record ChecklistRulePreview(RewardRule Rule, int Units, int Points
 public sealed record TodayRuleProgress(RewardRule Rule, int Units,
     int DenominatorCount, string RatioPercent, string GoalProgressPercent,
     int CalculatedPoints, int AwardedPoints);
+
+public sealed record RewardStatOption(string Code, string UserLabel, bool IsSelectable)
+{
+    public string Name => RewardStatCodes.TryGetChecklistNumberId(Code, out _)
+        ? UserLabel
+        : AppStrings.RewardStatName(Code);
+    public string PickerName => RewardStatCodes.TryGetChecklistNumberId(Code, out int itemId)
+        ? AppStrings.ChecklistNumberStatName(UserLabel, itemId)
+        : Name;
+}
 
 public sealed record DailyPointTotal(DateTime Date, int Points);
 
@@ -439,6 +460,39 @@ public sealed class PointsService
             .OrderBy(rule => rule.SortOrder).ThenBy(rule => rule.Id).ToList();
     }
 
+    public async Task<IReadOnlyList<RewardStatOption>> GetStatOptionsAsync(
+        ClientDatabaseService clientDatabase, string username)
+    {
+        var connection = await clientDatabase.GetConnectionAsync();
+        var items = await connection.Table<ShiftChecklistItem>()
+            .Where(item => item.Username == username)
+            .ToListAsync();
+        return RewardStatCodes.Available
+            .Select(code => new RewardStatOption(code, "", true))
+            .Concat(items.OrderBy(item => item.Id).Select(item =>
+                new RewardStatOption(RewardStatCodes.ForChecklistNumber(item.Id),
+                    item.Text,
+                    !item.IsDeleted && item.ItemType == ShiftChecklistItemTypes.Number)))
+            .ToList();
+    }
+
+    public async Task<IReadOnlyList<RewardRule>> GetRulesUsingNumberItemAsync(
+        ClientDatabaseService clientDatabase, string username, int itemId)
+    {
+        string statCode = RewardStatCodes.ForChecklistNumber(itemId);
+        var rules = await GetRulesAsync(clientDatabase, username);
+        return rules.Where(rule => rule.IsEnabled &&
+            (rule.StatCode == statCode || rule.DenominatorStatCode == statCode)).ToList();
+    }
+
+    internal void DisableRulesUsingNumberItem(SQLiteConnection database,
+        string username, int itemId)
+    {
+        string statCode = RewardStatCodes.ForChecklistNumber(itemId);
+        database.Execute("UPDATE reward_rules SET IsEnabled = 0 WHERE Username = ? AND (StatCode = ? OR DenominatorStatCode = ?)",
+            username, statCode, statCode);
+    }
+
     public async Task AddRuleAsync(ClientDatabaseService clientDatabase,
         string username, string statCode, string triggerCode,
         string checklistSection, int pointsPerUnit)
@@ -453,10 +507,10 @@ public sealed class PointsService
     public async Task AddRuleAsync(ClientDatabaseService clientDatabase,
         string username, RewardRule rule)
     {
-        ValidateRule(rule);
         var connection = await clientDatabase.GetConnectionAsync();
         await connection.RunInTransactionAsync(database =>
         {
+            ValidateRule(database, username, rule);
             var rules = EnsureRewardRules(database, username);
             rule.Username = username;
             rule.ChecklistSection = rule.TriggerCode == RewardTriggerCodes.Checklist ? rule.ChecklistSection : "";
@@ -470,10 +524,10 @@ public sealed class PointsService
     public async Task UpdateRuleAsync(ClientDatabaseService clientDatabase,
         string username, RewardRule updated)
     {
-        ValidateRule(updated);
         var connection = await clientDatabase.GetConnectionAsync();
         await connection.RunInTransactionAsync(database =>
         {
+            ValidateRule(database, username, updated);
             var existing = database.Table<RewardRule>()
                 .FirstOrDefault(rule => rule.Id == updated.Id && rule.Username == username && !rule.IsDeleted)
                 ?? throw new InvalidOperationException(AppStrings.RewardRuleMissing);
@@ -487,6 +541,7 @@ public sealed class PointsService
             existing.Percentage = updated.Percentage;
             existing.PointsPerPercentagePoint = updated.PointsPerPercentagePoint;
             existing.MinimumPercentage = updated.MinimumPercentage;
+            existing.MaximumPercentage = updated.MaximumPercentage;
             existing.FlatBonus = updated.FlatBonus;
             existing.TargetCount = updated.TargetCount;
             existing.TargetPercentage = updated.TargetPercentage;
@@ -542,7 +597,8 @@ public sealed class PointsService
             { item.RuleId, item.StatCode, item.TriggerCode, item.PointsPerUnit,
                 item.RuleType, item.DenominatorStatCode, item.DenominatorCount,
                 item.RatioPercent, item.TargetCount, item.Percentage,
-                item.PointsPerPercentagePoint, item.TargetPercentage })
+                item.PointsPerPercentagePoint, item.TargetPercentage,
+                item.MaximumPercentage })
             .Select(group => new RulePointBreakdown(group.Key.RuleId,
                 group.Key.StatCode, group.Key.TriggerCode,
                 group.Sum(item => item.Units), group.Key.PointsPerUnit,
@@ -550,7 +606,7 @@ public sealed class PointsService
                 group.Key.DenominatorStatCode, group.Key.DenominatorCount,
                 group.Key.RatioPercent, group.Key.TargetCount,
                 group.Key.Percentage, group.Key.PointsPerPercentagePoint,
-                group.Key.TargetPercentage))
+                group.Key.TargetPercentage, group.Key.MaximumPercentage))
             .OrderBy(item => item.RuleId).ToList();
     }
 
@@ -666,6 +722,20 @@ public sealed class PointsService
         }
     }
 
+    internal void ReconcileNumberStat(SQLiteConnection database, string username,
+        int itemId, string date)
+    {
+        string statCode = RewardStatCodes.ForChecklistNumber(itemId);
+        foreach (var rule in EnsureRewardRules(database, username).Where(rule =>
+            !rule.IsDeleted && rule.IsEnabled && rule.TriggerCode == RewardTriggerCodes.Live &&
+            (rule.StatCode == statCode || rule.DenominatorStatCode == statCode)))
+            ReconcileDailyAward(database, username, rule, date, DateTime.UtcNow);
+
+        foreach (var completion in database.Table<ShiftChecklistCompletion>().Where(item =>
+            item.Username == username && item.LocalDate == date).ToList())
+            ReconcileChecklistAwards(database, username, completion.Section, date, true);
+    }
+
     private static int ReconcileDailyAward(SQLiteConnection database, string username,
         RewardRule rule, string date, DateTime utc)
     {
@@ -679,9 +749,11 @@ public sealed class PointsService
         RewardRule rule, string date, DateTime utc, int units, int denominator)
     {
         var award = CalculateAward(rule, units, denominator);
+        bool numberRule = RewardStatCodes.TryGetChecklistNumberId(rule.StatCode, out _);
         var existing = database.Table<PointEvent>().FirstOrDefault(item =>
             item.Username == username && item.RuleId == rule.Id && item.LocalDate == date &&
             (item.TriggerCode == RewardTriggerCodes.Checklist ||
+                (numberRule && item.StatCode == rule.StatCode) ||
                 item.RuleType == RewardRuleTypes.PercentOfStat ||
                 item.RuleType == RewardRuleTypes.Ratio ||
                 item.RuleType == RewardRuleTypes.DailyGoal));
@@ -707,6 +779,7 @@ public sealed class PointsService
         pointEvent.Percentage = rule.Percentage;
         pointEvent.PointsPerPercentagePoint = rule.PointsPerPercentagePoint;
         pointEvent.MinimumPercentage = rule.MinimumPercentage;
+        pointEvent.MaximumPercentage = rule.MaximumPercentage;
         pointEvent.FlatBonus = rule.FlatBonus;
         pointEvent.TargetPercentage = rule.TargetPercentage;
         pointEvent.GoalPoints = rule.GoalPoints;
@@ -720,6 +793,10 @@ public sealed class PointsService
     {
         decimal points;
         decimal ratioPercent = denominator == 0 ? 0 : 100m * units / denominator;
+        bool isCapped = rule.RuleType == RewardRuleTypes.Ratio &&
+            !string.IsNullOrEmpty(rule.MaximumPercentage) && denominator > 0 &&
+            ratioPercent > ParseDecimal(rule.MaximumPercentage);
+        if (isCapped) ratioPercent = ParseDecimal(rule.MaximumPercentage);
         switch (rule.RuleType)
         {
             case RewardRuleTypes.PercentOfStat:
@@ -728,10 +805,14 @@ public sealed class PointsService
             case RewardRuleTypes.Ratio:
                 if (denominator == 0 ||
                     (!string.IsNullOrEmpty(rule.MinimumPercentage) &&
-                        100m * units < denominator * ParseDecimal(rule.MinimumPercentage)))
+                        (isCapped
+                            ? ratioPercent < ParseDecimal(rule.MinimumPercentage)
+                            : 100m * units < denominator * ParseDecimal(rule.MinimumPercentage))))
                     points = 0;
                 else
-                    points = 100m * units * ParseDecimal(rule.PointsPerPercentagePoint) / denominator +
+                    points = (isCapped
+                        ? ratioPercent * ParseDecimal(rule.PointsPerPercentagePoint)
+                        : 100m * units * ParseDecimal(rule.PointsPerPercentagePoint) / denominator) +
                         (string.IsNullOrEmpty(rule.MinimumPercentage) ? 0 : rule.FlatBonus);
                 break;
             case RewardRuleTypes.DailyGoal:
@@ -754,22 +835,32 @@ public sealed class PointsService
     private static decimal ParseDecimal(string value) =>
         decimal.Parse(value, NumberStyles.Float, CultureInfo.InvariantCulture);
 
-    private static void ValidateRule(RewardRule rule)
+    private static void ValidateRule(SQLiteConnection database, string username, RewardRule rule)
     {
-        if (!RewardStatCodes.Available.Contains(rule.StatCode) ||
+        if (!IsValidStat(database, username, rule.StatCode) ||
             (rule.TriggerCode != RewardTriggerCodes.Live && rule.TriggerCode != RewardTriggerCodes.Checklist) ||
             (rule.TriggerCode == RewardTriggerCodes.Checklist &&
                 rule.ChecklistSection is not (ShiftChecklistSections.Start or ShiftChecklistSections.End)) ||
             rule.RuleType is not (RewardRuleTypes.PerUnit or RewardRuleTypes.PercentOfStat or
                 RewardRuleTypes.Ratio or RewardRuleTypes.DailyGoal) ||
             (rule.RuleType == RewardRuleTypes.Ratio &&
-                (!RewardStatCodes.Available.Contains(rule.DenominatorStatCode) ||
+                (!IsValidStat(database, username, rule.DenominatorStatCode) ||
                     !TryDecimal(rule.PointsPerPercentagePoint, out _) ||
-                    (!string.IsNullOrEmpty(rule.MinimumPercentage) && !TryDecimal(rule.MinimumPercentage, out _)))) ||
+                    (!string.IsNullOrEmpty(rule.MinimumPercentage) && !TryDecimal(rule.MinimumPercentage, out _)) ||
+                    (!string.IsNullOrEmpty(rule.MaximumPercentage) && !TryDecimal(rule.MaximumPercentage, out _)))) ||
             (rule.RuleType == RewardRuleTypes.PercentOfStat && !TryDecimal(rule.Percentage, out _)) ||
             (rule.RuleType == RewardRuleTypes.DailyGoal &&
                 (rule.TargetCount <= 0 || !TryDecimal(rule.TargetPercentage, out _))))
             throw new InvalidOperationException(AppStrings.RewardRuleInvalid);
+    }
+
+    private static bool IsValidStat(SQLiteConnection database, string username, string code)
+    {
+        if (RewardStatCodes.Available.Contains(code)) return true;
+        return RewardStatCodes.TryGetChecklistNumberId(code, out int itemId) &&
+            database.Table<ShiftChecklistItem>().FirstOrDefault(item =>
+                item.Id == itemId && item.Username == username && !item.IsDeleted &&
+                item.ItemType == ShiftChecklistItemTypes.Number) != null;
     }
 
     internal static string LocalDateCode(DateTime storedUtc) =>
@@ -780,6 +871,10 @@ public sealed class PointsService
     private static int GetDailyStatCount(SQLiteConnection database,
         string username, string statCode, string date, string? completingSection = null)
     {
+        if (RewardStatCodes.TryGetChecklistNumberId(statCode, out int itemId))
+            return database.ExecuteScalar<int?>(
+                "SELECT Value FROM shift_checklist_numbers WHERE Username = ? AND ChecklistItemId = ? AND LocalDate = ?",
+                username, itemId, date) ?? 0;
         if (statCode == RewardStatCodes.ForChecklistSection(completingSection ?? ""))
             return 1;
         return database.ExecuteScalar<int>(

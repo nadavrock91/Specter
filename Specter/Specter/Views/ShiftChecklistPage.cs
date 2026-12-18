@@ -1,3 +1,5 @@
+using System.Globalization;
+using Microsoft.Maui.Layouts;
 using Specter.Models;
 using Specter.Services;
 
@@ -185,6 +187,9 @@ public class ShiftChecklistSectionPage : LocalizedContentPage
     private readonly Label _rewardsHeading;
     private readonly VerticalStackLayout _rewards;
     private IReadOnlyList<ChecklistRulePreview> _rewardPreview = [];
+    private IReadOnlyList<RewardStatOption> _statOptions = [];
+    private Dictionary<int, int> _numberValues = new();
+    private readonly HashSet<int> _savingNumberItemIds = [];
     private readonly Entry _addEntry;
     private readonly Button _addButton;
     private readonly VerticalStackLayout _list;
@@ -281,18 +286,25 @@ public class ShiftChecklistSectionPage : LocalizedContentPage
             .ToList();
         _checkedItemIds = (await _clientDb.GetCheckedShiftChecklistItemIdsAsync(
             _username, DateTime.Today)).ToHashSet();
+        _numberValues = (await _clientDb.GetShiftChecklistNumbersAsync(
+            _username, DateTime.Today)).ToDictionary(number => number.ChecklistItemId,
+                number => number.Value);
         _presets = await _stylePresets.GetPresetsAsync(_username);
         _streak = await _clientDb.GetShiftChecklistSectionStreakAsync(
             _username, _section);
         _rewardPreview = await _points.GetChecklistPreviewAsync(
             _clientDb, _username, _section);
+        _statOptions = await _points.GetStatOptionsAsync(_clientDb, _username);
         RenderRewards();
         RenderList();
     }
 
     private async Task AddItemAsync()
     {
-        await _clientDb.AddShiftChecklistItemAsync(_username, _section, _addEntry.Text ?? "");
+        string? type = await ChooseItemTypeAsync();
+        if (type == null) return;
+        await _clientDb.AddShiftChecklistItemAsync(_username, _section,
+            _addEntry.Text ?? "", type);
         _addEntry.Text = "";
         await LoadAsync();
     }
@@ -307,22 +319,27 @@ public class ShiftChecklistSectionPage : LocalizedContentPage
 
     private Frame CreateItemCard(ShiftChecklistItem item)
     {
-        var checkBox = new CheckBox
+        View? checkBox = null;
+        if (item.ItemType == ShiftChecklistItemTypes.Tick)
         {
-            IsChecked = _checkedItemIds.Contains(item.Id),
-            VerticalOptions = LayoutOptions.Center
-        };
-        checkBox.CheckedChanged += async (_, e) =>
-        {
-            await _clientDb.SetShiftChecklistItemCheckedAsync(item.Id, _username, DateTime.Today, e.Value);
-            if (e.Value) _checkedItemIds.Add(item.Id); else _checkedItemIds.Remove(item.Id);
-            _streak = await _clientDb.GetShiftChecklistSectionStreakAsync(
-                _username, _section);
-            _rewardPreview = await _points.GetChecklistPreviewAsync(
-                _clientDb, _username, _section);
-            RenderRewards();
-            UpdateProgress();
-        };
+            var tick = new CheckBox
+            {
+                IsChecked = _checkedItemIds.Contains(item.Id),
+                VerticalOptions = LayoutOptions.Center
+            };
+            tick.CheckedChanged += async (_, e) =>
+            {
+                await _clientDb.SetShiftChecklistItemCheckedAsync(item.Id, _username, DateTime.Today, e.Value);
+                if (e.Value) _checkedItemIds.Add(item.Id); else _checkedItemIds.Remove(item.Id);
+                _streak = await _clientDb.GetShiftChecklistSectionStreakAsync(
+                    _username, _section);
+                _rewardPreview = await _points.GetChecklistPreviewAsync(
+                    _clientDb, _username, _section);
+                RenderRewards();
+                UpdateProgress();
+            };
+            checkBox = tick;
+        }
 
         var textLabel = new Label
         {
@@ -345,19 +362,16 @@ public class ShiftChecklistSectionPage : LocalizedContentPage
             await LoadAsync();
         };
         var editButton = CreateItemButton(AppStrings.Edit);
-        editButton.Clicked += async (_, _) => await EditItemTextAsync(item);
+        editButton.Clicked += async (_, _) => await EditItemAsync(item);
         var colorsButton = CreateItemButton(AppStrings.Colors);
         colorsButton.Clicked += async (_, _) => await SetItemStyleAsync(item);
         var deleteButton = CreateItemButton(AppStrings.Delete);
-        deleteButton.Clicked += async (_, _) =>
-        {
-            await _clientDb.DeleteShiftChecklistItemAsync(item.Id, _username);
-            await LoadAsync();
-        };
+        deleteButton.Clicked += async (_, _) => await DeleteItemAsync(item);
 
-        var actions = new HorizontalStackLayout
+        var actions = new FlexLayout
         {
-            Spacing = 4,
+            Direction = FlexDirection.Row,
+            Wrap = FlexWrap.Wrap,
             Children = { upButton, downButton, editButton, colorsButton, deleteButton }
         };
         var row = new Grid
@@ -365,14 +379,35 @@ public class ShiftChecklistSectionPage : LocalizedContentPage
             ColumnSpacing = 8,
             ColumnDefinitions =
             {
-                new ColumnDefinition(GridLength.Auto),
                 new ColumnDefinition(GridLength.Star),
                 new ColumnDefinition(GridLength.Auto)
             }
         };
-        row.Add(checkBox, 0, 0);
-        row.Add(textLabel, 1, 0);
-        row.Add(actions, 2, 0);
+        if (checkBox != null)
+        {
+            row.ColumnDefinitions[0].Width = GridLength.Auto;
+            row.ColumnDefinitions[1].Width = GridLength.Star;
+            row.Add(checkBox, 0, 0);
+            row.Add(textLabel, 1, 0);
+        }
+        else
+        {
+            row.Add(textLabel, 0, 0);
+            var numberEntry = AppLayout.KeepLeftToRight(new Entry
+            {
+                WidthRequest = 108,
+                Text = _numberValues.TryGetValue(item.Id, out int value)
+                    ? value.ToString(CultureInfo.InvariantCulture) : "",
+                Placeholder = AppStrings.ChecklistNumberPlaceholder,
+                Keyboard = Keyboard.Numeric,
+                BackgroundColor = Color.FromArgb("#2A2A3E"),
+                TextColor = Colors.White,
+                PlaceholderColor = Color.FromArgb("#AAAAAA")
+            });
+            numberEntry.Completed += async (_, _) => await SaveNumberAsync(item, numberEntry.Text);
+            numberEntry.Unfocused += async (_, _) => await SaveNumberAsync(item, numberEntry.Text);
+            row.Add(numberEntry, 1, 0);
+        }
 
         var card = new Frame
         {
@@ -380,7 +415,7 @@ public class ShiftChecklistSectionPage : LocalizedContentPage
             CornerRadius = 8,
             Padding = new Thickness(10),
             HasShadow = false,
-            Content = row
+            Content = new VerticalStackLayout { Spacing = 8, Children = { row, actions } }
         };
         var resolved = _stylePresets.Resolve(
             item.StylePresetId, item.CustomFillColor, item.CustomFontColor, _presets);
@@ -389,7 +424,7 @@ public class ShiftChecklistSectionPage : LocalizedContentPage
         return card;
     }
 
-    private async Task EditItemTextAsync(ShiftChecklistItem item)
+    private async Task EditItemAsync(ShiftChecklistItem item)
     {
         string? updatedText = await DisplayPromptAsync(
             AppStrings.EditChecklistItem,
@@ -398,8 +433,71 @@ public class ShiftChecklistSectionPage : LocalizedContentPage
             AppStrings.Cancel,
             initialValue: item.Text);
         if (updatedText == null) return;
-        await _clientDb.UpdateShiftChecklistItemAsync(item.Id, _username, updatedText);
+        string? type = await ChooseItemTypeAsync();
+        if (type == null) return;
+        if (item.ItemType == ShiftChecklistItemTypes.Number && type != item.ItemType &&
+            !await ConfirmAffectedRulesAsync(item, AppStrings.Save)) return;
+        await _clientDb.UpdateShiftChecklistItemAsync(item.Id, _username, updatedText, type);
         await LoadAsync();
+    }
+
+    private async Task<string?> ChooseItemTypeAsync()
+    {
+        string tick = AppStrings.ChecklistTickItem;
+        string number = AppStrings.ChecklistNumberItem;
+        string? chosen = await DisplayActionSheet(AppStrings.ChecklistChooseItemType,
+            AppStrings.Cancel, null, tick, number);
+        return chosen == tick ? ShiftChecklistItemTypes.Tick
+            : chosen == number ? ShiftChecklistItemTypes.Number : null;
+    }
+
+    private async Task DeleteItemAsync(ShiftChecklistItem item)
+    {
+        if (item.ItemType == ShiftChecklistItemTypes.Number &&
+            !await ConfirmAffectedRulesAsync(item, AppStrings.Delete)) return;
+        await _clientDb.DeleteShiftChecklistItemAsync(item.Id, _username);
+        await LoadAsync();
+    }
+
+    private async Task<bool> ConfirmAffectedRulesAsync(ShiftChecklistItem item,
+        string confirm)
+    {
+        var rules = await _points.GetRulesUsingNumberItemAsync(_clientDb, _username, item.Id);
+        if (rules.Count == 0) return true;
+        string descriptions = string.Join(Environment.NewLine, rules.Select(rule =>
+            AppStrings.RewardRuleDetails(rule.RuleType, StatName(rule.StatCode),
+                StatName(rule.DenominatorStatCode),
+                rule.RuleType == RewardRuleTypes.DailyGoal ? rule.TargetPercentage : rule.Percentage,
+                rule.PointsPerPercentagePoint, rule.MinimumPercentage, rule.FlatBonus,
+                rule.TargetCount, rule.GoalPoints, rule.PointsPerUnit,
+                rule.MaximumPercentage)));
+        return await DisplayAlert(AppStrings.ChecklistRulesAffectedTitle,
+            AppStrings.ChecklistRulesAffected(descriptions), confirm, AppStrings.Cancel);
+    }
+
+    private async Task SaveNumberAsync(ShiftChecklistItem item, string? text)
+    {
+        if (!_savingNumberItemIds.Add(item.Id)) return;
+        try
+        {
+            int? value = null;
+            if (!string.IsNullOrWhiteSpace(text))
+            {
+                if ((!int.TryParse(text, NumberStyles.Integer, CultureInfo.CurrentCulture, out int parsed) &&
+                    !int.TryParse(text, NumberStyles.Integer, CultureInfo.InvariantCulture, out parsed)) || parsed < 0)
+                {
+                    await DisplayAlert(AppStrings.Error, AppStrings.ChecklistNumberInvalid, AppStrings.Ok);
+                    await LoadAsync();
+                    return;
+                }
+                value = parsed;
+            }
+            int? prior = _numberValues.TryGetValue(item.Id, out int old) ? old : null;
+            if (prior == value) return;
+            await _clientDb.SetShiftChecklistNumberAsync(item.Id, _username, DateTime.Today, value);
+            await LoadAsync();
+        }
+        finally { _savingNumberItemIds.Remove(item.Id); }
     }
 
     private async Task SetItemStyleAsync(ShiftChecklistItem item)
@@ -449,18 +547,23 @@ public class ShiftChecklistSectionPage : LocalizedContentPage
             {
                 Text = preview.Rule.RuleType == RewardRuleTypes.PerUnit
                     ? AppStrings.RewardAwardLine(
-                        AppStrings.RewardStatName(preview.Rule.StatCode),
+                        StatName(preview.Rule.StatCode),
                         preview.Units, preview.Rule.PointsPerUnit, preview.Points)
                     : AppStrings.RewardDailyAwardDetails(preview.Rule.RuleType,
-                        AppStrings.RewardStatName(preview.Rule.StatCode), preview.Units,
-                        AppStrings.RewardStatName(preview.Rule.DenominatorStatCode),
+                        StatName(preview.Rule.StatCode), preview.Units,
+                        StatName(preview.Rule.DenominatorStatCode),
                         preview.DenominatorCount, preview.RatioPercent,
                         preview.Rule.TargetCount, preview.Points,
                         preview.Rule.Percentage, preview.Rule.PointsPerPercentagePoint,
-                        preview.Rule.TargetPercentage),
+                        preview.Rule.TargetPercentage, preview.Rule.MaximumPercentage),
                 TextColor = Color.FromArgb("#90CAF9")
             });
     }
+
+    private string StatName(string code) =>
+        RewardStatCodes.TryGetChecklistNumberId(code, out _)
+            ? _statOptions.FirstOrDefault(option => option.Code == code)?.Name ?? code
+            : AppStrings.RewardStatName(code);
 
     private static Button CreateItemButton(string text) => new()
     {

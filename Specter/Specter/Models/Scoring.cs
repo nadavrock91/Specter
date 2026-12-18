@@ -54,6 +54,7 @@ public class PointEvent
     public string Percentage { get; set; } = "";
     public string PointsPerPercentagePoint { get; set; } = "";
     public string MinimumPercentage { get; set; } = "";
+    public string MaximumPercentage { get; set; } = "";
     public int FlatBonus { get; set; }
     public string TargetPercentage { get; set; } = "";
     public int GoalPoints { get; set; }
@@ -78,6 +79,7 @@ public class RewardRule
     public string Percentage { get; set; } = "";
     public string PointsPerPercentagePoint { get; set; } = "";
     public string MinimumPercentage { get; set; } = "";
+    public string MaximumPercentage { get; set; } = "";
     public int FlatBonus { get; set; }
     public int TargetCount { get; set; }
     public string TargetPercentage { get; set; } = "";

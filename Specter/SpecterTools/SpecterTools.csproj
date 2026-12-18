@@ -41,6 +41,7 @@
     <Compile Include="..\Specter\Models\ShiftChecklistCheck.cs" Link="Models\ShiftChecklistCheck.cs" />
     <Compile Include="..\Specter\Models\ShiftChecklistCompletion.cs" Link="Models\ShiftChecklistCompletion.cs" />
     <Compile Include="..\Specter\Models\ShiftChecklistItem.cs" Link="Models\ShiftChecklistItem.cs" />
+    <Compile Include="..\Specter\Models\ShiftChecklistNumber.cs" Link="Models\ShiftChecklistNumber.cs" />
     <Compile Include="..\Specter\Models\ShiftChecklistSectionStyle.cs" Link="Models\ShiftChecklistSectionStyle.cs" />
     <Compile Include="..\Specter\Models\StylePreset.cs" Link="Models\StylePreset.cs" />
     <Compile Include="..\Specter\Models\ToolbarItemSetting.cs" Link="Models\ToolbarItemSetting.cs" />
