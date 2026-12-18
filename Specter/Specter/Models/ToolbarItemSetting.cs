@@ -12,4 +12,7 @@ public sealed class ToolbarItemSetting
     public string DestinationCode { get; set; } = "";
     public bool IsVisible { get; set; }
     public int SortOrder { get; set; }
+    public bool IsVisibleOnHome { get; set; }
+    public int HomeSortOrder { get; set; }
+    public bool HomeConfigured { get; set; }
 }

@@ -49,6 +49,8 @@ public static class AppStrings
     public static string CommandValueChange(string name, string before, string after) => Language == AppLanguage.English ? $"Change {name}: {before} → {after}" : $"שינוי {name}: {before} ← {after}";
     public static string CommandPositionChange(string name, int position) => Language == AppLanguage.English ? $"Move {name} to position {position}" : $"העברת {name} למיקום {position}";
     public static string CommandToolbarVisibility(string name, bool visible) => Language == AppLanguage.English ? $"{(visible ? "Show" : "Hide")} toolbar item {name}" : $"{(visible ? "הצגת" : "הסתרת")} פריט סרגל הכלים {name}";
+    public static string CommandHomeVisibility(string name, bool visible) => Language == AppLanguage.English ? $"{(visible ? "Show" : "Hide")} Home button {name}" : $"{(visible ? "הצגת" : "הסתרת")} כפתור דף הבית {name}";
+    public static string CommandHomeFixed => Language == AppLanguage.English ? "Home is fixed in the toolbar." : "דף הבית קבוע בסרגל הכלים.";
     public static string CommandChecklistAdd(string label, string section, string type) => Language == AppLanguage.English ? $"Add {type} checklist item '{label}' to {section}" : $"הוספת פריט {type} בשם '{label}' לרשימה {section}";
     public static string CommandRewardAdd(string label) => Language == AppLanguage.English ? $"Add reward rule: {label}" : $"הוספת כלל תגמול: {label}";
     public static string CommandSettingValue(string name, string value) => Language == AppLanguage.English ? $"Set {name} to {value}" : $"הגדרת {name} ל־{value}";
@@ -90,8 +92,8 @@ public static class AppStrings
             "edit_reward_rule" => $"rule: {reference}; {CommandAllowedValuesFor("add_reward_rule")}",
             "enable_reward_rule" or "disable_reward_rule" => $"rule: {reference}",
             "delete_reward_rule" => $"rule|match: {reference}",
-            "show_toolbar_item" or "hide_toolbar_item" => $"destination: {reference} | {string.Join("|", AppToolbarConfiguration.DestinationCodes)}",
-            "move_toolbar_item" => $"destination: {reference} | {string.Join("|", AppToolbarConfiguration.DestinationCodes)}; position: {position}",
+            "show_toolbar_item" or "hide_toolbar_item" or "show_home_button" or "hide_home_button" => $"destination: {reference} | {string.Join("|", AppToolbarConfiguration.DestinationCodes)}",
+            "move_toolbar_item" or "move_home_button" => $"destination: {reference} | {string.Join("|", AppToolbarConfiguration.DestinationCodes)}; position: {position}",
             "add_category" => Language == AppLanguage.English ? "name: user text" : "name: טקסט שהמשתמש מזין",
             "rename_category" => $"category: {reference}",
             "add_style_preset" => "fill_color|font_color: #RGB|#RGBA|#RRGGBB|#RRGGBBAA",
@@ -894,6 +896,10 @@ public static class AppStrings
     public static string ToolbarPrivacyOff => Language == AppLanguage.English ? "Privacy OFF" : "פרטיות כבויה";
     public static string ToolbarDestination(string code) => code switch
     {
+        AppToolbarConfiguration.HomeCode => HomeTitle,
+        AppToolbarConfiguration.LanguageCode => ToggleLang,
+        AppToolbarConfiguration.LogoutCode => Logout,
+        AppToolbarConfiguration.AutoArchiveReviewCode => Language == AppLanguage.English ? "Review auto-archive" : "בדיקת ארכוב אוטומטי",
         AppToolbarConfiguration.ClientsCode => ClientsTitle,
         AppToolbarConfiguration.CalendarCode => CalendarTitle,
         AppToolbarConfiguration.QueueCode => QueueToolbarLabel,
@@ -914,6 +920,23 @@ public static class AppStrings
         AppToolbarConfiguration.PrivacyCode => Language == AppLanguage.English ? "Privacy" : "פרטיות",
         _ => code
     };
+
+    public static string HomeDestination(string code) => code switch
+    {
+        AppToolbarConfiguration.ClientsCode => ClientsBtn,
+        AppToolbarConfiguration.CalendarCode => CalendarBtn,
+        AppToolbarConfiguration.ArchivedCode => ArchivedBtn,
+        AppToolbarConfiguration.ExpiredCode => ExpiredBtn,
+        AppToolbarConfiguration.ShiftChecklistCode => ShiftChecklistButton,
+        AppToolbarConfiguration.PrivacyCode => PrivacyMode ? PrivacyOn : PrivacyOff,
+        _ => ToolbarDestination(code)
+    };
+    public static string ShowInToolbar => Language == AppLanguage.English ? "Show in toolbar" : "הצגה בסרגל הכלים";
+    public static string ShowOnHome => Language == AppLanguage.English ? "Show on Home" : "הצגה בדף הבית";
+    public static string ToolbarOrder => Language == AppLanguage.English ? "Toolbar order" : "סדר בסרגל הכלים";
+    public static string HomeOrder => Language == AppLanguage.English ? "Home order" : "סדר בדף הבית";
+    public static string KeepSettingsReachable => Language == AppLanguage.English ? "Settings must remain visible on Home or in the toolbar." : "ההגדרות חייבות להישאר גלויות בדף הבית או בסרגל הכלים.";
+    public static string KeepLogoutReachable => Language == AppLanguage.English ? "Logout must remain visible on Home or in the toolbar." : "ההתנתקות חייבת להישאר גלויה בדף הבית או בסרגל הכלים.";
     public static string StatsTitle      => Language == AppLanguage.English ? "Stats"             : "סטטיסטיקות";
     public static string Today           => Language == AppLanguage.English ? "Today"             : "היום";
     public static string OneDay          => AppLayout.FixedText(Language == AppLanguage.English ? "1d" : "1י");

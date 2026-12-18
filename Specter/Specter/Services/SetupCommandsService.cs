@@ -43,6 +43,9 @@ public sealed class SetupCommandsService
         new("show_toolbar_item", ["destination"], [], "{\"action\":\"show_toolbar_item\",\"destination\":\"points\"}"),
         new("hide_toolbar_item", ["destination"], [], "{\"action\":\"hide_toolbar_item\",\"destination\":\"points\"}"),
         new("move_toolbar_item", ["destination", "position"], [], "{\"action\":\"move_toolbar_item\",\"destination\":\"points\",\"position\":1}"),
+        new("show_home_button", ["destination"], [], "{\"action\":\"show_home_button\",\"destination\":\"points\"}"),
+        new("hide_home_button", ["destination"], [], "{\"action\":\"hide_home_button\",\"destination\":\"points\"}"),
+        new("move_home_button", ["destination", "position"], [], "{\"action\":\"move_home_button\",\"destination\":\"points\",\"position\":1}"),
         new("add_category", ["name"], [], "{\"action\":\"add_category\",\"name\":\"Priority\"}"),
         new("rename_category", ["category", "name"], [], "{\"action\":\"rename_category\",\"category\":\"Priority\",\"name\":\"VIP\"}"),
         new("add_style_preset", ["name", "fill_color", "font_color"], [], "{\"action\":\"add_style_preset\",\"name\":\"Blue\",\"fill_color\":\"#1565C0\",\"font_color\":\"#FFFFFF\"}"),
@@ -83,6 +86,8 @@ public sealed class SetupCommandsService
         }
         foreach (string section in state.TouchedChecklists)
             changes.Add(AppStrings.CommandChecklistRecomputed(section));
+        try { ValidateDestinationReachability(state); }
+        catch (Exception exception) { errors.Add(exception.Message); }
         return new(text, marker, changes, deletions, errors);
     }
 
@@ -108,6 +113,7 @@ public sealed class SetupCommandsService
                 catch (Exception exception)
                 { throw new InvalidOperationException(AppStrings.CommandActionError(index + 1, exception.Message), exception); }
             }
+            ValidateDestinationReachability(state);
             foreach (string section in state.TouchedChecklists)
                 _database.UpdateShiftChecklistCompletion(db, _username, section,
                     DateTime.Today.ToString("yyyy-MM-dd", Invariant), true);
@@ -147,7 +153,7 @@ public sealed class SetupCommandsService
             builder.AppendLine($"- {rule.Id}: {RuleName(rule, state)} [{rule.TriggerCode}, {rule.ChecklistSection}, {(rule.IsEnabled ? "enabled" : "disabled")}]");
         builder.AppendLine("## " + AppStrings.ToolbarSettingsHeading);
         foreach (var item in state.Toolbar.OrderBy(i => i.SortOrder))
-            builder.AppendLine($"- {item.Id}: {item.DestinationCode}, {(item.IsVisible ? "visible" : "hidden")}, {item.SortOrder + 1}");
+            builder.AppendLine($"- {item.Id}: {item.DestinationCode}, toolbar={(item.IsVisible ? "visible" : "hidden")} order={item.SortOrder + 1}, home={(item.IsVisibleOnHome ? "visible" : "hidden")} order={item.HomeSortOrder + 1}");
         builder.AppendLine("## " + AppStrings.CategoriesSettingsHeading);
         foreach (var category in state.Categories) builder.AppendLine($"- {category.Id}: {category.Name}");
         builder.AppendLine("## " + AppStrings.StylePresetsHeading);
@@ -344,6 +350,9 @@ public sealed class SetupCommandsService
             case "show_toolbar_item":
             case "hide_toolbar_item":
             case "move_toolbar_item":
+            case "show_home_button":
+            case "hide_home_button":
+            case "move_home_button":
             {
                 EnsureToolbar(state, db);
                 var reference = Required(element, "destination");
@@ -354,14 +363,25 @@ public sealed class SetupCommandsService
                 else item = Resolve(state.Toolbar, reference, x => x.Id,
                     x => AppStrings.ToolbarDestination(x.DestinationCode));
                 string destination = item.DestinationCode;
+                if ((code is "hide_toolbar_item" or "move_toolbar_item") &&
+                    destination == AppToolbarConfiguration.HomeCode)
+                    throw new FormatException(AppStrings.CommandHomeFixed);
                 if (code == "show_toolbar_item") item.IsVisible = true;
                 if (code == "hide_toolbar_item") item.IsVisible = false;
-                if (code == "move_toolbar_item") Reorder(state.Toolbar, item, RequiredInt(element, "position"),
+                if (code == "show_home_button") item.IsVisibleOnHome = true;
+                if (code == "hide_home_button") item.IsVisibleOnHome = false;
+                if (code == "move_toolbar_item") Reorder(state.Toolbar
+                        .Where(x => x.DestinationCode != AppToolbarConfiguration.HomeCode).ToList(),
+                    item, RequiredInt(element, "position"),
                     x => x.SortOrder, (x, value) => { x.SortOrder = value; db?.Update(x); });
+                if (code == "move_home_button") Reorder(state.Toolbar, item, RequiredInt(element, "position"),
+                    x => x.HomeSortOrder, (x, value) => { x.HomeSortOrder = value; db?.Update(x); });
                 if (db != null) db.Update(item);
-                changes.Add(code == "move_toolbar_item"
+                changes.Add(code is "move_toolbar_item" or "move_home_button"
                     ? AppStrings.CommandPositionChange(destination, RequiredInt(element, "position"))
-                    : AppStrings.CommandToolbarVisibility(destination, item.IsVisible)); break;
+                    : code is "show_home_button" or "hide_home_button"
+                        ? AppStrings.CommandHomeVisibility(destination, item.IsVisibleOnHome)
+                        : AppStrings.CommandToolbarVisibility(destination, item.IsVisible)); break;
             }
             case "add_category":
             case "rename_category":
@@ -467,14 +487,28 @@ public sealed class SetupCommandsService
         }
     }
 
-    private static void EnsureToolbar(State state, SQLiteConnection? db)
+    private void EnsureToolbar(State state, SQLiteConnection? db)
     {
         foreach (var row in AppToolbarConfiguration.DefaultRows)
         {
             if (state.Toolbar.Any(x => x.DestinationCode == row.DestinationCode)) continue;
-            if (state.Toolbar.Count > 0) row.SortOrder = state.Toolbar.Max(x => x.SortOrder) + 1;
+            row.Username = _username;
+            if (state.Toolbar.Count > 0 && row.DestinationCode != AppToolbarConfiguration.HomeCode)
+                row.SortOrder = state.Toolbar.Max(x => x.SortOrder) + 1;
             if (db != null) db.Insert(row);
             state.Toolbar.Add(row);
+        }
+    }
+
+    private static void ValidateDestinationReachability(State state)
+    {
+        foreach (string code in new[] { AppToolbarConfiguration.SettingsCode,
+                     AppToolbarConfiguration.LogoutCode })
+        {
+            var item = state.Toolbar.FirstOrDefault(item => item.DestinationCode == code);
+            if (item != null && !item.IsVisible && !item.IsVisibleOnHome)
+                throw new InvalidOperationException(code == AppToolbarConfiguration.SettingsCode
+                    ? AppStrings.KeepSettingsReachable : AppStrings.KeepLogoutReachable);
         }
     }
 

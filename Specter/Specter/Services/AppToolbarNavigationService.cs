@@ -11,6 +11,7 @@ public sealed class AppToolbarNavigationService
     private readonly SyncService _sync;
     private readonly SyncConfigurationService _configuration;
     private readonly DatabaseService _accounts;
+    private readonly BackupService _backup;
     private readonly SemaphoreSlim _navigationLock = new(1, 1);
 
     public AppToolbarNavigationService(
@@ -18,7 +19,7 @@ public sealed class AppToolbarNavigationService
         ClientDatabaseService clientDb,
         StylePresetService stylePresets,
         PointsService points, SyncService sync, SyncConfigurationService configuration,
-        DatabaseService accounts)
+        DatabaseService accounts, BackupService backup)
     {
         _authService = authService;
         _clientDb = clientDb;
@@ -27,6 +28,40 @@ public sealed class AppToolbarNavigationService
         _sync = sync;
         _configuration = configuration;
         _accounts = accounts;
+        _backup = backup;
+    }
+
+    public async Task ExecuteAsync(LocalizedContentPage page, AppDestinationDefinition item)
+    {
+        switch (item.Action)
+        {
+            case AppDestinationAction.Navigate:
+                await NavigateAsync(page, item.Destination); break;
+            case AppDestinationAction.QuickCall:
+                await LogQuickCallAsync(); break;
+            case AppDestinationAction.Privacy:
+                await TogglePrivacyAsync(page); break;
+            case AppDestinationAction.Language:
+                AppStrings.Toggle(); break;
+            case AppDestinationAction.Logout:
+                if (!await _navigationLock.WaitAsync(0)) return;
+                try
+                {
+                    await _backup.AutoBackupAsync("logout");
+                    await _authService.Logout();
+                    await Shell.Current.GoToAsync("//login");
+                }
+                finally { _navigationLock.Release(); }
+                break;
+            case AppDestinationAction.Upload:
+                await UploadAsync(page); break;
+            case AppDestinationAction.Download:
+                await DownloadAsync(page); break;
+            case AppDestinationAction.AutoArchiveReview:
+                await AutoArchiveReviewFlow.TryOpenAsync(page, _clientDb,
+                    _authService.CurrentUsername ?? "", manual: true);
+                break;
+        }
     }
 
     public async Task NavigateAsync(

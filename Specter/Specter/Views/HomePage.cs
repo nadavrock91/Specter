@@ -10,6 +10,11 @@ public class HomePage : LocalizedContentPage
     private readonly ClientDatabaseService _clientDb;
     private readonly PointsService _points;
     private readonly StylePresetService _stylePresets;
+    private readonly AppToolbarNavigationService _navigation;
+    private readonly VerticalStackLayout _homeButtons;
+    private bool _isListeningForDestinations;
+    private bool _isHomeActionRunning;
+    private int _homeButtonsReloadVersion;
     private readonly Label _welcomeLabel;
     private readonly Label _todayPointsLabel;
     private readonly Label _yesterdayPointsLabel;
@@ -27,19 +32,6 @@ public class HomePage : LocalizedContentPage
         LeadAgingBucket.FourToSixDays,
         LeadAgingBucket.SevenOrMoreDays
     ];
-    private readonly Button _logoutButton;
-    private readonly Button _clientsBtn;
-    private readonly Button _langToggleBtn;
-    private Button _calendarBtn = null!;
-    private Button _archivedBtn = null!;
-    private Button _expiredBtn = null!;
-    private Button _statsBtn = null!;
-    private Button _shiftChecklistBtn = null!;
-    private Button _logObjectionsBtn = null!;
-    private Button _objectionsBtn = null!;
-    private Button _lookoutsBtn = null!;
-    private Button _settingsBtn = null!;
-    private Button _privacyBtn = null!;
     private readonly Label _queueHeading;
     private readonly VerticalStackLayout _queueList;
     private readonly Button _openQueueButton;
@@ -58,13 +50,15 @@ public class HomePage : LocalizedContentPage
         BackupService backup,
         ClientDatabaseService clientDb,
         StylePresetService stylePresets,
-        PointsService points)
+        PointsService points, AppToolbarNavigationService navigation)
     {
         _authService = authService;
         _backup = backup;
         _clientDb = clientDb;
         _stylePresets = stylePresets;
         _points = points;
+        _navigation = navigation;
+        _homeButtons = new VerticalStackLayout { Spacing = 0 };
 
         _todayPointsLabel = new Label
         {
@@ -133,153 +127,6 @@ public class HomePage : LocalizedContentPage
             FontAttributes = FontAttributes.Bold,
             HorizontalTextAlignment = TextAlignment.Center
         };
-
-        _logoutButton = new Button();
-        _logoutButton.Clicked += OnLogoutClicked;
-
-        _clientsBtn = new Button
-        {
-            BackgroundColor = Color.FromArgb("#1565C0"),
-            TextColor = Colors.White,
-            CornerRadius = 8,
-            HeightRequest = 48,
-            Margin = new Thickness(0, 0, 0, 8)
-        };
-        _clientsBtn.Clicked += async (_, _) =>
-            await Navigation.PushAsync(
-                new ClientsPage(_authService, _clientDb));
-
-        _calendarBtn = new Button
-        {
-            BackgroundColor = Color.FromArgb("#1565C0"),
-            TextColor = Colors.White,
-            CornerRadius = 8,
-            HeightRequest = 48,
-            Margin = new Thickness(0, 0, 0, 8)
-        };
-        _calendarBtn.Clicked += async (_, _) =>
-            await Navigation.PushAsync(
-                new CalendarPage(_clientDb, _authService.CurrentUsername));
-
-        _archivedBtn = new Button
-        {
-            BackgroundColor = Color.FromArgb("#424242"),
-            TextColor = Colors.White,
-            CornerRadius = 8,
-            HeightRequest = 48,
-            Margin = new Thickness(0, 0, 0, 8)
-        };
-        _archivedBtn.Clicked += async (_, _) =>
-            await Navigation.PushAsync(
-                new ArchivedClientsPage(_clientDb, _authService.CurrentUsername));
-
-        _expiredBtn = new Button
-        {
-            BackgroundColor = Color.FromArgb("#6D4C41"),
-            TextColor = Colors.White,
-            CornerRadius = 8,
-            HeightRequest = 48,
-            Margin = new Thickness(0, 0, 0, 8)
-        };
-        _expiredBtn.Clicked += async (_, _) =>
-            await Navigation.PushAsync(
-                new ExpiredClientsPage(_clientDb, _authService.CurrentUsername));
-
-        _statsBtn = new Button
-        {
-            BackgroundColor = Color.FromArgb("#1565C0"),
-            TextColor = Colors.White,
-            CornerRadius = 8,
-            HeightRequest = 48,
-            Margin = new Thickness(0, 0, 0, 8)
-        };
-        _statsBtn.Clicked += async (_, _) =>
-            await Navigation.PushAsync(
-                new StatsPage(_clientDb, _authService.CurrentUsername ?? ""));
-
-        _shiftChecklistBtn = new Button
-        {
-            BackgroundColor = Color.FromArgb("#1565C0"),
-            TextColor = Colors.White,
-            CornerRadius = 8,
-            HeightRequest = 48,
-            Margin = new Thickness(0, 0, 0, 8)
-        };
-        _shiftChecklistBtn.Clicked += async (_, _) =>
-            await Navigation.PushAsync(new ShiftChecklistPage(
-                _clientDb, _stylePresets, _authService.CurrentUsername ?? ""));
-
-        _logObjectionsBtn = new Button
-        {
-            BackgroundColor = Color.FromArgb("#2E7D32"),
-            TextColor = Colors.White,
-            CornerRadius = 8,
-            HeightRequest = 56,
-            FontAttributes = FontAttributes.Bold,
-            Margin = new Thickness(0, 0, 0, 8)
-        };
-        _logObjectionsBtn.Clicked += async (_, _) =>
-            await Navigation.PushAsync(new LogObjectionsPage(
-                _clientDb, _authService.CurrentUsername ?? ""));
-
-        _objectionsBtn = new Button
-        {
-            BackgroundColor = Color.FromArgb("#1565C0"),
-            TextColor = Colors.White,
-            CornerRadius = 8,
-            HeightRequest = 48,
-            Margin = new Thickness(0, 0, 0, 8)
-        };
-        _objectionsBtn.Clicked += async (_, _) =>
-            await Navigation.PushAsync(new ObjectionsPage(
-                _clientDb, _authService.CurrentUsername ?? ""));
-
-        _lookoutsBtn = new Button
-        {
-            BackgroundColor = Color.FromArgb("#1565C0"),
-            TextColor = Colors.White,
-            CornerRadius = 8,
-            HeightRequest = 48,
-            Margin = new Thickness(0, 0, 0, 8)
-        };
-        _lookoutsBtn.Clicked += async (_, _) =>
-            await Navigation.PushAsync(new LookoutsPage(
-                _clientDb, _authService.CurrentUsername ?? ""));
-
-        _settingsBtn = new Button
-        {
-            BackgroundColor = Color.FromArgb("#424242"),
-            TextColor = Colors.White,
-            CornerRadius = 8,
-            HeightRequest = 48,
-            Margin = new Thickness(0, 0, 0, 8)
-        };
-        _settingsBtn.Clicked += async (_, _) =>
-            await Navigation.PushAsync(new SettingsPage(
-                _stylePresets, _clientDb, _authService.CurrentUsername ?? ""));
-
-        _langToggleBtn = new Button
-        {
-            BackgroundColor = Color.FromArgb("#424242"),
-            TextColor = Colors.White,
-            CornerRadius = 8,
-            HeightRequest = 40,
-            Margin = new Thickness(0, 8, 0, 0)
-        };
-        _langToggleBtn.Clicked += (_, _) =>
-        {
-            AppStrings.Toggle();
-        };
-
-        _privacyBtn = new Button
-        {
-            BackgroundColor = Color.FromArgb("#424242"),
-            TextColor = Colors.White,
-            CornerRadius = 8,
-            HeightRequest = 40,
-            Margin = new Thickness(0, 4, 0, 0)
-        };
-        _privacyBtn.Clicked += (_, _) => AppStrings.TogglePrivacy();
 
         var compactAgingRow = new Grid { ColumnSpacing = 4 };
         string[] bucketColors = ["#4CAF50", "#FFD54F", "#FF7043", "#EF5350", "#9E9E9E"];
@@ -374,19 +221,7 @@ public class HomePage : LocalizedContentPage
                     pointsSection,
                     _welcomeLabel,
                     _reviewAutoArchiveButton,
-                    _clientsBtn,
-                    _calendarBtn,
-                    _archivedBtn,
-                    _expiredBtn,
-                    _lookoutsBtn,
-                    _statsBtn,
-                    _shiftChecklistBtn,
-                    _logObjectionsBtn,
-                    _objectionsBtn,
-                    _settingsBtn,
-                    _logoutButton,
-                    _langToggleBtn,
-                    _privacyBtn,
+                    _homeButtons,
                     queueSection
                 }
             }
@@ -394,6 +229,43 @@ public class HomePage : LocalizedContentPage
 
         ApplyLocalizedStrings();
     }
+
+    private async Task ReloadHomeButtonsAsync()
+    {
+        int version = ++_homeButtonsReloadVersion;
+        var items = await AppToolbarConfiguration.GetItemsAsync(
+            _clientDb, _authService.CurrentUsername ?? "");
+        if (version != _homeButtonsReloadVersion) return;
+        _homeButtons.Children.Clear();
+        foreach (var item in items.Where(item => item.IsVisibleOnHome)
+                     .OrderBy(item => item.HomeOrder))
+        {
+            var definition = AppToolbarConfiguration.Definition(item.Code);
+            var button = new Button
+            {
+                Text = AppStrings.HomeDestination(item.Code),
+                TextColor = Colors.White,
+                CornerRadius = 8,
+                HeightRequest = definition.HomeHeight,
+                FontAttributes = definition.HomeBold ? FontAttributes.Bold : FontAttributes.None,
+                Margin = new Thickness(0, definition.HomeTopMargin, 0, definition.HomeBottomMargin)
+            };
+            if (!string.IsNullOrEmpty(definition.HomeColor))
+                button.BackgroundColor = Color.FromArgb(definition.HomeColor);
+            button.Clicked += async (_, _) =>
+            {
+                if (_isHomeActionRunning) return;
+                _isHomeActionRunning = true;
+                button.IsEnabled = false;
+                try { await _navigation.ExecuteAsync(this, definition); }
+                finally { button.IsEnabled = true; _isHomeActionRunning = false; }
+            };
+            _homeButtons.Children.Add(button);
+        }
+    }
+
+    private void OnDestinationConfigurationChanged() =>
+        MainThread.BeginInvokeOnMainThread(() => _ = ReloadHomeButtonsAsync());
 
     private async Task RefreshHomeDataAsync()
     {
@@ -550,19 +422,7 @@ public class HomePage : LocalizedContentPage
     {
         Title = AppStrings.HomeTitle;
         _welcomeLabel.Text = AppStrings.Welcome(_authService.CurrentUsername ?? "");
-        _logoutButton.Text = AppStrings.Logout;
-        _clientsBtn.Text = AppStrings.ClientsBtn;
-        _calendarBtn.Text = AppStrings.CalendarBtn;
-        _archivedBtn.Text = AppStrings.ArchivedBtn;
-        _expiredBtn.Text = AppStrings.ExpiredBtn;
-        _statsBtn.Text = AppStrings.StatsTitle;
-        _shiftChecklistBtn.Text = AppStrings.ShiftChecklistButton;
-        _logObjectionsBtn.Text = AppStrings.LogObjectionsButton;
-        _objectionsBtn.Text = AppStrings.ObjectionsButton;
-        _lookoutsBtn.Text = AppStrings.LookoutsButton;
-        _settingsBtn.Text = AppStrings.SettingsButton;
-        _langToggleBtn.Text = AppStrings.ToggleLang;
-        _privacyBtn.Text = AppStrings.PrivacyMode ? AppStrings.PrivacyOn : AppStrings.PrivacyOff;
+        _ = ReloadHomeButtonsAsync();
         UpdateAutoArchiveReviewButton();
         for (int index = 0; index < AgingBuckets.Length; index++)
             _compactLeadCaptions[index].Text = AppStrings.LeadAgingBucketTitle(AgingBuckets[index]);
@@ -585,6 +445,12 @@ public class HomePage : LocalizedContentPage
     protected override async void OnAppearing()
     {
         base.OnAppearing();
+        if (!_isListeningForDestinations)
+        {
+            AppToolbarConfiguration.Changed += OnDestinationConfigurationChanged;
+            _isListeningForDestinations = true;
+        }
+        await ReloadHomeButtonsAsync();
         if (!_isListeningForPoints)
         {
             _points.PointsChanged += HandlePointsChanged;
@@ -600,6 +466,11 @@ public class HomePage : LocalizedContentPage
 
     protected override void OnDisappearing()
     {
+        if (_isListeningForDestinations)
+        {
+            AppToolbarConfiguration.Changed -= OnDestinationConfigurationChanged;
+            _isListeningForDestinations = false;
+        }
         if (_isListeningForPoints)
         {
             _points.PointsChanged -= HandlePointsChanged;
@@ -615,10 +486,4 @@ public class HomePage : LocalizedContentPage
         await MainThread.InvokeOnMainThreadAsync(RefreshPointsAsync);
     }
 
-    private async void OnLogoutClicked(object? sender, EventArgs e)
-    {
-        await _backup.AutoBackupAsync("logout");
-        await _authService.Logout();
-        await Shell.Current.GoToAsync("//login");
-    }
 }

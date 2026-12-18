@@ -23,10 +23,21 @@ public enum AppToolbarDestination
     Privacy,
     Upload,
     Download,
-    Commands
+    Commands,
+    Language,
+    Logout,
+    AutoArchiveReview
 }
 
-public sealed record AppToolbarItem(string Code, AppToolbarDestination Destination, bool IsVisible);
+public enum AppDestinationAction { Navigate, QuickCall, Privacy, Language, Logout, Upload, Download, AutoArchiveReview }
+
+public sealed record AppDestinationDefinition(string Code, AppToolbarDestination Destination,
+    AppDestinationAction Action, bool DefaultToolbarVisible, bool DefaultHomeVisible,
+    int DefaultHomeOrder, string HomeColor = "#1565C0", int HomeHeight = 48,
+    bool HomeBold = false, int HomeTopMargin = 0, int HomeBottomMargin = 8);
+
+public sealed record AppToolbarItem(string Code, AppToolbarDestination Destination, bool IsVisible,
+    bool IsVisibleOnHome = false, int ToolbarOrder = 0, int HomeOrder = 0);
 
 public static class AppToolbarConfiguration
 {
@@ -50,37 +61,50 @@ public static class AppToolbarConfiguration
     public const string UploadCode = "upload";
     public const string DownloadCode = "download";
     public const string CommandsCode = "commands";
+    public const string HomeCode = "home";
+    public const string LanguageCode = "language";
+    public const string LogoutCode = "logout";
+    public const string AutoArchiveReviewCode = "auto_archive_review";
 
-    private static readonly IReadOnlyList<(string Code, AppToolbarDestination Destination, bool DefaultVisible)>
-        Available =
-        [
-            (ClientsCode, AppToolbarDestination.Clients, true),
-            (CalendarCode, AppToolbarDestination.Calendar, true),
-            (QueueCode, AppToolbarDestination.Queue, false),
-            (PointsCode, AppToolbarDestination.Points, true),
-            (QuickCallCode, AppToolbarDestination.QuickCall, true),
-            (LogObjectionsCode, AppToolbarDestination.LogObjections, true),
-            (ObjectionsCode, AppToolbarDestination.Objections, false),
-            (ShiftChecklistCode, AppToolbarDestination.ShiftChecklist, true),
-            (ExpiredCode, AppToolbarDestination.Expired, false),
-            (ArchivedCode, AppToolbarDestination.Archived, false),
-            (LookoutsCode, AppToolbarDestination.Lookouts, false),
-            (StatsCode, AppToolbarDestination.Stats, false),
-            (SettingsCode, AppToolbarDestination.Settings, false),
-            (SyncCode, AppToolbarDestination.Sync, false),
-            (PrivacyCode, AppToolbarDestination.Privacy, true),
-            (UploadCode, AppToolbarDestination.Upload, true),
-            (DownloadCode, AppToolbarDestination.Download, true),
-            (CommandsCode, AppToolbarDestination.Commands, true)
-        ];
+    public static readonly IReadOnlyList<AppDestinationDefinition> Registry =
+    [
+        new(HomeCode, AppToolbarDestination.Home, AppDestinationAction.Navigate, true, false, -1),
+        new(ClientsCode, AppToolbarDestination.Clients, AppDestinationAction.Navigate, true, true, 0),
+        new(CalendarCode, AppToolbarDestination.Calendar, AppDestinationAction.Navigate, true, true, 1),
+        new(QueueCode, AppToolbarDestination.Queue, AppDestinationAction.Navigate, false, false, 30),
+        new(PointsCode, AppToolbarDestination.Points, AppDestinationAction.Navigate, true, false, 31),
+        new(QuickCallCode, AppToolbarDestination.QuickCall, AppDestinationAction.QuickCall, true, false, 32, "#2E7D32"),
+        new(LogObjectionsCode, AppToolbarDestination.LogObjections, AppDestinationAction.Navigate, true, true, 7, "#2E7D32", 56, true),
+        new(ObjectionsCode, AppToolbarDestination.Objections, AppDestinationAction.Navigate, false, true, 8),
+        new(ShiftChecklistCode, AppToolbarDestination.ShiftChecklist, AppDestinationAction.Navigate, true, true, 6),
+        new(ExpiredCode, AppToolbarDestination.Expired, AppDestinationAction.Navigate, false, true, 3, "#6D4C41"),
+        new(ArchivedCode, AppToolbarDestination.Archived, AppDestinationAction.Navigate, false, true, 2, "#424242"),
+        new(LookoutsCode, AppToolbarDestination.Lookouts, AppDestinationAction.Navigate, false, true, 4),
+        new(StatsCode, AppToolbarDestination.Stats, AppDestinationAction.Navigate, false, true, 5),
+        new(SettingsCode, AppToolbarDestination.Settings, AppDestinationAction.Navigate, false, true, 9, "#424242"),
+        new(SyncCode, AppToolbarDestination.Sync, AppDestinationAction.Navigate, false, false, 33),
+        new(PrivacyCode, AppToolbarDestination.Privacy, AppDestinationAction.Privacy, true, true, 12, "#424242", 40, false, 4, 0),
+        new(UploadCode, AppToolbarDestination.Upload, AppDestinationAction.Upload, true, false, 34),
+        new(DownloadCode, AppToolbarDestination.Download, AppDestinationAction.Download, true, false, 35),
+        new(CommandsCode, AppToolbarDestination.Commands, AppDestinationAction.Navigate, true, false, 36),
+        new(LanguageCode, AppToolbarDestination.Language, AppDestinationAction.Language, false, true, 11, "#424242", 40, false, 8, 0),
+        new(LogoutCode, AppToolbarDestination.Logout, AppDestinationAction.Logout, false, true, 10, "", 48),
+        new(AutoArchiveReviewCode, AppToolbarDestination.AutoArchiveReview, AppDestinationAction.AutoArchiveReview, false, false, 37, "#6D4C41")
+    ];
 
-    public static IReadOnlyList<string> DestinationCodes => Available.Select(item => item.Code).ToList();
-    public static IReadOnlyList<ToolbarItemSetting> DefaultRows => Available
+    public static AppDestinationDefinition Definition(string code) =>
+        Registry.First(item => item.Code == code);
+
+    public static IReadOnlyList<string> DestinationCodes => Registry.Select(item => item.Code).ToList();
+    public static IReadOnlyList<ToolbarItemSetting> DefaultRows => Registry
         .Select((item, index) => new ToolbarItemSetting
         {
             DestinationCode = item.Code,
-            IsVisible = item.DefaultVisible,
-            SortOrder = index
+            IsVisible = item.DefaultToolbarVisible,
+            SortOrder = item.Code == HomeCode ? -1 : index - 1,
+            IsVisibleOnHome = item.DefaultHomeVisible,
+            HomeSortOrder = item.DefaultHomeOrder,
+            HomeConfigured = true
         }).ToList();
 
     public static event Action? Changed;
@@ -98,16 +122,17 @@ public static class AppToolbarConfiguration
             ToRows(CreateDefaults()));
         if (rows.Count > 0 && !string.IsNullOrWhiteSpace(saved))
             Preferences.Remove(PreferenceKey);
-        var definitions = Available.ToDictionary(item => item.Code, StringComparer.Ordinal);
+        var definitions = Registry.ToDictionary(item => item.Code, StringComparer.Ordinal);
         return rows.Where(row => definitions.ContainsKey(row.DestinationCode))
             .Select(row => new AppToolbarItem(row.DestinationCode,
-                definitions[row.DestinationCode].Destination, row.IsVisible))
+                definitions[row.DestinationCode].Destination, row.IsVisible,
+                row.IsVisibleOnHome, row.SortOrder, row.HomeSortOrder))
             .ToList();
     }
 
     private static IReadOnlyList<AppToolbarItem> ParseLegacy(string saved)
     {
-        var definitions = Available.ToDictionary(item => item.Code, StringComparer.Ordinal);
+        var definitions = Registry.ToDictionary(item => item.Code, StringComparer.Ordinal);
         var items = new List<AppToolbarItem>();
         var seen = new HashSet<string>(StringComparer.Ordinal);
         foreach (string entry in saved.Split(',', StringSplitOptions.RemoveEmptyEntries))
@@ -126,14 +151,15 @@ public static class AppToolbarConfiguration
                 parts[1] == "1"));
         }
 
-        foreach (var definition in Available)
+        foreach (var definition in Registry)
         {
             if (seen.Add(definition.Code))
             {
                 var added = new AppToolbarItem(
                     definition.Code,
                     definition.Destination,
-                    definition.Code is UploadCode or DownloadCode or CommandsCode);
+                    definition.DefaultToolbarVisible, definition.DefaultHomeVisible,
+                    items.Count, definition.DefaultHomeOrder);
                 if (definition.Code is UploadCode or DownloadCode)
                 {
                     int privacyIndex = items.FindIndex(item => item.Code == PrivacyCode);
@@ -147,28 +173,30 @@ public static class AppToolbarConfiguration
             }
         }
 
-        return items;
+        return items.Select((item, index) => item with { ToolbarOrder = index }).ToList();
     }
 
     public static async Task SaveAsync(ClientDatabaseService database, string username,
         IReadOnlyList<AppToolbarItem> items)
     {
-        var availableCodes = Available.Select(item => item.Code).ToHashSet(StringComparer.Ordinal);
+        var availableCodes = Registry.Select(item => item.Code).ToHashSet(StringComparer.Ordinal);
         var normalized = items
             .Where(item => availableCodes.Contains(item.Code))
             .DistinctBy(item => item.Code)
             .ToList();
-        foreach (var definition in Available)
+        foreach (var definition in Registry)
         {
             if (normalized.All(item => item.Code != definition.Code))
             {
                 normalized.Add(new AppToolbarItem(
                     definition.Code,
                     definition.Destination,
-                    definition.DefaultVisible));
+                    definition.DefaultToolbarVisible, definition.DefaultHomeVisible,
+                    normalized.Count, definition.DefaultHomeOrder));
             }
         }
 
+        ValidateReachability(normalized);
         await database.SaveToolbarItemsAsync(username, ToRows(normalized));
         Changed?.Invoke();
     }
@@ -186,11 +214,26 @@ public static class AppToolbarConfiguration
         items.Select((item, index) => new ToolbarItemSetting
         {
             DestinationCode = item.Code,
-            IsVisible = item.IsVisible,
-            SortOrder = index
+            IsVisible = item.Code == HomeCode || item.IsVisible,
+            SortOrder = item.Code == HomeCode ? -1 : item.ToolbarOrder,
+            IsVisibleOnHome = item.IsVisibleOnHome,
+            HomeSortOrder = item.HomeOrder,
+            HomeConfigured = true
         }).ToList();
 
-    private static IReadOnlyList<AppToolbarItem> CreateDefaults() => Available
-        .Select(item => new AppToolbarItem(item.Code, item.Destination, item.DefaultVisible))
+    public static void ValidateReachability(IReadOnlyList<AppToolbarItem> items)
+    {
+        foreach (string code in new[] { SettingsCode, LogoutCode })
+        {
+            var item = items.FirstOrDefault(item => item.Code == code);
+            if (item is not null && !item.IsVisible && !item.IsVisibleOnHome)
+                throw new InvalidOperationException(code == SettingsCode
+                    ? AppStrings.KeepSettingsReachable : AppStrings.KeepLogoutReachable);
+        }
+    }
+
+    private static IReadOnlyList<AppToolbarItem> CreateDefaults() => Registry
+        .Select((item, index) => new AppToolbarItem(item.Code, item.Destination,
+            item.DefaultToolbarVisible, item.DefaultHomeVisible, index - 1, item.DefaultHomeOrder))
         .ToList();
 }

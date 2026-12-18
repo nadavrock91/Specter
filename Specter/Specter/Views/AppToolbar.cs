@@ -86,71 +86,36 @@ public sealed class AppToolbar : ContentView
         _buttonRow.Children.Clear();
         _buttons.Clear();
 
-        AddDestinationButton(AppStrings.HomeTitle, AppToolbarDestination.Home);
-        foreach (var item in items.Where(item => item.IsVisible))
+        foreach (var item in items.Where(item => item.IsVisible)
+                     .OrderBy(item => item.ToolbarOrder))
         {
-            if (item.Destination == AppToolbarDestination.Privacy)
+            var definition = AppToolbarConfiguration.Definition(item.Code);
+            var button = CreateButton(item.Code == AppToolbarConfiguration.PrivacyCode
+                ? (AppStrings.PrivacyMode ? AppStrings.ToolbarPrivacyOn : AppStrings.ToolbarPrivacyOff)
+                : AppStrings.ToolbarDestination(item.Code));
+            button.Clicked += async (_, _) =>
             {
-                var privacyButton = CreateButton(
-                    AppStrings.PrivacyMode
-                        ? AppStrings.ToolbarPrivacyOn
-                        : AppStrings.ToolbarPrivacyOff);
-                privacyButton.Clicked += async (_, _) => await RunActionAsync(
-                    () => _navigation.TogglePrivacyAsync(_owner));
-                _buttonRow.Children.Add(privacyButton);
-                continue;
-            }
-
-            if (item.Destination == AppToolbarDestination.QuickCall)
-            {
-                var quickCallButton = CreateButton(AppStrings.QuickCallAction);
-                quickCallButton.Clicked += async (_, _) => await RunActionAsync(
-                    _navigation.LogQuickCallAsync);
-                _buttonRow.Children.Add(quickCallButton);
-                continue;
-            }
-
-            if (item.Destination is AppToolbarDestination.Upload or AppToolbarDestination.Download)
-            {
-                var syncButton = CreateButton(AppStrings.ToolbarDestination(item.Code));
-                syncButton.Clicked += async (_, _) => await RunSyncActionAsync(syncButton,
-                    item.Destination);
-                _buttonRow.Children.Add(syncButton);
-                continue;
-            }
-
-            AddDestinationButton(
-                AppStrings.ToolbarDestination(item.Code),
-                item.Destination);
+                if (definition.Action is AppDestinationAction.Upload or AppDestinationAction.Download)
+                    await RunSyncActionAsync(button, definition);
+                else await RunActionAsync(() => _navigation.ExecuteAsync(_owner, definition));
+            };
+            _buttonRow.Children.Add(button);
         }
 
         SetButtonsEnabled(!_isActionRunning);
         AppLayout.ScrollToFlowStart(_scrollView, _buttonRow);
     }
 
-    private void AddDestinationButton(string text, AppToolbarDestination destination)
-    {
-        var button = CreateButton(text);
-        button.Clicked += async (_, _) => await NavigateAsync(destination);
-        _buttonRow.Children.Add(button);
-    }
-
-    private async Task NavigateAsync(AppToolbarDestination destination) =>
-        await RunActionAsync(() => _navigation.NavigateAsync(_owner, destination));
-
-    private async Task RunSyncActionAsync(Button button, AppToolbarDestination destination)
+    private async Task RunSyncActionAsync(Button button, AppDestinationDefinition definition)
     {
         if (_isActionRunning) return;
         _isActionRunning = true;
         SetButtonsEnabled(false);
-        button.Text = destination == AppToolbarDestination.Upload
+        button.Text = definition.Action == AppDestinationAction.Upload
             ? AppStrings.SyncUploading : AppStrings.SyncDownloading;
         try
         {
-            if (destination == AppToolbarDestination.Upload)
-                await _navigation.UploadAsync(_owner);
-            else
-                await _navigation.DownloadAsync(_owner);
+            await _navigation.ExecuteAsync(_owner, definition);
         }
         finally
         {

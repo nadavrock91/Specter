@@ -265,6 +265,16 @@ public class ClientDatabaseService
                 conn.Execute("CREATE UNIQUE INDEX IF NOT EXISTS IX_point_events_daily_number_award ON point_events (RuleId, LocalDate) WHERE StatCode GLOB 'checklist_number:*' AND RuleId IS NOT NULL");
                 int legacyUpdated = conn.Execute("UPDATE point_events SET StatCode = ActionCode, Units = 1, PointsPerUnit = Points, TriggerCode = 'live' WHERE RuleId IS NULL AND StatCode = ''");
                 int legacyCalls = conn.Execute("INSERT OR IGNORE INTO stat_occurrences (Username, StatCode, ClientId, OccurredAt, LocalDate, LegacyPointEventId) SELECT Username, 'call_attempt', ClientId, OccurredAt, LocalDate, Id FROM point_events WHERE ActionCode = 'call_attempt' AND RuleId IS NULL");
+                var toolbarColumns = conn.GetTableInfo("toolbar_items");
+                if (toolbarColumns.Count > 0)
+                {
+                    if (!toolbarColumns.Any(c => c.Name == nameof(ToolbarItemSetting.IsVisibleOnHome)))
+                        conn.Execute("ALTER TABLE toolbar_items ADD COLUMN IsVisibleOnHome INTEGER NOT NULL DEFAULT 0");
+                    if (!toolbarColumns.Any(c => c.Name == nameof(ToolbarItemSetting.HomeSortOrder)))
+                        conn.Execute("ALTER TABLE toolbar_items ADD COLUMN HomeSortOrder INTEGER NOT NULL DEFAULT 0");
+                    if (!toolbarColumns.Any(c => c.Name == nameof(ToolbarItemSetting.HomeConfigured)))
+                        conn.Execute("ALTER TABLE toolbar_items ADD COLUMN HomeConfigured INTEGER NOT NULL DEFAULT 0");
+                }
                 conn.CreateTable<ToolbarItemSetting>();
                 conn.CreateTable<LeadSetupSettings>();
                 conn.Execute("CREATE UNIQUE INDEX IF NOT EXISTS IX_toolbar_items_user_code ON toolbar_items (Username, DestinationCode)");
@@ -467,6 +477,17 @@ public class ClientDatabaseService
         {
             var rows = database.Table<ToolbarItemSetting>()
                 .Where(item => item.Username == username).ToList();
+            var defaults = availableItems.ToDictionary(item => item.DestinationCode, StringComparer.Ordinal);
+            foreach (var row in rows.Where(row => !row.HomeConfigured))
+            {
+                if (defaults.TryGetValue(row.DestinationCode, out var fallback))
+                {
+                    row.IsVisibleOnHome = fallback.IsVisibleOnHome;
+                    row.HomeSortOrder = fallback.HomeSortOrder;
+                }
+                row.HomeConfigured = true;
+                database.Update(row);
+            }
             if (rows.Count == 0 && !_uploadLock.IsLocked)
             {
                 foreach (var item in initialItems)
@@ -485,7 +506,8 @@ public class ClientDatabaseService
                 {
                     if (!seen.Add(item.DestinationCode)) continue;
                     item.Username = username;
-                    item.SortOrder = nextOrder++;
+                    item.SortOrder = item.DestinationCode == AppToolbarConfiguration.HomeCode
+                        ? -1 : nextOrder++;
                     database.Insert(item);
                     rows.Add(item);
                 }
@@ -501,12 +523,18 @@ public class ClientDatabaseService
         var connection = await GetConnectionAsync();
         await connection.RunInTransactionAsync(database =>
         {
-            database.Execute("DELETE FROM toolbar_items WHERE Username = ?", username);
+            var existing = database.Table<ToolbarItemSetting>()
+                .Where(row => row.Username == username).ToList()
+                .ToDictionary(row => row.DestinationCode, StringComparer.Ordinal);
             foreach (var item in items)
             {
-                item.Id = 0;
                 item.Username = username;
-                database.Insert(item);
+                if (existing.TryGetValue(item.DestinationCode, out var row))
+                {
+                    item.Id = row.Id;
+                    database.Update(item);
+                }
+                else database.Insert(item);
             }
         });
     }
