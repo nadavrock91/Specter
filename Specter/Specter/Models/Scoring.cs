@@ -45,6 +45,18 @@ public class PointEvent
     public int PointsPerUnit { get; set; }
     public string TriggerCode { get; set; } = "live";
     public string ChecklistSection { get; set; } = "";
+    public string RuleType { get; set; } = "per_unit";
+    public string DenominatorStatCode { get; set; } = "";
+    public int NumeratorCount { get; set; }
+    public int DenominatorCount { get; set; }
+    public string RatioPercent { get; set; } = "";
+    public int TargetCount { get; set; }
+    public string Percentage { get; set; } = "";
+    public string PointsPerPercentagePoint { get; set; } = "";
+    public string MinimumPercentage { get; set; } = "";
+    public int FlatBonus { get; set; }
+    public string TargetPercentage { get; set; } = "";
+    public int GoalPoints { get; set; }
 }
 
 [Table("reward_rules")]
@@ -61,6 +73,15 @@ public class RewardRule
     public bool IsEnabled { get; set; } = true;
     public bool IsDeleted { get; set; }
     public int SortOrder { get; set; }
+    public string RuleType { get; set; } = "per_unit";
+    public string DenominatorStatCode { get; set; } = "";
+    public string Percentage { get; set; } = "";
+    public string PointsPerPercentagePoint { get; set; } = "";
+    public string MinimumPercentage { get; set; } = "";
+    public int FlatBonus { get; set; }
+    public int TargetCount { get; set; }
+    public string TargetPercentage { get; set; } = "";
+    public int GoalPoints { get; set; }
 }
 
 [Table("stat_occurrences")]

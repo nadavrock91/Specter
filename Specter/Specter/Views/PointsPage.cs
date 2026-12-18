@@ -1,3 +1,4 @@
+using System.Globalization;
 using Microsoft.Maui.Layouts;
 using Specter.Models;
 using Specter.Services;
@@ -21,12 +22,15 @@ public sealed class PointsPage : LocalizedContentPage
     private readonly Label _scoringHeading;
     private readonly Button _addRuleButton;
     private readonly VerticalStackLayout _ruleList;
+    private readonly Label _progressHeading;
+    private readonly VerticalStackLayout _progressList;
     private readonly Label _breakdownHeading;
     private readonly VerticalStackLayout _breakdownList;
     private ChartRange _range = ChartRange.ThirtyDays;
     private IReadOnlyList<DailyPointTotal> _chartData = [];
     private IReadOnlyList<MonthlyPointAverage> _monthlyAverages = [];
     private IReadOnlyList<RewardRule> _rules = [];
+    private IReadOnlyList<TodayRuleProgress> _progress = [];
     private IReadOnlyList<RulePointBreakdown> _breakdown = [];
     private readonly List<Button> _ruleActionButtons = [];
     private bool _isListening;
@@ -56,6 +60,8 @@ public sealed class PointsPage : LocalizedContentPage
         _addRuleButton = CreatePrimaryButton();
         _addRuleButton.Clicked += async (_, _) => await EditRuleAsync(null);
         _ruleList = new VerticalStackLayout { Spacing = 10 };
+        _progressHeading = CreateHeading();
+        _progressList = new VerticalStackLayout { Spacing = 6 };
         _breakdownHeading = CreateHeading();
         _breakdownList = new VerticalStackLayout { Spacing = 6 };
 
@@ -88,6 +94,8 @@ public sealed class PointsPage : LocalizedContentPage
                     _scoringHeading,
                     _addRuleButton,
                     _ruleList,
+                    _progressHeading,
+                    _progressList,
                     _breakdownHeading,
                     _breakdownList
                 }
@@ -133,10 +141,12 @@ public sealed class PointsPage : LocalizedContentPage
         _monthlyHeading.Text = AppStrings.MonthlyPointAverages;
         _scoringHeading.Text = AppStrings.RewardRules;
         _addRuleButton.Text = AppStrings.RewardAddRule;
+        _progressHeading.Text = AppStrings.RewardTodayProgress;
         _breakdownHeading.Text = AppStrings.RewardTodayBreakdown;
         UpdateRangeButtons();
         RenderMonthlyTable();
         RenderRules();
+        RenderProgress();
         RenderBreakdown();
     }
 
@@ -145,9 +155,11 @@ public sealed class PointsPage : LocalizedContentPage
         await LoadChartAsync();
         _monthlyAverages = await _points.GetMonthlyAveragesAsync(_clientDb, _username);
         _rules = await _points.GetRulesAsync(_clientDb, _username);
+        _progress = await _points.GetTodayRuleProgressAsync(_clientDb, _username);
         _breakdown = await _points.GetTodayBreakdownAsync(_clientDb, _username);
         RenderMonthlyTable();
         RenderRules();
+        RenderProgress();
         RenderBreakdown();
     }
 
@@ -239,8 +251,13 @@ public sealed class PointsPage : LocalizedContentPage
                 : $"{AppStrings.RewardOnChecklist}: {(rule.ChecklistSection == ShiftChecklistSections.Start ? AppStrings.StartOfShift : AppStrings.EndOfShift)}";
             var label = new Label
             {
-                Text = AppStrings.RewardRuleLine(AppStrings.RewardStatName(rule.StatCode),
-                    rule.PointsPerUnit, trigger, rule.IsEnabled),
+                Text = AppStrings.RewardRuleWithStatus(AppStrings.RewardRuleDetails(rule.RuleType,
+                    AppStrings.RewardStatName(rule.StatCode),
+                    AppStrings.RewardStatName(rule.DenominatorStatCode),
+                    rule.RuleType == RewardRuleTypes.DailyGoal ? rule.TargetPercentage : rule.Percentage,
+                    rule.PointsPerPercentagePoint, rule.MinimumPercentage, rule.FlatBonus,
+                    rule.TargetCount, rule.GoalPoints, rule.PointsPerUnit),
+                    trigger, rule.IsEnabled),
                 TextColor = Colors.White,
                 LineBreakMode = LineBreakMode.WordWrap
             };
@@ -294,26 +311,88 @@ public sealed class PointsPage : LocalizedContentPage
         foreach (var item in _breakdown)
             _breakdownList.Children.Add(new Label
             {
-                Text = AppStrings.RewardAwardLine(AppStrings.RewardStatName(item.StatCode),
-                    item.Units, item.Points),
+                Text = item.RuleType is RewardRuleTypes.PercentOfStat or RewardRuleTypes.Ratio or RewardRuleTypes.DailyGoal
+                    ? AppStrings.RewardDailyAwardDetails(item.RuleType,
+                        AppStrings.RewardStatName(item.StatCode), item.Units,
+                        AppStrings.RewardStatName(item.DenominatorStatCode),
+                        item.DenominatorCount, item.RatioPercent, item.TargetCount, item.Points,
+                        item.Percentage, item.PointsPerPercentagePoint, item.TargetPercentage)
+                    : AppStrings.RewardAwardLine(AppStrings.RewardStatName(item.StatCode),
+                        item.Units, item.PointsPerUnit, item.Points),
                 TextColor = Color.FromArgb("#90CAF9")
             });
+    }
+
+    private void RenderProgress()
+    {
+        _progressList.Children.Clear();
+        if (_progress.Count == 0)
+        {
+            _progressList.Children.Add(new Label
+            {
+                Text = AppStrings.RewardNoRules,
+                TextColor = Color.FromArgb("#AAAAAA")
+            });
+            return;
+        }
+        foreach (var item in _progress)
+        {
+            var rule = item.Rule;
+            string line = AppStrings.RewardTodayProgressLine(rule.RuleType,
+                AppStrings.RewardStatName(rule.StatCode), item.Units,
+                AppStrings.RewardStatName(rule.DenominatorStatCode),
+                item.DenominatorCount, item.RatioPercent,
+                rule.TargetCount, item.GoalProgressPercent, rule.TargetPercentage,
+                rule.Percentage, rule.PointsPerPercentagePoint, rule.PointsPerUnit,
+                item.CalculatedPoints, item.AwardedPoints, rule.TriggerCode);
+            _progressList.Children.Add(new Label
+            {
+                Text = rule.IsEnabled ? line : AppStrings.RewardDisabledProgress(line),
+                TextColor = Color.FromArgb("#90CAF9"),
+                LineBreakMode = LineBreakMode.WordWrap
+            });
+        }
     }
 
     private async Task EditRuleAsync(RewardRule? existing)
     {
         if (_isActionRunning) return;
+        string[] typeNames = [AppStrings.RewardTypePerUnit, AppStrings.RewardTypePercent,
+            AppStrings.RewardTypeRatio, AppStrings.RewardTypeGoal];
+        string[] typeCodes = [RewardRuleTypes.PerUnit, RewardRuleTypes.PercentOfStat,
+            RewardRuleTypes.Ratio, RewardRuleTypes.DailyGoal];
+        string? selectedType = await DisplayActionSheet(AppStrings.RewardChooseType,
+            AppStrings.Cancel, null, typeNames);
+        int typeIndex = Array.IndexOf(typeNames, selectedType);
+        if (typeIndex < 0) return;
+        string type = typeCodes[typeIndex];
         string[] statNames = RewardStatCodes.Available.Select(AppStrings.RewardStatName).ToArray();
-        string? selectedStat = await DisplayActionSheet(AppStrings.RewardChooseStat,
+        string? selectedStat = await DisplayActionSheet(
+            type == RewardRuleTypes.Ratio ? AppStrings.RewardChooseNumerator : AppStrings.RewardChooseStat,
             AppStrings.Cancel, null, statNames);
         int statIndex = Array.IndexOf(statNames, selectedStat);
         if (statIndex < 0) return;
+        var rule = new RewardRule
+        {
+            Id = existing?.Id ?? 0,
+            IsEnabled = existing?.IsEnabled ?? true,
+            RuleType = type,
+            StatCode = RewardStatCodes.Available[statIndex]
+        };
+        if (type == RewardRuleTypes.Ratio)
+        {
+            string? denominator = await DisplayActionSheet(AppStrings.RewardChooseDenominator,
+                AppStrings.Cancel, null, statNames);
+            int index = Array.IndexOf(statNames, denominator);
+            if (index < 0) return;
+            rule.DenominatorStatCode = RewardStatCodes.Available[index];
+        }
         string[] triggerNames = [AppStrings.RewardLive, AppStrings.RewardOnChecklist];
         string? selectedTrigger = await DisplayActionSheet(AppStrings.RewardChooseTrigger,
             AppStrings.Cancel, null, triggerNames);
         int triggerIndex = Array.IndexOf(triggerNames, selectedTrigger);
         if (triggerIndex < 0) return;
-        string section = "";
+        rule.TriggerCode = triggerIndex == 0 ? RewardTriggerCodes.Live : RewardTriggerCodes.Checklist;
         if (triggerIndex == 1)
         {
             string[] sectionNames = [AppStrings.StartOfShift, AppStrings.EndOfShift];
@@ -321,32 +400,96 @@ public sealed class PointsPage : LocalizedContentPage
                 AppStrings.Cancel, null, sectionNames);
             int sectionIndex = Array.IndexOf(sectionNames, selectedSection);
             if (sectionIndex < 0) return;
-            section = sectionIndex == 0 ? ShiftChecklistSections.Start : ShiftChecklistSections.End;
+            rule.ChecklistSection = sectionIndex == 0 ? ShiftChecklistSections.Start : ShiftChecklistSections.End;
         }
-        string? pointsText = await DisplayPromptAsync(AppStrings.RewardRules,
-            AppStrings.RewardPointsPerUnit, AppStrings.Save, AppStrings.Cancel,
-            initialValue: existing?.PointsPerUnit.ToString() ?? "1", keyboard: Keyboard.Default);
-        if (pointsText == null) return;
-        if (!int.TryParse(pointsText, out int points))
+        switch (type)
         {
-            await DisplayAlert(AppStrings.Error, AppStrings.PointsMustBeNumber, AppStrings.Ok);
-            return;
+            case RewardRuleTypes.PerUnit:
+                var perUnit = await PromptIntegerAsync(AppStrings.RewardPointsPerUnit,
+                    existing?.PointsPerUnit ?? 1);
+                if (!perUnit.HasValue) return;
+                rule.PointsPerUnit = perUnit.Value;
+                break;
+            case RewardRuleTypes.PercentOfStat:
+                var percentage = await PromptDecimalAsync(AppStrings.RewardPercentage,
+                    string.IsNullOrEmpty(existing?.Percentage) ? "50" : existing.Percentage);
+                if (percentage == null) return;
+                rule.Percentage = percentage;
+                break;
+            case RewardRuleTypes.Ratio:
+                var rate = await PromptDecimalAsync(
+                    AppStrings.RewardPointsPerPercentagePoint,
+                    string.IsNullOrEmpty(existing?.PointsPerPercentagePoint) ? "1" : existing.PointsPerPercentagePoint);
+                if (rate == null) return;
+                rule.PointsPerPercentagePoint = rate;
+                var minimum = await PromptDecimalAsync(
+                    AppStrings.RewardMinimumPercentage, existing?.MinimumPercentage ?? "",
+                    optional: true);
+                if (minimum == null) return;
+                rule.MinimumPercentage = minimum;
+                if (rule.MinimumPercentage.Length > 0)
+                {
+                    var bonus = await PromptIntegerAsync(AppStrings.RewardFlatBonus,
+                        existing?.FlatBonus ?? 0);
+                    if (!bonus.HasValue) return;
+                    rule.FlatBonus = bonus.Value;
+                }
+                break;
+            case RewardRuleTypes.DailyGoal:
+                var target = await PromptIntegerAsync(AppStrings.RewardDailyTarget,
+                    existing?.TargetCount > 0 ? existing.TargetCount : 10);
+                if (!target.HasValue) return;
+                if (target.Value <= 0)
+                {
+                    await DisplayAlert(AppStrings.Error, AppStrings.RewardTargetInvalid, AppStrings.Ok);
+                    return;
+                }
+                rule.TargetCount = target.Value;
+                var threshold = await PromptDecimalAsync(AppStrings.RewardGoalThreshold,
+                    string.IsNullOrEmpty(existing?.TargetPercentage) ? "100" : existing.TargetPercentage);
+                if (threshold == null) return;
+                rule.TargetPercentage = threshold;
+                var goalPoints = await PromptIntegerAsync(AppStrings.RewardGoalPoints,
+                    existing?.GoalPoints ?? 1);
+                if (!goalPoints.HasValue) return;
+                rule.GoalPoints = goalPoints.Value;
+                break;
         }
-        string stat = RewardStatCodes.Available[statIndex];
-        string trigger = triggerIndex == 0 ? RewardTriggerCodes.Live : RewardTriggerCodes.Checklist;
         await RunRuleActionAsync(async () =>
         {
             if (existing == null)
-                await _points.AddRuleAsync(_clientDb, _username, stat, trigger, section, points);
+                await _points.AddRuleAsync(_clientDb, _username, rule);
             else
-            {
-                existing.StatCode = stat;
-                existing.TriggerCode = trigger;
-                existing.ChecklistSection = section;
-                existing.PointsPerUnit = points;
-                await _points.UpdateRuleAsync(_clientDb, _username, existing);
-            }
+                await _points.UpdateRuleAsync(_clientDb, _username, rule);
         });
+    }
+
+    private async Task<int?> PromptIntegerAsync(string label, int initial)
+    {
+        string? text = await DisplayPromptAsync(AppStrings.RewardRules, label,
+            AppStrings.Save, AppStrings.Cancel,
+            initialValue: initial.ToString(CultureInfo.InvariantCulture), keyboard: Keyboard.Default);
+        if (text == null) return null;
+        if (int.TryParse(text, NumberStyles.Integer, CultureInfo.CurrentCulture, out int value) ||
+            int.TryParse(text, NumberStyles.Integer, CultureInfo.InvariantCulture, out value))
+            return value;
+        await DisplayAlert(AppStrings.Error, AppStrings.RewardNumberInvalid, AppStrings.Ok);
+        return null;
+    }
+
+    private async Task<string?> PromptDecimalAsync(string label, string initial,
+        bool optional = false)
+    {
+        string? text = await DisplayPromptAsync(AppStrings.RewardRules, label,
+            AppStrings.Save, AppStrings.Cancel, initialValue: initial,
+            keyboard: Keyboard.Default);
+        if (text == null) return null;
+        if (optional && string.IsNullOrWhiteSpace(text)) return "";
+        if (decimal.TryParse(text, NumberStyles.Float, CultureInfo.CurrentCulture, out decimal value) ||
+            decimal.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out value))
+            return value.ToString(CultureInfo.InvariantCulture);
+        await DisplayAlert(AppStrings.Error, AppStrings.RewardNumberInvalid, AppStrings.Ok);
+        return null;
     }
 
     private async Task RunRuleActionAsync(Func<Task> action)

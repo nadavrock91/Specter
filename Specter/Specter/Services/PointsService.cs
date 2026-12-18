@@ -58,10 +58,26 @@ public static class RewardTriggerCodes
     public const string Checklist = "checklist";
 }
 
-public sealed record RulePointBreakdown(int? RuleId, string StatCode,
-    string TriggerCode, int Units, int PointsPerUnit, int Points);
+public static class RewardRuleTypes
+{
+    public const string PerUnit = "per_unit";
+    public const string PercentOfStat = "percent_of_stat";
+    public const string Ratio = "ratio";
+    public const string DailyGoal = "daily_goal";
+}
 
-public sealed record ChecklistRulePreview(RewardRule Rule, int Units, int Points);
+public sealed record RulePointBreakdown(int? RuleId, string StatCode,
+    string TriggerCode, int Units, int PointsPerUnit, int Points,
+    string RuleType, string DenominatorStatCode, int DenominatorCount,
+    string RatioPercent, int TargetCount, string Percentage,
+    string PointsPerPercentagePoint, string TargetPercentage);
+
+public sealed record ChecklistRulePreview(RewardRule Rule, int Units, int Points,
+    int DenominatorCount = 0, string RatioPercent = "");
+
+public sealed record TodayRuleProgress(RewardRule Rule, int Units,
+    int DenominatorCount, string RatioPercent, string GoalProgressPercent,
+    int CalculatedPoints, int AwardedPoints);
 
 public sealed record DailyPointTotal(DateTime Date, int Points);
 
@@ -142,7 +158,8 @@ public sealed class PointsService
         });
         int total = 0;
         foreach (var rule in rules.Where(rule => !rule.IsDeleted && rule.IsEnabled &&
-            rule.TriggerCode == RewardTriggerCodes.Live && rule.StatCode == statCode))
+            rule.TriggerCode == RewardTriggerCodes.Live && rule.StatCode == statCode &&
+            rule.RuleType == RewardRuleTypes.PerUnit))
         {
             total = checked(total + rule.PointsPerUnit);
             database.Insert(new PointEvent
@@ -153,6 +170,13 @@ public sealed class PointsService
                 PointsPerUnit = rule.PointsPerUnit, Points = rule.PointsPerUnit,
                 TriggerCode = RewardTriggerCodes.Live
             });
+        }
+        foreach (var rule in rules.Where(rule => !rule.IsDeleted && rule.IsEnabled &&
+            rule.TriggerCode == RewardTriggerCodes.Live &&
+            rule.RuleType != RewardRuleTypes.PerUnit &&
+            (rule.StatCode == statCode || rule.DenominatorStatCode == statCode)))
+        {
+            total = checked(total + ReconcileDailyAward(database, username, rule, date, utc));
         }
         return total;
     }
@@ -419,18 +443,26 @@ public sealed class PointsService
         string username, string statCode, string triggerCode,
         string checklistSection, int pointsPerUnit)
     {
-        ValidateRule(statCode, triggerCode, checklistSection);
+        await AddRuleAsync(clientDatabase, username, new RewardRule
+        {
+            StatCode = statCode, TriggerCode = triggerCode,
+            ChecklistSection = checklistSection, PointsPerUnit = pointsPerUnit
+        });
+    }
+
+    public async Task AddRuleAsync(ClientDatabaseService clientDatabase,
+        string username, RewardRule rule)
+    {
+        ValidateRule(rule);
         var connection = await clientDatabase.GetConnectionAsync();
         await connection.RunInTransactionAsync(database =>
         {
             var rules = EnsureRewardRules(database, username);
-            database.Insert(new RewardRule
-            {
-                Username = username, StatCode = statCode, TriggerCode = triggerCode,
-                ChecklistSection = triggerCode == RewardTriggerCodes.Checklist ? checklistSection : "",
-                PointsPerUnit = pointsPerUnit, IsEnabled = true,
-                SortOrder = rules.Count == 0 ? 0 : rules.Max(rule => rule.SortOrder) + 1
-            });
+            rule.Username = username;
+            rule.ChecklistSection = rule.TriggerCode == RewardTriggerCodes.Checklist ? rule.ChecklistSection : "";
+            rule.IsEnabled = true;
+            rule.SortOrder = rules.Count == 0 ? 0 : rules.Max(item => item.SortOrder) + 1;
+            database.Insert(rule);
         });
         NotifyPointsChanged(username);
     }
@@ -438,7 +470,7 @@ public sealed class PointsService
     public async Task UpdateRuleAsync(ClientDatabaseService clientDatabase,
         string username, RewardRule updated)
     {
-        ValidateRule(updated.StatCode, updated.TriggerCode, updated.ChecklistSection);
+        ValidateRule(updated);
         var connection = await clientDatabase.GetConnectionAsync();
         await connection.RunInTransactionAsync(database =>
         {
@@ -450,6 +482,15 @@ public sealed class PointsService
             existing.ChecklistSection = updated.TriggerCode == RewardTriggerCodes.Checklist
                 ? updated.ChecklistSection : "";
             existing.PointsPerUnit = updated.PointsPerUnit;
+            existing.RuleType = updated.RuleType;
+            existing.DenominatorStatCode = updated.DenominatorStatCode;
+            existing.Percentage = updated.Percentage;
+            existing.PointsPerPercentagePoint = updated.PointsPerPercentagePoint;
+            existing.MinimumPercentage = updated.MinimumPercentage;
+            existing.FlatBonus = updated.FlatBonus;
+            existing.TargetCount = updated.TargetCount;
+            existing.TargetPercentage = updated.TargetPercentage;
+            existing.GoalPoints = updated.GoalPoints;
             existing.IsEnabled = updated.IsEnabled;
             database.Update(existing);
         });
@@ -498,11 +539,18 @@ public sealed class PointsService
             .Where(item => item.Username == username && item.LocalDate == date)
             .ToListAsync();
         return events.GroupBy(item => new
-            { item.RuleId, item.StatCode, item.TriggerCode, item.PointsPerUnit })
+            { item.RuleId, item.StatCode, item.TriggerCode, item.PointsPerUnit,
+                item.RuleType, item.DenominatorStatCode, item.DenominatorCount,
+                item.RatioPercent, item.TargetCount, item.Percentage,
+                item.PointsPerPercentagePoint, item.TargetPercentage })
             .Select(group => new RulePointBreakdown(group.Key.RuleId,
                 group.Key.StatCode, group.Key.TriggerCode,
                 group.Sum(item => item.Units), group.Key.PointsPerUnit,
-                group.Sum(item => item.Points)))
+                group.Sum(item => item.Points), group.Key.RuleType,
+                group.Key.DenominatorStatCode, group.Key.DenominatorCount,
+                group.Key.RatioPercent, group.Key.TargetCount,
+                group.Key.Percentage, group.Key.PointsPerPercentagePoint,
+                group.Key.TargetPercentage))
             .OrderBy(item => item.RuleId).ToList();
     }
 
@@ -525,9 +573,50 @@ public sealed class PointsService
             {
                 int units = GetDailyStatCount(database, username, rule.StatCode, date,
                     completingSection: section);
-                return new ChecklistRulePreview(rule, units,
-                    checked(units * rule.PointsPerUnit));
+                int denominator = rule.RuleType == RewardRuleTypes.Ratio
+                    ? GetDailyStatCount(database, username, rule.DenominatorStatCode, date,
+                        completingSection: section) : 0;
+                var award = CalculateAward(rule, units, denominator);
+                return new ChecklistRulePreview(rule, units, award.Points,
+                    denominator, award.RatioPercent);
             }).ToList();
+        });
+        return result;
+    }
+
+    public async Task<IReadOnlyList<TodayRuleProgress>> GetTodayRuleProgressAsync(
+        ClientDatabaseService clientDatabase, string username)
+    {
+        var connection = await clientDatabase.GetConnectionAsync();
+        await EnsureUserVersionAsync(connection, username);
+        string date = DateTime.Today.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+        List<TodayRuleProgress> result = [];
+        await connection.RunInTransactionAsync(database =>
+        {
+            var rules = database.Table<RewardRule>()
+                .Where(rule => rule.Username == username && !rule.IsDeleted)
+                .ToList();
+            var awarded = database.Table<PointEvent>()
+                .Where(item => item.Username == username && item.LocalDate == date &&
+                    item.RuleId != null)
+                .ToList()
+                .GroupBy(item => item.RuleId!.Value)
+                .ToDictionary(group => group.Key, group => group.Sum(item => item.Points));
+            result = rules.OrderBy(rule => rule.SortOrder).ThenBy(rule => rule.Id)
+                .Select(rule =>
+                {
+                    int units = GetDailyStatCount(database, username, rule.StatCode, date);
+                    int denominator = rule.RuleType == RewardRuleTypes.Ratio
+                        ? GetDailyStatCount(database, username, rule.DenominatorStatCode, date) : 0;
+                    var award = CalculateAward(rule, units, denominator);
+                    string goalProgress = rule.RuleType == RewardRuleTypes.DailyGoal &&
+                        rule.TargetCount > 0
+                        ? (100m * units / rule.TargetCount).ToString(CultureInfo.InvariantCulture)
+                        : "";
+                    return new TodayRuleProgress(rule, units, denominator,
+                        award.RatioPercent, goalProgress, award.Points,
+                        awarded.GetValueOrDefault(rule.Id));
+                }).ToList();
         });
         return result;
     }
@@ -544,6 +633,11 @@ public sealed class PointsService
                 username, date, RewardTriggerCodes.Live, completionStat);
             database.Execute("DELETE FROM stat_occurrences WHERE Username = ? AND LocalDate = ? AND StatCode = ?",
                 username, date, completionStat);
+            foreach (var rule in EnsureRewardRules(database, username).Where(rule =>
+                !rule.IsDeleted && rule.IsEnabled && rule.TriggerCode == RewardTriggerCodes.Live &&
+                rule.RuleType != RewardRuleTypes.PerUnit &&
+                (rule.StatCode == completionStat || rule.DenominatorStatCode == completionStat)))
+                ReconcileDailyAward(database, username, rule, date, DateTime.UtcNow);
             return;
         }
 
@@ -556,28 +650,125 @@ public sealed class PointsService
             .Where(rule => !rule.IsDeleted && rule.IsEnabled &&
                 rule.TriggerCode == RewardTriggerCodes.Checklist &&
                 rule.ChecklistSection == section).ToList();
-        database.Execute("DELETE FROM point_events WHERE Username = ? AND LocalDate = ? AND TriggerCode = ? AND ChecklistSection = ?",
-            username, date, RewardTriggerCodes.Checklist, section);
+        var activeIds = rules.Select(rule => rule.Id).ToHashSet();
+        foreach (var old in database.Table<PointEvent>().Where(item =>
+            item.Username == username && item.LocalDate == date &&
+            item.TriggerCode == RewardTriggerCodes.Checklist &&
+            item.ChecklistSection == section).ToList())
+            if (old.RuleId == null || !activeIds.Contains(old.RuleId.Value))
+                database.Delete(old);
         foreach (var rule in rules)
         {
             int units = GetDailyStatCount(database, username, rule.StatCode, date);
-            database.Insert(new PointEvent
-            {
-                Username = username, ActionCode = rule.StatCode, StatCode = rule.StatCode,
-                OccurredAt = DateTime.UtcNow, LocalDate = date, VersionId = 0,
-                RuleId = rule.Id, Units = units, PointsPerUnit = rule.PointsPerUnit,
-                Points = checked(units * rule.PointsPerUnit),
-                TriggerCode = RewardTriggerCodes.Checklist, ChecklistSection = section
-            });
+            int denominator = rule.RuleType == RewardRuleTypes.Ratio
+                ? GetDailyStatCount(database, username, rule.DenominatorStatCode, date) : 0;
+            UpsertDailyAward(database, username, rule, date, DateTime.UtcNow, units, denominator);
         }
     }
 
-    private static void ValidateRule(string statCode, string triggerCode, string section)
+    private static int ReconcileDailyAward(SQLiteConnection database, string username,
+        RewardRule rule, string date, DateTime utc)
     {
-        if (!RewardStatCodes.Available.Contains(statCode) ||
-            (triggerCode != RewardTriggerCodes.Live && triggerCode != RewardTriggerCodes.Checklist) ||
-            (triggerCode == RewardTriggerCodes.Checklist &&
-                section is not (ShiftChecklistSections.Start or ShiftChecklistSections.End)))
+        int units = GetDailyStatCount(database, username, rule.StatCode, date);
+        int denominator = rule.RuleType == RewardRuleTypes.Ratio
+            ? GetDailyStatCount(database, username, rule.DenominatorStatCode, date) : 0;
+        return UpsertDailyAward(database, username, rule, date, utc, units, denominator);
+    }
+
+    private static int UpsertDailyAward(SQLiteConnection database, string username,
+        RewardRule rule, string date, DateTime utc, int units, int denominator)
+    {
+        var award = CalculateAward(rule, units, denominator);
+        var existing = database.Table<PointEvent>().FirstOrDefault(item =>
+            item.Username == username && item.RuleId == rule.Id && item.LocalDate == date &&
+            (item.TriggerCode == RewardTriggerCodes.Checklist ||
+                item.RuleType == RewardRuleTypes.PercentOfStat ||
+                item.RuleType == RewardRuleTypes.Ratio ||
+                item.RuleType == RewardRuleTypes.DailyGoal));
+        int prior = existing?.Points ?? 0;
+        var pointEvent = existing ?? new PointEvent
+        {
+            Username = username, RuleId = rule.Id, LocalDate = date, VersionId = 0
+        };
+        pointEvent.ActionCode = rule.StatCode;
+        pointEvent.StatCode = rule.StatCode;
+        pointEvent.OccurredAt = utc;
+        pointEvent.Units = units;
+        pointEvent.PointsPerUnit = rule.PointsPerUnit;
+        pointEvent.Points = award.Points;
+        pointEvent.TriggerCode = rule.TriggerCode;
+        pointEvent.ChecklistSection = rule.ChecklistSection;
+        pointEvent.RuleType = rule.RuleType;
+        pointEvent.DenominatorStatCode = rule.DenominatorStatCode;
+        pointEvent.NumeratorCount = units;
+        pointEvent.DenominatorCount = denominator;
+        pointEvent.RatioPercent = award.RatioPercent;
+        pointEvent.TargetCount = rule.TargetCount;
+        pointEvent.Percentage = rule.Percentage;
+        pointEvent.PointsPerPercentagePoint = rule.PointsPerPercentagePoint;
+        pointEvent.MinimumPercentage = rule.MinimumPercentage;
+        pointEvent.FlatBonus = rule.FlatBonus;
+        pointEvent.TargetPercentage = rule.TargetPercentage;
+        pointEvent.GoalPoints = rule.GoalPoints;
+        if (existing == null) database.Insert(pointEvent);
+        else database.Update(pointEvent);
+        return checked(pointEvent.Points - prior);
+    }
+
+    private static (int Points, string RatioPercent) CalculateAward(
+        RewardRule rule, int units, int denominator)
+    {
+        decimal points;
+        decimal ratioPercent = denominator == 0 ? 0 : 100m * units / denominator;
+        switch (rule.RuleType)
+        {
+            case RewardRuleTypes.PercentOfStat:
+                points = units * ParseDecimal(rule.Percentage) / 100m;
+                break;
+            case RewardRuleTypes.Ratio:
+                if (denominator == 0 ||
+                    (!string.IsNullOrEmpty(rule.MinimumPercentage) &&
+                        100m * units < denominator * ParseDecimal(rule.MinimumPercentage)))
+                    points = 0;
+                else
+                    points = 100m * units * ParseDecimal(rule.PointsPerPercentagePoint) / denominator +
+                        (string.IsNullOrEmpty(rule.MinimumPercentage) ? 0 : rule.FlatBonus);
+                break;
+            case RewardRuleTypes.DailyGoal:
+                points = rule.TargetCount > 0 &&
+                    100m * units >= rule.TargetCount * ParseDecimal(rule.TargetPercentage)
+                    ? rule.GoalPoints : 0;
+                break;
+            default:
+                points = checked(units * rule.PointsPerUnit);
+                break;
+        }
+        return (checked((int)decimal.Floor(points)),
+            rule.RuleType == RewardRuleTypes.Ratio && denominator > 0
+                ? ratioPercent.ToString(CultureInfo.InvariantCulture) : "");
+    }
+
+    private static bool TryDecimal(string value, out decimal number) =>
+        decimal.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out number);
+
+    private static decimal ParseDecimal(string value) =>
+        decimal.Parse(value, NumberStyles.Float, CultureInfo.InvariantCulture);
+
+    private static void ValidateRule(RewardRule rule)
+    {
+        if (!RewardStatCodes.Available.Contains(rule.StatCode) ||
+            (rule.TriggerCode != RewardTriggerCodes.Live && rule.TriggerCode != RewardTriggerCodes.Checklist) ||
+            (rule.TriggerCode == RewardTriggerCodes.Checklist &&
+                rule.ChecklistSection is not (ShiftChecklistSections.Start or ShiftChecklistSections.End)) ||
+            rule.RuleType is not (RewardRuleTypes.PerUnit or RewardRuleTypes.PercentOfStat or
+                RewardRuleTypes.Ratio or RewardRuleTypes.DailyGoal) ||
+            (rule.RuleType == RewardRuleTypes.Ratio &&
+                (!RewardStatCodes.Available.Contains(rule.DenominatorStatCode) ||
+                    !TryDecimal(rule.PointsPerPercentagePoint, out _) ||
+                    (!string.IsNullOrEmpty(rule.MinimumPercentage) && !TryDecimal(rule.MinimumPercentage, out _)))) ||
+            (rule.RuleType == RewardRuleTypes.PercentOfStat && !TryDecimal(rule.Percentage, out _)) ||
+            (rule.RuleType == RewardRuleTypes.DailyGoal &&
+                (rule.TargetCount <= 0 || !TryDecimal(rule.TargetPercentage, out _))))
             throw new InvalidOperationException(AppStrings.RewardRuleInvalid);
     }
 

@@ -447,9 +447,17 @@ public class ShiftChecklistSectionPage : LocalizedContentPage
         foreach (var preview in _rewardPreview)
             _rewards.Children.Add(new Label
             {
-                Text = AppStrings.RewardAwardLine(
-                    AppStrings.RewardStatName(preview.Rule.StatCode),
-                    preview.Units, preview.Points),
+                Text = preview.Rule.RuleType == RewardRuleTypes.PerUnit
+                    ? AppStrings.RewardAwardLine(
+                        AppStrings.RewardStatName(preview.Rule.StatCode),
+                        preview.Units, preview.Rule.PointsPerUnit, preview.Points)
+                    : AppStrings.RewardDailyAwardDetails(preview.Rule.RuleType,
+                        AppStrings.RewardStatName(preview.Rule.StatCode), preview.Units,
+                        AppStrings.RewardStatName(preview.Rule.DenominatorStatCode),
+                        preview.DenominatorCount, preview.RatioPercent,
+                        preview.Rule.TargetCount, preview.Points,
+                        preview.Rule.Percentage, preview.Rule.PointsPerPercentagePoint,
+                        preview.Rule.TargetPercentage),
                 TextColor = Color.FromArgb("#90CAF9")
             });
     }

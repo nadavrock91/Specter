@@ -216,8 +216,25 @@ public class ClientDatabaseService
                         conn.Execute("ALTER TABLE point_events ADD COLUMN TriggerCode TEXT NOT NULL DEFAULT 'live'");
                     if (!pointColumns.Any(c => c.Name == nameof(PointEvent.ChecklistSection)))
                         conn.Execute("ALTER TABLE point_events ADD COLUMN ChecklistSection TEXT NOT NULL DEFAULT ''");
+                    foreach (var column in new[] { "RuleType", "DenominatorStatCode", "RatioPercent", "Percentage", "PointsPerPercentagePoint", "MinimumPercentage", "TargetPercentage" })
+                        if (!pointColumns.Any(c => c.Name == column))
+                            conn.Execute($"ALTER TABLE point_events ADD COLUMN {column} TEXT NOT NULL DEFAULT ''");
+                    foreach (var column in new[] { "NumeratorCount", "DenominatorCount", "TargetCount", "FlatBonus", "GoalPoints" })
+                        if (!pointColumns.Any(c => c.Name == column))
+                            conn.Execute($"ALTER TABLE point_events ADD COLUMN {column} INTEGER NOT NULL DEFAULT 0");
                 }
                 conn.CreateTable<PointEvent>();
+                var rewardColumns = conn.GetTableInfo("reward_rules");
+                if (rewardColumns.Count > 0)
+                {
+                    foreach (var column in new[] { "RuleType", "DenominatorStatCode", "Percentage", "PointsPerPercentagePoint", "MinimumPercentage", "TargetPercentage" })
+                        if (!rewardColumns.Any(c => c.Name == column))
+                            conn.Execute($"ALTER TABLE reward_rules ADD COLUMN {column} TEXT NOT NULL DEFAULT ''");
+                    foreach (var column in new[] { "FlatBonus", "TargetCount", "GoalPoints" })
+                        if (!rewardColumns.Any(c => c.Name == column))
+                            conn.Execute($"ALTER TABLE reward_rules ADD COLUMN {column} INTEGER NOT NULL DEFAULT 0");
+                    conn.Execute("UPDATE reward_rules SET RuleType = 'per_unit' WHERE RuleType = ''");
+                }
                 conn.CreateTable<RewardRule>();
                 var occurrenceColumns = conn.GetTableInfo("stat_occurrences");
                 if (occurrenceColumns.Count > 0)
@@ -234,6 +251,7 @@ public class ClientDatabaseService
                 conn.Execute("CREATE INDEX IF NOT EXISTS IX_stat_occurrences_user_stat_date ON stat_occurrences (Username, StatCode, LocalDate)");
                 conn.Execute("CREATE INDEX IF NOT EXISTS IX_reward_rules_user_order ON reward_rules (Username, SortOrder)");
                 conn.Execute("CREATE UNIQUE INDEX IF NOT EXISTS IX_point_events_checklist_award ON point_events (RuleId, LocalDate) WHERE TriggerCode = 'checklist' AND RuleId IS NOT NULL");
+                conn.Execute("CREATE UNIQUE INDEX IF NOT EXISTS IX_point_events_daily_rule_award ON point_events (RuleId, LocalDate) WHERE RuleType IN ('percent_of_stat', 'ratio', 'daily_goal') AND RuleId IS NOT NULL");
                 int legacyUpdated = conn.Execute("UPDATE point_events SET StatCode = ActionCode, Units = 1, PointsPerUnit = Points, TriggerCode = 'live' WHERE RuleId IS NULL AND StatCode = ''");
                 int legacyCalls = conn.Execute("INSERT OR IGNORE INTO stat_occurrences (Username, StatCode, ClientId, OccurredAt, LocalDate, LegacyPointEventId) SELECT Username, 'call_attempt', ClientId, OccurredAt, LocalDate, Id FROM point_events WHERE ActionCode = 'call_attempt' AND RuleId IS NULL");
                 conn.CreateTable<ToolbarItemSetting>();

@@ -1,4 +1,5 @@
 using System;
+using System.Globalization;
 
 namespace Specter.Services;
 
@@ -9,26 +10,137 @@ public static class AppStrings
     public static string RewardRules => Language == AppLanguage.English ? "Reward rules" : "כללי תגמול";
     public static string RewardAddRule => Language == AppLanguage.English ? "Add rule" : "הוסף כלל";
     public static string RewardTodayBreakdown => Language == AppLanguage.English ? "Today's points by rule" : "נקודות היום לפי כלל";
+    public static string RewardTodayProgress => Language == AppLanguage.English ? "Today's rule values and progress" : "ערכי הכללים וההתקדמות היום";
     public static string RewardNoRules => Language == AppLanguage.English ? "No rules yet" : "אין כללים עדיין";
     public static string RewardChooseStat => Language == AppLanguage.English ? "Choose a tracked stat" : "בחר נתון שנמדד";
     public static string RewardChooseTrigger => Language == AppLanguage.English ? "Choose when to award points" : "בחר מתי להעניק נקודות";
     public static string RewardChooseChecklist => Language == AppLanguage.English ? "Choose a checklist" : "בחר רשימת בדיקה";
     public static string RewardPointsPerUnit => Language == AppLanguage.English ? "Points per unit (whole number)" : "נקודות ליחידה (מספר שלם)";
+    public static string RewardChooseType => Language == AppLanguage.English ? "Choose rule type" : "בחר סוג כלל";
+    public static string RewardTypePerUnit => Language == AppLanguage.English ? "Points per unit" : "נקודות ליחידה";
+    public static string RewardTypePercent => Language == AppLanguage.English ? "Percent of a stat" : "אחוז מנתון";
+    public static string RewardTypeRatio => Language == AppLanguage.English ? "Ratio between two stats" : "יחס בין שני נתונים";
+    public static string RewardTypeGoal => Language == AppLanguage.English ? "Daily goal" : "יעד יומי";
+    public static string RewardChooseNumerator => Language == AppLanguage.English ? "Choose numerator stat" : "בחר נתון מונה";
+    public static string RewardChooseDenominator => Language == AppLanguage.English ? "Choose denominator stat" : "בחר נתון מכנה";
+    public static string RewardPercentage => Language == AppLanguage.English ? "Percentage of stat" : "אחוז מהנתון";
+    public static string RewardPointsPerPercentagePoint => Language == AppLanguage.English ? "Points per percentage point" : "נקודות לכל נקודת אחוז";
+    public static string RewardMinimumPercentage => Language == AppLanguage.English ? "Minimum percentage (optional)" : "אחוז מינימלי (רשות)";
+    public static string RewardFlatBonus => Language == AppLanguage.English ? "Bonus when minimum is reached (whole points)" : "בונוס בהגעה למינימום (נקודות שלמות)";
+    public static string RewardDailyTarget => Language == AppLanguage.English ? "Daily target count" : "מספר יעד יומי";
+    public static string RewardGoalThreshold => Language == AppLanguage.English ? "Percentage of target to reach" : "אחוז מהיעד שיש להגיע אליו";
+    public static string RewardGoalPoints => Language == AppLanguage.English ? "Points when reached (whole number)" : "נקודות בהגעה ליעד (מספר שלם)";
+    public static string RewardNumberInvalid => Language == AppLanguage.English ? "Enter a valid number." : "יש להזין מספר תקין.";
+    public static string RewardTargetInvalid => Language == AppLanguage.English ? "Enter a target count greater than zero." : "יש להזין יעד גדול מאפס.";
+    public static string RewardTypeName(string code) => code switch
+    {
+        "percent_of_stat" => RewardTypePercent,
+        "ratio" => RewardTypeRatio,
+        "daily_goal" => RewardTypeGoal,
+        _ => RewardTypePerUnit
+    };
+    public static string RewardRuleDetails(string type, string stat, string denominator,
+        string percentage, string rate, string minimum, int bonus, int target, int goalPoints, int perUnit)
+    {
+        if (Language == AppLanguage.English)
+            return type switch
+            {
+                "percent_of_stat" => $"{stat}: {percentage}% of today's count",
+                "ratio" => $"{stat} / {denominator}: {RewardPointsRate(rate)}" +
+                    (minimum.Length == 0 ? "" : $" at least {minimum}%" + (bonus == 0 ? "" : $", bonus {RewardPointsTotal(bonus)}")),
+                "daily_goal" => $"{stat}: {RewardPointsTotal(goalPoints)} at {percentage}% of {target}",
+                _ => $"{stat}: {RewardPointsEach(perUnit)}"
+            };
+        return type switch
+        {
+            "percent_of_stat" => $"{stat}: {percentage}% מהכמות היומית",
+            "ratio" => $"{stat} / {denominator}: {RewardPointsRate(rate)}" +
+                (minimum.Length == 0 ? "" : $" לפחות {minimum}%" + (bonus == 0 ? "" : $", בונוס {RewardPointsTotal(bonus)}")),
+            "daily_goal" => $"{stat}: {RewardPointsTotal(goalPoints)} ב-{percentage}% מתוך {target}",
+            _ => $"{stat}: {RewardPointsEach(perUnit)}"
+        };
+    }
+    public static string RewardPointsEach(int points) => Language == AppLanguage.English
+        ? $"{points} {(points == 1 ? "point" : "points")} each"
+        : points == 1 ? "נקודה אחת ליחידה" : $"{points} נקודות ליחידה";
+    public static string RewardPointsTotal(int points) => Language == AppLanguage.English
+        ? $"{points} {(points == 1 ? "point" : "points")}"
+        : points == 1 ? "נקודה אחת" : $"{points} נקודות";
+    public static string RewardPointsRate(string rate)
+    {
+        bool singular = decimal.TryParse(rate, NumberStyles.Float,
+            CultureInfo.InvariantCulture, out var value) && value == 1;
+        return Language == AppLanguage.English
+            ? $"{rate} {(singular ? "point" : "points")} per %"
+            : singular ? "נקודה אחת לכל אחוז" : $"{rate} נקודות לכל אחוז";
+    }
+    public static string RewardDisabledProgress(string line) =>
+        $"{line} · {RewardDisabled}";
+    public static string RewardRuleWithStatus(string details, string trigger, bool enabled) =>
+        $"{details} · {trigger} · {(enabled ? RewardEnabled : RewardDisabled)}";
+    public static string RewardDailyAwardDetails(string type, string stat, int numerator,
+        string denominator, int denominatorCount, string ratio, int target, int points,
+        string percentage, string rate, string targetPercentage) =>
+        Language == AppLanguage.English
+            ? type switch
+            {
+                "percent_of_stat" => $"{stat}: {numerator} × {percentage}% = {RewardPointsTotal(points)}",
+                "ratio" => $"{stat} {numerator} / {denominator} {denominatorCount} = {RewardRatioDisplay(ratio)}% × {RewardPointsRate(rate)} = {RewardPointsTotal(points)}",
+                "daily_goal" => $"{stat}: {numerator}/{target} ({RewardTargetProgress(numerator, target)}%; goal {targetPercentage}%) = {RewardPointsTotal(points)}",
+                _ => $"{stat} {numerator}: {RewardPointsTotal(points)}"
+            }
+            : type switch
+            {
+                "percent_of_stat" => $"{stat}: {numerator} × {percentage}% = {RewardPointsTotal(points)}",
+                "ratio" => $"{stat} {numerator} / {denominator} {denominatorCount} = {RewardRatioDisplay(ratio)}% × {RewardPointsRate(rate)} = {RewardPointsTotal(points)}",
+                "daily_goal" => $"{stat}: {numerator}/{target} ({RewardTargetProgress(numerator, target)}%; יעד {targetPercentage}%) = {RewardPointsTotal(points)}",
+                _ => $"{stat} {numerator}: {RewardPointsTotal(points)}"
+            };
+    private static string RewardTargetProgress(int count, int target) => target > 0
+        ? (100m * count / target).ToString("0.##", CultureInfo.InvariantCulture) : "0";
+    private static string RewardRatioDisplay(string ratio) =>
+        decimal.TryParse(ratio, NumberStyles.Float, CultureInfo.InvariantCulture, out var value)
+            ? value.ToString("0.##", CultureInfo.InvariantCulture) : "0";
+    public static string RewardTodayProgressLine(string type, string stat, int units,
+        string denominator, int denominatorCount, string ratioPercent,
+        int targetCount, string goalProgressPercent, string thresholdPercent,
+        string percentage, string rate, int pointsPerUnit,
+        int calculatedPoints, int awardedPoints, string trigger)
+    {
+        string value = Language == AppLanguage.English
+            ? type switch
+            {
+                "percent_of_stat" => $"{stat}: {units} × {percentage}%",
+                "ratio" => $"{stat} {units} / {denominator} {denominatorCount} = {RewardRatioDisplay(ratioPercent)}% × {rate} points/%",
+                "daily_goal" => $"{stat}: {units}/{targetCount} ({RewardRatioDisplay(goalProgressPercent)}%; goal {thresholdPercent}%)",
+                _ => $"{stat}: {units} × {pointsPerUnit}"
+            }
+            : type switch
+            {
+                "percent_of_stat" => $"{stat}: {units} × {percentage}%",
+                "ratio" => $"{stat} {units} / {denominator} {denominatorCount} = {RewardRatioDisplay(ratioPercent)}% × {rate} נקודות לאחוז",
+                "daily_goal" => $"{stat}: {units}/{targetCount} ({RewardRatioDisplay(goalProgressPercent)}%; יעד {thresholdPercent}%)",
+                _ => $"{stat}: {units} × {pointsPerUnit}"
+            };
+        string result = Language == AppLanguage.English
+            ? $"{value} · {(trigger == "checklist" ? "would award" : "calculated")} {RewardPointsTotal(calculatedPoints)} · awarded {RewardPointsTotal(awardedPoints)}"
+            : $"{value} · {(trigger == "checklist" ? "יעניק" : "חושב")} {RewardPointsTotal(calculatedPoints)} · הוענקו {RewardPointsTotal(awardedPoints)}";
+        return result;
+    }
     public static string RewardEnabled => Language == AppLanguage.English ? "Enabled" : "פעיל";
     public static string RewardDisabled => Language == AppLanguage.English ? "Disabled" : "כבוי";
     public static string RewardDeleteRule => Language == AppLanguage.English ? "Delete rule? Past awards stay unchanged." : "למחוק את הכלל? התגמולים הקודמים לא ישתנו.";
     public static string RewardRuleMissing => Language == AppLanguage.English ? "The reward rule no longer exists." : "כלל התגמול כבר לא קיים.";
-    public static string RewardRuleInvalid => Language == AppLanguage.English ? "Choose a valid stat, trigger, and checklist." : "בחר נתון, תנאי ורשימת בדיקה תקינים.";
+    public static string RewardRuleInvalid => Language == AppLanguage.English ? "Choose valid rule values, stats, trigger, and checklist." : "יש לבחור ערכי כלל, נתונים, תנאי ורשימת בדיקה תקינים.";
     public static string RewardServiceUnavailable => Language == AppLanguage.English ? "Points service is unavailable." : "שירות הנקודות אינו זמין.";
     public static string RewardLive => Language == AppLanguage.English ? "Live" : "מיידי";
     public static string RewardOnChecklist => Language == AppLanguage.English ? "On checklist completion" : "בהשלמת רשימת בדיקה";
     public static string RewardChecklistPreview => Language == AppLanguage.English ? "Points when this checklist is complete today" : "נקודות כשהרשימה הזו מושלמת היום";
     public static string RewardNoChecklistRules => Language == AppLanguage.English ? "No reward rules linked to this checklist" : "אין כללי תגמול המקושרים לרשימה הזו";
-    public static string RewardRuleLine(string stat, int points, string trigger, bool enabled) => Language == AppLanguage.English
-        ? $"{stat}: {points} points each · {trigger} · {(enabled ? RewardEnabled : RewardDisabled)}"
-        : $"{stat}: {points} נקודות ליחידה · {trigger} · {(enabled ? RewardEnabled : RewardDisabled)}";
-    public static string RewardAwardLine(string stat, int units, int points) => Language == AppLanguage.English
-        ? $"{stat}: {units} × {points} points" : $"{stat}: {units} × {points} נקודות";
+    public static string RewardRuleLine(string stat, int points, string trigger, bool enabled) =>
+        RewardRuleWithStatus($"{stat}: {RewardPointsEach(points)}", trigger, enabled);
+    public static string RewardAwardLine(string stat, int units, int pointsPerUnit, int totalPoints) =>
+        $"{stat}: {units} × {pointsPerUnit} = {RewardPointsTotal(totalPoints)}";
     public static string RewardStatName(string code) => code switch
     {
         "call_attempt" => Language == AppLanguage.English ? "Call attempts" : "ניסיונות שיחה",
