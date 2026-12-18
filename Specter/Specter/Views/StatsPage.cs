@@ -32,17 +32,14 @@ public class StatsPage : LocalizedContentPage
     protected override async void OnAppearing()
     {
         base.OnAppearing();
-        var archivedClients = await _clientDb.GetArchivedClientsAsync(_username);
-        _clients = archivedClients.Where(client =>
-            !string.IsNullOrEmpty(client.ArchiveOutcome)).ToList();
+        _clients = await _clientDb.GetArchivedClientsAsync(_username);
         RenderStats(_clients);
     }
 
     internal override async Task RefreshAfterSyncAsync()
     {
         await base.RefreshAfterSyncAsync();
-        var archived = await _clientDb.GetArchivedClientsAsync(_username);
-        _clients = archived.Where(client => !string.IsNullOrEmpty(client.ArchiveOutcome)).ToList();
+        _clients = await _clientDb.GetArchivedClientsAsync(_username);
         RenderStats(_clients);
     }
 
@@ -53,7 +50,11 @@ public class StatsPage : LocalizedContentPage
 
         int total = clients.Count;
         var decidedClients = clients.Where(client =>
-            client.ArchiveOutcome != ArchiveOutcomeValues.AutoNoContact).ToList();
+        {
+            string outcome = AppStrings.NormalizeArchiveOutcome(client.ArchiveOutcome);
+            return outcome != ArchiveOutcomeValues.AutoNoContact &&
+                outcome != ArchiveOutcomeValues.Unknown;
+        }).ToList();
         int sold = decidedClients.Count(IsSold);
         int truePositives = decidedClients.Count(client => IsPredictedSale(client) && IsSold(client));
         int falsePositives = decidedClients.Count(client => IsPredictedSale(client) && !IsSold(client));
@@ -93,7 +94,11 @@ public class StatsPage : LocalizedContentPage
             foreach (var monthGroup in monthlyGroups)
             {
                 var monthClients = monthGroup.Where(client =>
-                    client.ArchiveOutcome != ArchiveOutcomeValues.AutoNoContact).ToList();
+                {
+                    string outcome = AppStrings.NormalizeArchiveOutcome(client.ArchiveOutcome);
+                    return outcome != ArchiveOutcomeValues.AutoNoContact &&
+                        outcome != ArchiveOutcomeValues.Unknown;
+                }).ToList();
                 int monthSold = monthClients.Count(IsSold);
                 int monthNotSold = monthClients.Count - monthSold;
                 var monthDate = new DateTime(

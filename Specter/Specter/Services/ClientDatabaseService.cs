@@ -23,6 +23,7 @@ public static class ArchiveOutcomeValues
     public const string NotALead = "not_a_lead";
     public const string SoldByAnother = "sold_by_another";
     public const string AutoNoContact = "auto_no_contact";
+    public const string Unknown = "unknown";
 }
 
 public sealed record ArchiveLeadChange(
@@ -219,8 +220,7 @@ public class ClientDatabaseService
                 conn.CreateTable<PointEvent>();
                 conn.CreateTable<RewardRule>();
                 var occurrenceColumns = conn.GetTableInfo("stat_occurrences");
-                bool newOccurrenceTable = occurrenceColumns.Count == 0;
-                if (!newOccurrenceTable)
+                if (occurrenceColumns.Count > 0)
                 {
                     if (!occurrenceColumns.Any(c => c.Name == nameof(StatOccurrence.SourceKind)))
                         conn.Execute("ALTER TABLE stat_occurrences ADD COLUMN SourceKind TEXT NOT NULL DEFAULT ''");
@@ -228,6 +228,7 @@ public class ClientDatabaseService
                         conn.Execute("ALTER TABLE stat_occurrences ADD COLUMN SourceId INTEGER");
                 }
                 conn.CreateTable<StatOccurrence>();
+                conn.Execute("CREATE TABLE IF NOT EXISTS reward_stat_backfill_state (Id INTEGER PRIMARY KEY, CompletedAt TEXT NOT NULL)");
                 conn.Execute("CREATE UNIQUE INDEX IF NOT EXISTS IX_stat_occurrences_legacy_event ON stat_occurrences (LegacyPointEventId) WHERE LegacyPointEventId IS NOT NULL");
                 conn.Execute("CREATE UNIQUE INDEX IF NOT EXISTS IX_stat_occurrences_source ON stat_occurrences (SourceKind, SourceId) WHERE SourceKind <> '' AND SourceId IS NOT NULL");
                 conn.Execute("CREATE INDEX IF NOT EXISTS IX_stat_occurrences_user_stat_date ON stat_occurrences (Username, StatCode, LocalDate)");
@@ -243,11 +244,28 @@ public class ClientDatabaseService
                 conn.CreateTable<Client>();
                 conn.Execute(
                     "UPDATE clients SET LastCalledDate = CreatedAt WHERE LastCalledDate IS NULL AND CreatedAt IS NOT NULL");
-                int backfilledStats = newOccurrenceTable ? BackfillRewardStatOccurrences(conn) : 0;
                 SyncChangeTracker.Install(conn);
-                if (legacyUpdated + legacyCalls + backfilledStats > 0)
+                if (legacyUpdated + legacyCalls > 0)
                     conn.Execute("UPDATE sync_change_marker SET ChangeCounter = ChangeCounter + 1 WHERE Id = 1");
             });
+            try
+            {
+                await _db.RunInTransactionAsync(conn =>
+                {
+                    int completed = conn.ExecuteScalar<int>(
+                        "SELECT COUNT(*) FROM reward_stat_backfill_state WHERE Id = 1");
+                    if (completed > 0) return;
+                    BackfillRewardStatOccurrences(conn);
+                    conn.Execute("INSERT INTO reward_stat_backfill_state (Id, CompletedAt) VALUES (1, ?)",
+                        DateTime.UtcNow);
+                });
+            }
+            catch (Exception backfillException)
+            {
+                System.Diagnostics.Debug.WriteLine(
+                    $"[Database.RewardStatBackfill] specter_clients.db: " +
+                    $"{backfillException.GetType().FullName}: {backfillException.Message}");
+            }
             _isInitialized = true;
         }
         catch (Exception exception)
@@ -288,12 +306,11 @@ public class ClientDatabaseService
 
     private static int BackfillRewardStatOccurrences(SQLiteConnection database)
     {
-        int count = 0;
+        var candidates = new List<StatOccurrence>();
         void Add(string username, string statCode, int? clientId, DateTime? occurredAt,
             string sourceKind, int sourceId, string? date = null)
         {
-            if (statCode.Length == 0) return;
-            count += database.Insert(new StatOccurrence
+            candidates.Add(new StatOccurrence
             {
                 Username = username, StatCode = statCode, ClientId = clientId,
                 OccurredAt = occurredAt,
@@ -306,10 +323,10 @@ public class ClientDatabaseService
         {
             Add(client.Username, RewardStatCodes.LeadAdded, client.Id,
                 client.CreatedAt, "client_created", client.Id);
-            if (client.IsArchived && client.ArchivedAt.HasValue)
-                Add(client.Username, RewardStatCodes.ForArchiveOutcome(
-                        AppStrings.GetArchiveOutcomeValue(client.ArchiveOutcome)),
-                    client.Id, client.ArchivedAt.Value, "client_archived", client.Id);
+            if (client.IsArchived)
+                Add(client.Username, RewardStatCodes.ForArchiveOutcome(client.ArchiveOutcome),
+                    client.Id, client.ArchivedAt, "client_archived", client.Id,
+                    client.ArchivedAt.HasValue ? null : "");
         }
         var calls = database.Table<ObjectionCall>().ToList()
             .ToDictionary(call => call.Id);
@@ -335,6 +352,17 @@ public class ClientDatabaseService
             Add(completion.Username, RewardStatCodes.ForChecklistSection(completion.Section),
                 null, null, "checklist_completion", completion.Id,
                 completion.LocalDate);
+        int count = 0;
+        foreach (var group in candidates.GroupBy(item =>
+            (item.Username, item.StatCode, item.LocalDate)))
+        {
+            int existing = database.ExecuteScalar<int>(
+                "SELECT COUNT(*) FROM stat_occurrences WHERE Username = ? AND StatCode = ? AND LocalDate = ?",
+                group.Key.Username, group.Key.StatCode, group.Key.LocalDate);
+            int needed = Math.Max(0, group.Count() - existing);
+            foreach (var candidate in group.Take(needed))
+                count += database.Insert(candidate, "OR IGNORE");
+        }
         return count;
     }
 
@@ -834,9 +862,8 @@ public class ClientDatabaseService
         if (updated != 1)
             throw new InvalidOperationException("The client no longer exists or is archived.");
         string statCode = RewardStatCodes.ForArchiveOutcome(change.Outcome);
-        if (statCode.Length > 0)
-            _points.RecordStat(database, change.Client.Username, statCode,
-                change.Client.Id, changedAt);
+        _points.RecordStat(database, change.Client.Username, statCode,
+            change.Client.Id, changedAt);
     }
 
     public async Task PostponeLeadsAsync(IReadOnlyList<PostponeLeadChange> changes)

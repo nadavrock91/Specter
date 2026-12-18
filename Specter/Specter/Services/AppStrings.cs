@@ -38,6 +38,7 @@ public static class AppStrings
         "archived_not_a_lead" => Language == AppLanguage.English ? "Archived: not a lead" : "ארכיון: לא ליד",
         "archived_sold_by_another" => Language == AppLanguage.English ? "Archived: sold by another" : "ארכיון: נמכר בידי אחר",
         "archived_auto_no_contact" => Language == AppLanguage.English ? "Archived: no contact" : "ארכיון: ללא קשר",
+        "archived_unknown" => Language == AppLanguage.English ? "Archived: unknown outcome" : "ארכיון: תוצאה לא ידועה",
         "objection_call" => Language == AppLanguage.English ? "Objection calls" : "שיחות התנגדות",
         "objection_logged" => Language == AppLanguage.English ? "Objections logged" : "התנגדויות שנרשמו",
         "response_worked" => Language == AppLanguage.English ? "Responses that worked" : "תגובות שהצליחו",
@@ -752,7 +753,9 @@ public static class AppStrings
     public static string ArchiveOutcomeNotALead  => Language == AppLanguage.English ? ArchiveOutcomeNotALeadEnglish : ArchiveOutcomeNotALeadHebrew;
     public static string ArchiveOutcomeSoldByAnother =>
         Language == AppLanguage.English ? ArchiveOutcomeSoldByAnotherEnglish : ArchiveOutcomeSoldByAnotherHebrew;
-    public static string GetArchiveOutcomeValue(string outcome) => outcome switch
+    public static string ArchiveOutcomeUnknown => Language == AppLanguage.English
+        ? "Unknown archive outcome" : "תוצאת ארכוב לא ידועה";
+    public static string NormalizeArchiveOutcome(string? outcome) => outcome switch
     {
         ArchiveOutcomeSoldEnglish or ArchiveOutcomeSoldHebrew or ArchiveOutcomeValues.Sold =>
             ArchiveOutcomeValues.Sold,
@@ -762,25 +765,23 @@ public static class AppStrings
             ArchiveOutcomeValues.NotALead,
         ArchiveOutcomeSoldByAnotherEnglish or ArchiveOutcomeSoldByAnotherHebrew or ArchiveOutcomeValues.SoldByAnother =>
             ArchiveOutcomeValues.SoldByAnother,
-        _ => throw new ArgumentOutOfRangeException(nameof(outcome))
+        ArchiveOutcomeValues.AutoNoContact => ArchiveOutcomeValues.AutoNoContact,
+        _ => ArchiveOutcomeValues.Unknown
     };
-    public static string GetArchiveOutcomeDisplay(string? outcome) => outcome switch
+    public static string GetArchiveOutcomeValue(string? outcome) => NormalizeArchiveOutcome(outcome);
+    public static string GetArchiveOutcomeDisplay(string? outcome) => NormalizeArchiveOutcome(outcome) switch
     {
         ArchiveOutcomeValues.AutoNoContact => AutoArchiveOutcome,
-        ArchiveOutcomeValues.Sold or ArchiveOutcomeSoldEnglish or ArchiveOutcomeSoldHebrew =>
-            ArchiveOutcomeSold,
-        ArchiveOutcomeValues.NotSold or ArchiveOutcomeNotSoldEnglish or ArchiveOutcomeNotSoldHebrew =>
-            ArchiveOutcomeNotSold,
-        ArchiveOutcomeValues.NotALead or ArchiveOutcomeNotALeadEnglish or ArchiveOutcomeNotALeadHebrew =>
-            ArchiveOutcomeNotALead,
-        ArchiveOutcomeValues.SoldByAnother or ArchiveOutcomeSoldByAnotherEnglish or ArchiveOutcomeSoldByAnotherHebrew =>
-            ArchiveOutcomeSoldByAnother,
-        _ => ""
+        ArchiveOutcomeValues.Sold => ArchiveOutcomeSold,
+        ArchiveOutcomeValues.NotSold => ArchiveOutcomeNotSold,
+        ArchiveOutcomeValues.NotALead => ArchiveOutcomeNotALead,
+        ArchiveOutcomeValues.SoldByAnother => ArchiveOutcomeSoldByAnother,
+        _ => ArchiveOutcomeUnknown
     };
     public static bool IsSoldArchiveOutcome(string? outcome) =>
-        outcome is ArchiveOutcomeValues.Sold or ArchiveOutcomeSoldEnglish or ArchiveOutcomeSoldHebrew;
+        NormalizeArchiveOutcome(outcome) == ArchiveOutcomeValues.Sold;
     public static bool IsSoldByAnotherArchiveOutcome(string? outcome) =>
-        outcome is ArchiveOutcomeValues.SoldByAnother or ArchiveOutcomeSoldByAnotherEnglish or ArchiveOutcomeSoldByAnotherHebrew;
+        NormalizeArchiveOutcome(outcome) == ArchiveOutcomeValues.SoldByAnother;
     public static string SaleConductsPrompt =>
         Language == AppLanguage.English
             ? "What contributed to this sale? (separate multiple with comma)"

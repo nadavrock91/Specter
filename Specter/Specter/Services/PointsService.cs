@@ -18,6 +18,7 @@ public static class RewardStatCodes
     public const string ArchivedNotALead = "archived_not_a_lead";
     public const string ArchivedSoldByAnother = "archived_sold_by_another";
     public const string ArchivedAutoNoContact = "archived_auto_no_contact";
+    public const string ArchivedUnknown = "archived_unknown";
     public const string ObjectionCall = "objection_call";
     public const string ObjectionLogged = "objection_logged";
     public const string ResponseWorked = "response_worked";
@@ -28,19 +29,19 @@ public static class RewardStatCodes
     public static readonly IReadOnlyList<string> Available =
     [
         CallAttempt, LeadAdded, ArchivedSold, ArchivedNotSold,
-        ArchivedNotALead, ArchivedSoldByAnother, ArchivedAutoNoContact,
+        ArchivedNotALead, ArchivedSoldByAnother, ArchivedAutoNoContact, ArchivedUnknown,
         ObjectionCall, ObjectionLogged, ResponseWorked, ResponseDidNotWork,
         ChecklistStartCompleted, ChecklistEndCompleted
     ];
 
-    public static string ForArchiveOutcome(string outcome) => outcome switch
+    public static string ForArchiveOutcome(string? outcome) => AppStrings.NormalizeArchiveOutcome(outcome) switch
     {
         ArchiveOutcomeValues.Sold => ArchivedSold,
         ArchiveOutcomeValues.NotSold => ArchivedNotSold,
         ArchiveOutcomeValues.NotALead => ArchivedNotALead,
         ArchiveOutcomeValues.SoldByAnother => ArchivedSoldByAnother,
         ArchiveOutcomeValues.AutoNoContact => ArchivedAutoNoContact,
-        _ => ""
+        _ => ArchivedUnknown
     };
 
     public static string ForChecklistSection(string section) => section switch
