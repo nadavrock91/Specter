@@ -23,6 +23,9 @@ public class SettingsPage : LocalizedContentPage
     private readonly Button _addStylePresetButton;
     private readonly VerticalStackLayout _stylePresetList;
     private readonly Label _toolbarHeading;
+    private readonly Label _buttonsDescription;
+    private readonly Button _toolbarTab;
+    private readonly Button _homeTab;
     private readonly VerticalStackLayout _toolbarList;
     private readonly Button _resetToolbarButton;
     private readonly Label _categoriesHeading;
@@ -30,6 +33,8 @@ public class SettingsPage : LocalizedContentPage
     private readonly VerticalStackLayout _categoryList;
     private List<StylePreset> _presets = new();
     private List<AppToolbarItem> _toolbarItems = new();
+    private bool _showHomeButtons;
+    private bool _isChangingButtons;
     private List<ClientCategory> _categories = new();
     private bool _isCategoryActionRunning;
     private bool _isApplyingAutoArchive;
@@ -210,7 +215,36 @@ public class SettingsPage : LocalizedContentPage
         _stylePresetList = new VerticalStackLayout { Spacing = 10 };
 
         _toolbarHeading = CreateSectionHeading();
-        _toolbarList = new VerticalStackLayout { Spacing = 8 };
+        _buttonsDescription = new Label
+        {
+            FontSize = 13,
+            TextColor = Color.FromArgb("#BBBBCC"),
+            LineBreakMode = LineBreakMode.WordWrap
+        };
+        _toolbarTab = CreateButtonPlaceTab();
+        _homeTab = CreateButtonPlaceTab();
+        _toolbarTab.Clicked += (_, _) =>
+        {
+            _showHomeButtons = false;
+            RenderToolbarOptions();
+        };
+        _homeTab.Clicked += (_, _) =>
+        {
+            _showHomeButtons = true;
+            RenderToolbarOptions();
+        };
+        var buttonPlaceTabs = new Grid
+        {
+            ColumnSpacing = 6,
+            ColumnDefinitions =
+            {
+                new ColumnDefinition(GridLength.Star),
+                new ColumnDefinition(GridLength.Star)
+            }
+        };
+        buttonPlaceTabs.Add(_toolbarTab, 0, 0);
+        buttonPlaceTabs.Add(_homeTab, 1, 0);
+        _toolbarList = new VerticalStackLayout { Spacing = 4 };
         _resetToolbarButton = new Button
         {
             BackgroundColor = Color.FromArgb("#424242"),
@@ -255,6 +289,8 @@ public class SettingsPage : LocalizedContentPage
                     calendarExpirySection,
                     autoArchiveSection,
                     _toolbarHeading,
+                    _buttonsDescription,
+                    buttonPlaceTabs,
                     _toolbarList,
                     _resetToolbarButton,
                     _categoriesHeading,
@@ -299,7 +335,8 @@ public class SettingsPage : LocalizedContentPage
         _applyAutoArchiveButton.Text = AppStrings.ApplyAutoArchiveToAllActive;
         _stylePresetsHeading.Text = AppStrings.StylePresetsHeading;
         _addStylePresetButton.Text = AppStrings.AddStylePreset;
-        _toolbarHeading.Text = AppStrings.ToolbarSettingsHeading;
+        _toolbarHeading.Text = AppStrings.ButtonsSettingsHeading;
+        _buttonsDescription.Text = AppStrings.ButtonsSettingsDescription;
         _resetToolbarButton.Text = AppStrings.ResetToDefault;
         _categoriesHeading.Text = AppStrings.CategoriesSettingsHeading;
         _addCategoryButton.Text = AppStrings.AddCategory;
@@ -311,60 +348,115 @@ public class SettingsPage : LocalizedContentPage
 
     private void RenderToolbarOptions()
     {
+        _toolbarTab.Text = AppStrings.ToolbarSettingsHeading;
+        _homeTab.Text = AppStrings.HomeTitle;
+        _toolbarTab.BackgroundColor = Color.FromArgb(_showHomeButtons ? "#424252" : "#1565C0");
+        _homeTab.BackgroundColor = Color.FromArgb(_showHomeButtons ? "#1565C0" : "#424252");
         _toolbarList.Children.Clear();
-        foreach (var item in _toolbarItems.OrderBy(i => i.ToolbarOrder))
+        var sorted = _toolbarItems
+            .Where(item => !_showHomeButtons || item.Code != AppToolbarConfiguration.HomeCode)
+            .OrderBy(item => _showHomeButtons ? item.HomeOrder : item.ToolbarOrder)
+            .ToList();
+        var shown = sorted.Where(item => _showHomeButtons ? item.IsVisibleOnHome : item.IsVisible)
+            .ToList();
+        var hidden = sorted.Where(item => !(_showHomeButtons ? item.IsVisibleOnHome : item.IsVisible))
+            .ToList();
+
+        for (int index = 0; index < shown.Count; index++)
         {
-            var toolbarCheck = new CheckBox
-            {
-                IsChecked = item.IsVisible,
-                IsEnabled = item.Code != AppToolbarConfiguration.HomeCode
-            };
-            var homeCheck = new CheckBox { IsChecked = item.IsVisibleOnHome };
-            toolbarCheck.CheckedChanged += async (_, e) =>
-                await ChangeDestinationAsync(item.Code, toolbarVisible: e.Value);
-            homeCheck.CheckedChanged += async (_, e) =>
-                await ChangeDestinationAsync(item.Code, homeVisible: e.Value);
-            var toolbarUp = CreatePresetActionButton(AppStrings.MoveUp);
-            var toolbarDown = CreatePresetActionButton(AppStrings.MoveDown);
-            var homeUp = CreatePresetActionButton(AppStrings.MoveUp);
-            var homeDown = CreatePresetActionButton(AppStrings.MoveDown);
-            toolbarUp.IsEnabled = toolbarDown.IsEnabled =
-                item.Code != AppToolbarConfiguration.HomeCode;
-            toolbarUp.Clicked += async (_, _) => await MoveDestinationAsync(item.Code, false, -1);
-            toolbarDown.Clicked += async (_, _) => await MoveDestinationAsync(item.Code, false, 1);
-            homeUp.Clicked += async (_, _) => await MoveDestinationAsync(item.Code, true, -1);
-            homeDown.Clicked += async (_, _) => await MoveDestinationAsync(item.Code, true, 1);
-            _toolbarList.Children.Add(new VerticalStackLayout
-            {
-                Spacing = 2,
-                Children =
-                {
-                    new Label { Text = AppStrings.ToolbarDestination(item.Code),
-                        FontAttributes = FontAttributes.Bold, TextColor = Colors.White },
-                    new VerticalStackLayout { Spacing = 2, Children =
-                    {
-                        new HorizontalStackLayout { Spacing = 5, Children =
-                        {
-                            toolbarCheck,
-                            new Label { Text = AppStrings.ShowInToolbar, TextColor = Colors.White,
-                                VerticalTextAlignment = TextAlignment.Center }
-                        }},
-                        new HorizontalStackLayout { Spacing = 5, Children = { toolbarUp, toolbarDown } }
-                    }},
-                    new VerticalStackLayout { Spacing = 2, Children =
-                    {
-                        new HorizontalStackLayout { Spacing = 5, Children =
-                        {
-                            homeCheck,
-                            new Label { Text = AppStrings.ShowOnHome, TextColor = Colors.White,
-                                VerticalTextAlignment = TextAlignment.Center }
-                        }},
-                        new HorizontalStackLayout { Spacing = 5, Children = { homeUp, homeDown } }
-                    }}
-                }
-            });
+            var item = shown[index];
+            bool canMove = item.Code != AppToolbarConfiguration.HomeCode;
+            _toolbarList.Children.Add(CreateDestinationRow(item, hidden: false,
+                canMoveUp: canMove && index > 0 &&
+                    shown[index - 1].Code != AppToolbarConfiguration.HomeCode,
+                canMoveDown: canMove && index < shown.Count - 1));
         }
+
+        if (hidden.Count == 0) return;
+        _toolbarList.Children.Add(new BoxView
+        {
+            HeightRequest = 1,
+            Color = Color.FromArgb("#5B5B70"),
+            Margin = new Thickness(0, 8, 0, 2)
+        });
+        _toolbarList.Children.Add(new Label
+        {
+            Text = AppStrings.HiddenButtonsHeading,
+            FontSize = 13,
+            TextColor = Color.FromArgb("#AAAAAA")
+        });
+        foreach (var item in hidden)
+            _toolbarList.Children.Add(CreateDestinationRow(item, hidden: true,
+                canMoveUp: false, canMoveDown: false));
     }
+
+    private View CreateDestinationRow(AppToolbarItem item, bool hidden,
+        bool canMoveUp, bool canMoveDown)
+    {
+        var checkbox = new CheckBox
+        {
+            IsChecked = !hidden,
+            IsEnabled = item.Code != AppToolbarConfiguration.HomeCode && !_isChangingButtons,
+            WidthRequest = 38,
+            VerticalOptions = LayoutOptions.Center
+        };
+        checkbox.CheckedChanged += async (_, e) =>
+            await ChangeDestinationAsync(item.Code, e.Value);
+
+        var up = CreateDestinationArrowButton(AppStrings.MoveUp);
+        var down = CreateDestinationArrowButton(AppStrings.MoveDown);
+        up.IsEnabled = canMoveUp && !_isChangingButtons;
+        down.IsEnabled = canMoveDown && !_isChangingButtons;
+        up.IsVisible = down.IsVisible = !hidden;
+        up.Clicked += async (_, _) => await MoveDestinationAsync(item.Code, -1);
+        down.Clicked += async (_, _) => await MoveDestinationAsync(item.Code, 1);
+
+        var row = new Grid
+        {
+            ColumnSpacing = 4,
+            MinimumHeightRequest = 42,
+            ColumnDefinitions =
+            {
+                new ColumnDefinition(GridLength.Auto),
+                new ColumnDefinition(GridLength.Star),
+                new ColumnDefinition(GridLength.Auto),
+                new ColumnDefinition(GridLength.Auto)
+            }
+        };
+        row.Add(checkbox, 0, 0);
+        row.Add(new Label
+        {
+            Text = AppStrings.ToolbarDestination(item.Code),
+            TextColor = Color.FromArgb(hidden ? "#9999AA" : "#FFFFFF"),
+            LineBreakMode = LineBreakMode.TailTruncation,
+            MaxLines = 1,
+            VerticalTextAlignment = TextAlignment.Center
+        }, 1, 0);
+        row.Add(up, 2, 0);
+        row.Add(down, 3, 0);
+        return row;
+    }
+
+    private static Button CreateDestinationArrowButton(string text) => new()
+    {
+        Text = text,
+        FontSize = 16,
+        HeightRequest = 32,
+        WidthRequest = 34,
+        MinimumWidthRequest = 0,
+        Padding = new Thickness(0),
+        BackgroundColor = Color.FromArgb("#424252"),
+        TextColor = Colors.White,
+        CornerRadius = 6
+    };
+
+    private static Button CreateButtonPlaceTab() => new()
+    {
+        TextColor = Colors.White,
+        CornerRadius = 7,
+        HeightRequest = 38,
+        Padding = new Thickness(8, 0)
+    };
 
     private async Task LoadToolbarItemsAsync()
     {
@@ -372,46 +464,90 @@ public class SettingsPage : LocalizedContentPage
         RenderToolbarOptions();
     }
 
-    private async Task ChangeDestinationAsync(string code,
-        bool? toolbarVisible = null, bool? homeVisible = null)
+    private async Task ChangeDestinationAsync(string code, bool visible)
     {
+        if (_isChangingButtons) return;
         int index = _toolbarItems.FindIndex(item => item.Code == code);
         if (index < 0) return;
-        var previous = _toolbarItems[index];
-        _toolbarItems[index] = previous with
+        if (code == AppToolbarConfiguration.HomeCode && !_showHomeButtons)
+            return;
+        _isChangingButtons = true;
+        var previous = _toolbarItems.ToList();
+        var item = _toolbarItems[index];
+        bool onHome = _showHomeButtons;
+        var sorted = _toolbarItems
+            .Where(row => !onHome || row.Code != AppToolbarConfiguration.HomeCode)
+            .OrderBy(row => onHome ? row.HomeOrder : row.ToolbarOrder)
+            .ToList();
+        var shown = sorted.Where(row => onHome ? row.IsVisibleOnHome : row.IsVisible)
+            .ToList();
+        var hidden = sorted.Where(row => !(onHome ? row.IsVisibleOnHome : row.IsVisible))
+            .ToList();
+        shown.RemoveAll(row => row.Code == code);
+        hidden.RemoveAll(row => row.Code == code);
+        var updated = onHome
+            ? item with { IsVisibleOnHome = visible }
+            : item with { IsVisible = visible };
+        if (visible) shown.Add(updated);
+        else hidden.Add(updated);
+        ApplyDestinationOrder(shown.Concat(hidden), onHome);
+        try
         {
-            IsVisible = toolbarVisible ?? previous.IsVisible,
-            IsVisibleOnHome = homeVisible ?? previous.IsVisibleOnHome
-        };
-        try { await AppToolbarConfiguration.SaveAsync(_clientDb, _username, _toolbarItems); }
+            await AppToolbarConfiguration.SaveAsync(_clientDb, _username, _toolbarItems);
+        }
         catch (InvalidOperationException exception)
         {
-            _toolbarItems[index] = previous;
-            await DisplayAlert(AppStrings.ToolbarSettingsHeading, exception.Message, AppStrings.Ok);
+            _toolbarItems = previous;
+            _isChangingButtons = false;
+            RenderToolbarOptions();
+            await DisplayAlert(AppStrings.ButtonsSettingsHeading, exception.Message, AppStrings.Ok);
+            return;
         }
+        finally { _isChangingButtons = false; }
         RenderToolbarOptions();
     }
 
-    private async Task MoveDestinationAsync(string code, bool onHome, int direction)
+    private void ApplyDestinationOrder(IEnumerable<AppToolbarItem> items, bool onHome)
     {
-        var sorted = (onHome
-            ? _toolbarItems.OrderBy(item => item.HomeOrder)
-            : _toolbarItems.OrderBy(item => item.ToolbarOrder)).ToList();
-        int index = sorted.FindIndex(item => item.Code == code);
-        int target = index + direction;
-        if (index < 0 || target < 0 || target >= sorted.Count) return;
-        if (!onHome && (sorted[target].Code == AppToolbarConfiguration.HomeCode ||
-                        code == AppToolbarConfiguration.HomeCode)) return;
-        (sorted[index], sorted[target]) = (sorted[target], sorted[index]);
-        for (int position = 0; position < sorted.Count; position++)
+        int position = 0;
+        foreach (var item in items)
         {
             var updated = onHome
-                ? sorted[position] with { HomeOrder = position }
-                : sorted[position] with { ToolbarOrder = position };
-            int oldIndex = _toolbarItems.FindIndex(item => item.Code == updated.Code);
+                ? item with { HomeOrder = position++ }
+                : item with { ToolbarOrder = item.Code == AppToolbarConfiguration.HomeCode
+                    ? -1 : position++ };
+            int oldIndex = _toolbarItems.FindIndex(row => row.Code == updated.Code);
             _toolbarItems[oldIndex] = updated;
         }
-        await AppToolbarConfiguration.SaveAsync(_clientDb, _username, _toolbarItems);
+    }
+
+    private async Task MoveDestinationAsync(string code, int direction)
+    {
+        if (_isChangingButtons) return;
+        bool onHome = _showHomeButtons;
+        var shown = _toolbarItems
+            .Where(item => (onHome ? item.IsVisibleOnHome : item.IsVisible) &&
+                (!onHome || item.Code != AppToolbarConfiguration.HomeCode))
+            .OrderBy(item => onHome ? item.HomeOrder : item.ToolbarOrder)
+            .ToList();
+        int index = shown.FindIndex(item => item.Code == code);
+        int target = index + direction;
+        if (index < 0 || target < 0 || target >= shown.Count) return;
+        if (!onHome && (shown[index].Code == AppToolbarConfiguration.HomeCode ||
+                        shown[target].Code == AppToolbarConfiguration.HomeCode)) return;
+        _isChangingButtons = true;
+        (shown[index], shown[target]) = (shown[target], shown[index]);
+        var hidden = _toolbarItems
+            .Where(item => (!onHome || item.Code != AppToolbarConfiguration.HomeCode) &&
+                !(onHome ? item.IsVisibleOnHome : item.IsVisible))
+            .OrderBy(item => onHome ? item.HomeOrder : item.ToolbarOrder)
+            .ToList();
+        ApplyDestinationOrder(shown.Concat(hidden), onHome);
+        try
+        {
+            await AppToolbarConfiguration.SaveAsync(_clientDb, _username, _toolbarItems);
+        }
+        finally { _isChangingButtons = false; }
         RenderToolbarOptions();
     }
     private async Task LoadCategoriesAsync()

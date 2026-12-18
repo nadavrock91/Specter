@@ -526,6 +526,11 @@ public static class AppStrings
     public static string SettingsButton  => Language == AppLanguage.English ? "Settings"          : "הגדרות";
     public static string LeadsSettingsHeading => Language == AppLanguage.English ? "Leads"        : "לידים";
     public static string ToolbarSettingsHeading => Language == AppLanguage.English ? "Toolbar" : "סרגל כלים";
+    public static string ButtonsSettingsHeading => Language == AppLanguage.English ? "Buttons" : "כפתורים";
+    public static string ButtonsSettingsDescription => Language == AppLanguage.English
+        ? "Choose which buttons appear in the top toolbar and on the Home page, and their order."
+        : "בחרו אילו כפתורים יופיעו בסרגל הכלים העליון ובדף הבית, ובאיזה סדר.";
+    public static string HiddenButtonsHeading => Language == AppLanguage.English ? "Hidden" : "מוסתרים";
     public static string CategoriesSettingsHeading => Language == AppLanguage.English ? "Categories" : "קטגוריות";
     public static string NoCategories => Language == AppLanguage.English ? "No categories yet." : "אין עדיין קטגוריות.";
     public static string RenameCategory => Language == AppLanguage.English ? "Rename category" : "שינוי שם קטגוריה";
