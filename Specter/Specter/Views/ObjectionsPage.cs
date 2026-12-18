@@ -59,6 +59,7 @@ public class ObjectionsPage : LocalizedContentPage
     protected override async void OnAppearing()
     {
         base.OnAppearing();
+        if (!await WaitForAppearingNavigationAsync()) return;
         _categories = await _clientDb.GetCategoriesAsync(_username);
         PopulateFilter();
         await LoadSummariesAsync();
@@ -272,6 +273,7 @@ public class ObjectionDetailPage : LocalizedContentPage
     protected override async void OnAppearing()
     {
         base.OnAppearing();
+        if (!await WaitForAppearingNavigationAsync()) return;
         _effectiveness = await _clientDb.GetObjectionResponseEffectivenessAsync(
             _objection.Id, _username, _allLeadTypes, _categoryId);
         _leadTypeCounts = await _clientDb.GetObjectionLeadTypeCountsAsync(
@@ -513,6 +515,7 @@ public class ObjectionResponseHistoryPage : LocalizedContentPage
     protected override async void OnAppearing()
     {
         base.OnAppearing();
+        if (!await WaitForAppearingNavigationAsync()) return;
         _history = await _clientDb.GetObjectionResponseHistoryAsync(
             _objection.Id,
             _response?.Id,

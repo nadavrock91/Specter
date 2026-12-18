@@ -32,6 +32,7 @@ public class StatsPage : LocalizedContentPage
     protected override async void OnAppearing()
     {
         base.OnAppearing();
+        if (!await WaitForAppearingNavigationAsync()) return;
         _clients = await _clientDb.GetArchivedClientsAsync(_username);
         RenderStats(_clients);
     }

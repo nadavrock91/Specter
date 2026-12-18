@@ -71,6 +71,7 @@ public class ExpiredClientsPage : LocalizedContentPage
     protected override async void OnAppearing()
     {
         base.OnAppearing();
+        if (!await WaitForAppearingNavigationAsync()) return;
         await LoadClientsAsync();
     }
 

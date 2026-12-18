@@ -174,6 +174,7 @@ public class CalendarPage : LocalizedContentPage
     protected override async void OnAppearing()
     {
         base.OnAppearing();
+        if (!await WaitForAppearingNavigationAsync()) return;
         await LoadMonthAsync();
     }
 
@@ -394,6 +395,12 @@ public class CalendarPage : LocalizedContentPage
         protected override async void OnAppearing()
         {
             base.OnAppearing();
+            if (_isActionRunning || _selectionBar.IsActionRunning || _isClosing)
+            {
+                DiagnosticLog.Write($"Skipped Calendar day OnAppearing reload page={DiagnosticLog.PageName(this)} actionRunning={_isActionRunning || _selectionBar.IsActionRunning}");
+                return;
+            }
+            if (!await WaitForAppearingNavigationAsync()) return;
             await ReloadClientsAsync(runExpiryCheck: true);
             await AutoArchiveReviewFlow.TryOpenAsync(this, _clientDb, _username);
         }
@@ -419,15 +426,22 @@ public class CalendarPage : LocalizedContentPage
                     .OrderBy(client => client.Name)
                     .ToList();
                 _categories = await _clientDb.GetCategoriesAsync(_username);
+                if (DiagnosticNavigation.IsNavigating)
+                    DiagnosticLog.Write($"Deferred Calendar day render page={DiagnosticLog.PageName(this)}");
+                await DiagnosticNavigation.RunAfterNavigationAsync(() => Task.CompletedTask);
+                DiagnosticLog.Write($"Calendar day render running page={DiagnosticLog.PageName(this)}");
                 RenderClients();
 
-                if (closeIfEmpty &&
-                    _clients.Count == 0 &&
-                    !_isClosing &&
-                    Navigation.NavigationStack.LastOrDefault() == this)
+                if (closeIfEmpty && _clients.Count == 0 && !_isClosing)
                 {
-                    _isClosing = true;
-                    await DiagnosticNavigation.PopAsync(Navigation);
+                    if (DiagnosticNavigation.IsNavigating)
+                        DiagnosticLog.Write($"Deferred Calendar day close page={DiagnosticLog.PageName(this)}");
+                    await DiagnosticNavigation.RunAfterNavigationAsync(() => Task.CompletedTask);
+                    if (Navigation.NavigationStack.LastOrDefault() == this)
+                    {
+                        _isClosing = true;
+                        await DiagnosticNavigation.PopAsync(Navigation);
+                    }
                 }
             }
             finally

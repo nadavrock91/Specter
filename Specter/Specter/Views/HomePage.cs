@@ -445,6 +445,7 @@ public class HomePage : LocalizedContentPage
     protected override async void OnAppearing()
     {
         base.OnAppearing();
+        if (!await WaitForAppearingNavigationAsync()) return;
         if (!_isListeningForDestinations)
         {
             AppToolbarConfiguration.Changed += OnDestinationConfigurationChanged;

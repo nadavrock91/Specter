@@ -15,6 +15,8 @@ public abstract class LocalizedContentPage : ContentPage
     private AuthService? _auth;
     private bool _isWrappingContent;
     private bool _isListeningForLock;
+    private int _appearanceVersion;
+    private int _languageRefreshVersion;
 
     protected virtual bool ShowSharedToolbar => true;
 
@@ -25,23 +27,26 @@ public abstract class LocalizedContentPage : ContentPage
         HandlerChanged += HandleHandlerChanged;
     }
 
-    protected override void OnAppearing()
+    protected override async void OnAppearing()
     {
+        _appearanceVersion++;
         DiagnosticLog.Write($"OnAppearing {DiagnosticLog.PageName(this)} " +
             DiagnosticLog.StackState(Navigation));
         base.OnAppearing();
-        EnsurePageChrome();
+        EnsurePageChromeWhenIdle();
         if (_uploadLock != null && !_isListeningForLock)
         {
             _uploadLock.Changed += HandleLockChanged;
             _isListeningForLock = true;
         }
         RefreshLockVisibility();
-        ApplyLanguageAndDirection();
+        if (await WaitForAppearingNavigationAsync("language refresh"))
+            ApplyLanguageAndDirection();
     }
 
     protected override void OnDisappearing()
     {
+        _appearanceVersion++;
         DiagnosticLog.Write($"OnDisappearing {DiagnosticLog.PageName(this)} " +
             DiagnosticLog.StackState(Navigation));
         if (_uploadLock != null && _isListeningForLock)
@@ -52,11 +57,41 @@ public abstract class LocalizedContentPage : ContentPage
         base.OnDisappearing();
     }
 
+    protected async Task<bool> WaitForAppearingNavigationAsync(string work = "reload")
+    {
+        int version = _appearanceVersion;
+        if (DiagnosticNavigation.IsNavigating)
+        {
+            DiagnosticLog.Write($"Deferred {work} page={DiagnosticLog.PageName(this)}");
+            await DiagnosticNavigation.RunAfterNavigationAsync(() => Task.CompletedTask);
+            DiagnosticLog.Write($"Deferred {work} {(version == _appearanceVersion ? "running" : "skipped")} page={DiagnosticLog.PageName(this)}");
+        }
+        return version == _appearanceVersion;
+    }
+
+    private void EnsurePageChromeWhenIdle()
+    {
+        if (!DiagnosticNavigation.IsNavigating)
+        {
+            EnsurePageChrome();
+            return;
+        }
+        DiagnosticLog.Write($"Deferred chrome page={DiagnosticLog.PageName(this)}");
+        FinishDeferredChrome();
+    }
+
+    private async void FinishDeferredChrome()
+    {
+        await DiagnosticNavigation.RunAfterNavigationAsync(() => Task.CompletedTask);
+        DiagnosticLog.Write($"Deferred chrome running page={DiagnosticLog.PageName(this)}");
+        EnsurePageChrome();
+    }
+
     protected override void OnPropertyChanged(string propertyName)
     {
         base.OnPropertyChanged(propertyName);
         if (propertyName == ContentProperty.PropertyName && Handler != null && !_isWrappingContent)
-            EnsurePageChrome();
+            EnsurePageChromeWhenIdle();
     }
 
     protected abstract void ApplyLocalizedStrings();
@@ -157,7 +192,7 @@ public abstract class LocalizedContentPage : ContentPage
 
     private void HandleHandlerChanged(object? sender, EventArgs e)
     {
-        EnsurePageChrome();
+        EnsurePageChromeWhenIdle();
     }
 
     private void HandleLockChanged(bool locked) => RefreshLockVisibility();
@@ -177,8 +212,25 @@ public abstract class LocalizedContentPage : ContentPage
 
     internal void ApplyLanguageAndDirection()
     {
+        if (DiagnosticNavigation.IsNavigating)
+        {
+            int version = ++_languageRefreshVersion;
+            DiagnosticLog.Write($"Deferred render page={DiagnosticLog.PageName(this)}");
+            FinishDeferredLanguageRefresh(version);
+            return;
+        }
         AppLayout.ApplyDirection(this);
         ApplyPageAndToolbarStrings();
+    }
+
+    private async void FinishDeferredLanguageRefresh(int version)
+    {
+        await DiagnosticNavigation.RunAfterNavigationAsync(() => Task.CompletedTask);
+        if (version == _languageRefreshVersion)
+        {
+            DiagnosticLog.Write($"Deferred render running page={DiagnosticLog.PageName(this)}");
+            ApplyLanguageAndDirection();
+        }
     }
 
     internal static void ApplyLanguageAndDirectionToLivePages()

@@ -350,6 +350,7 @@ public class SettingsPage : LocalizedContentPage
     protected override async void OnAppearing()
     {
         base.OnAppearing();
+        if (!await WaitForAppearingNavigationAsync()) return;
         RefreshLeadSettings();
         await LoadToolbarItemsAsync();
         await LoadPresetsAsync();

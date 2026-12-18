@@ -111,6 +111,7 @@ public sealed class LookoutLeadPickerPage : LocalizedContentPage
     protected override async void OnAppearing()
     {
         base.OnAppearing();
+        if (!await WaitForAppearingNavigationAsync()) return;
         _clients = await _clientDb.GetLookoutPickerClientsAsync(
             _lookout.Id, _username);
         _lookoutsById = (await _clientDb.GetLookoutsAsync(_username))

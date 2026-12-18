@@ -149,6 +149,7 @@ public class LogObjectionsPage : LocalizedContentPage
     protected override async void OnAppearing()
     {
         base.OnAppearing();
+        if (!await WaitForAppearingNavigationAsync()) return;
         await LoadAsync();
     }
 

@@ -56,6 +56,7 @@ public class ShiftChecklistPage : LocalizedContentPage
     protected override async void OnAppearing()
     {
         base.OnAppearing();
+        if (!await WaitForAppearingNavigationAsync()) return;
         await LoadAsync();
     }
 
@@ -257,6 +258,7 @@ public class ShiftChecklistSectionPage : LocalizedContentPage
     protected override async void OnAppearing()
     {
         base.OnAppearing();
+        if (!await WaitForAppearingNavigationAsync()) return;
         await LoadAsync();
     }
 

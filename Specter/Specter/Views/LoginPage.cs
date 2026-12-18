@@ -132,6 +132,7 @@ public class LoginPage : LocalizedContentPage
     protected override async void OnAppearing()
     {
         base.OnAppearing();
+        if (!await WaitForAppearingNavigationAsync()) return;
 
         if (_isRestoring)
             return;

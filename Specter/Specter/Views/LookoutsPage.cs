@@ -55,6 +55,7 @@ public sealed class LookoutsPage : LocalizedContentPage
     protected override async void OnAppearing()
     {
         base.OnAppearing();
+        if (!await WaitForAppearingNavigationAsync()) return;
         await LoadAsync();
     }
 
@@ -294,6 +295,7 @@ public sealed class LookoutDetailPage : LocalizedContentPage
     protected override async void OnAppearing()
     {
         base.OnAppearing();
+        if (!await WaitForAppearingNavigationAsync()) return;
         await LoadAsync();
     }
 

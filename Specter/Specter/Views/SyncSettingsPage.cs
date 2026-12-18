@@ -78,6 +78,7 @@ public sealed class SyncSettingsPage : LocalizedContentPage
     protected override async void OnAppearing()
     {
         base.OnAppearing();
+        if (!await WaitForAppearingNavigationAsync()) return;
         try
         {
             var credentials = await _mode.GetCredentialsAsync();

@@ -22,6 +22,8 @@ public sealed class LeadSelectionBar : ContentView
     private List<Client> _candidates = new();
     private bool _isActionRunning;
 
+    public bool IsActionRunning => _isActionRunning;
+
     public LeadSelectionBar(
         Action renderCards,
         Func<IReadOnlyList<Client>, Task<bool>> archiveSelected,
