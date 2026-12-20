@@ -8,6 +8,7 @@ public sealed class TodayQueuePage : LocalizedContentPage
     private readonly ClientDatabaseService _clientDb;
     private readonly string _username;
     private readonly VerticalStackLayout _queueList;
+    private readonly LeadSelectionBar _selection;
     private List<Client> _clients = new();
     private bool _isActionRunning;
 
@@ -17,13 +18,16 @@ public sealed class TodayQueuePage : LocalizedContentPage
         _username = username;
         BackgroundColor = Color.FromArgb("#1A1A2E");
         _queueList = new VerticalStackLayout { Spacing = 6 };
+        _selection = new LeadSelectionBar(RenderQueue,
+            clients => BulkArchivePage.RunAsync(Navigation, _clientDb, clients),
+            clients => BulkPostponePage.RunAsync(Navigation, _clientDb, clients), LoadQueueAsync);
 
         Content = new ScrollView
         {
             Content = new VerticalStackLayout
             {
                 Padding = new Thickness(16),
-                Children = { _queueList }
+                Children = { _selection, _queueList }
             }
         };
         ApplyLocalizedStrings();
@@ -39,6 +43,7 @@ public sealed class TodayQueuePage : LocalizedContentPage
     protected override void ApplyLocalizedStrings()
     {
         Title = AppStrings.TodaysQueue;
+        _selection.ApplyLocalizedStrings();
         RenderQueue();
     }
 
@@ -57,12 +62,14 @@ public sealed class TodayQueuePage : LocalizedContentPage
     private async Task LoadQueueAsync()
     {
         _clients = await _clientDb.GetDueClientsAsync(_username);
+        _selection.ClearSelection(false);
         RenderQueue();
     }
 
     private void RenderQueue()
     {
         _queueList.Children.Clear();
+        _selection.SetCandidates(_clients);
         if (_clients.Count == 0)
         {
             _queueList.Children.Add(new Label
@@ -75,7 +82,7 @@ public sealed class TodayQueuePage : LocalizedContentPage
 
         foreach (var client in _clients)
         {
-            _queueList.Children.Add(new TodayQueueRow(
+            var row = new TodayQueueRow(
                 client,
                 () => RunActionAsync(async () =>
                 {
@@ -84,7 +91,9 @@ public sealed class TodayQueuePage : LocalizedContentPage
                 }),
                 () => RunActionAsync(() => PostponeFlow.RunAsync(this, _clientDb, client)),
                 () => RunActionAsync(() => ArchiveFlow.RunAsync(this, _clientDb, client)),
-                LoadQueueAsync));
+                LoadQueueAsync);
+            _selection.ConfigureCard(row.Card, client);
+            _queueList.Children.Add(row);
         }
     }
 

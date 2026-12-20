@@ -1,3 +1,4 @@
+using Microsoft.Maui.Layouts;
 using Specter.Services;
 using Specter.Models;
 
@@ -22,6 +23,11 @@ public class SettingsPage : LocalizedContentPage
     private readonly Label _stylePresetsHeading;
     private readonly Button _addStylePresetButton;
     private readonly VerticalStackLayout _stylePresetList;
+    private readonly LeadLabelService _labels;
+    private readonly Label _labelsHeading;
+    private readonly Button _addLabelButton;
+    private readonly VerticalStackLayout _labelList;
+    private List<LeadColorLabel> _leadLabels = new();
     private readonly Label _toolbarHeading;
     private readonly Label _buttonsDescription;
     private readonly Button _toolbarTab;
@@ -51,6 +57,7 @@ public class SettingsPage : LocalizedContentPage
     {
         _stylePresets = stylePresets;
         _clientDb = clientDb;
+        _labels = new LeadLabelService(clientDb);
         _username = username;
         _syncButton = new Button { BackgroundColor = Color.FromArgb("#1565C0"), TextColor = Colors.White };
         _syncButton.Clicked += async (_, _) =>
@@ -216,6 +223,10 @@ public class SettingsPage : LocalizedContentPage
         };
         _addStylePresetButton.Clicked += async (_, _) => await AddPresetAsync();
         _stylePresetList = new VerticalStackLayout { Spacing = 10 };
+        _labelsHeading = CreateSectionHeading();
+        _addLabelButton = new Button { BackgroundColor = Color.FromArgb("#1565C0"), TextColor = Colors.White };
+        _addLabelButton.Clicked += async (_, _) => await AddLabelAsync();
+        _labelList = new VerticalStackLayout { Spacing = 10 };
 
         _toolbarHeading = CreateSectionHeading();
         _buttonsDescription = new Label
@@ -339,7 +350,10 @@ public class SettingsPage : LocalizedContentPage
                     _categoryList,
                     _stylePresetsHeading,
                     _addStylePresetButton,
-                    _stylePresetList
+                    _stylePresetList,
+                    _labelsHeading,
+                    _addLabelButton,
+                    _labelList
                 }
             }
         };
@@ -355,6 +369,7 @@ public class SettingsPage : LocalizedContentPage
         await LoadToolbarItemsAsync();
         await LoadPresetsAsync();
         await LoadCategoriesAsync();
+        await LoadLabelsAsync();
     }
 
     internal override async Task RefreshAfterSyncAsync()
@@ -364,6 +379,7 @@ public class SettingsPage : LocalizedContentPage
         await LoadToolbarItemsAsync();
         await LoadPresetsAsync();
         await LoadCategoriesAsync();
+        await LoadLabelsAsync();
     }
 
     protected override void ApplyLocalizedStrings()
@@ -377,6 +393,8 @@ public class SettingsPage : LocalizedContentPage
         _applyAutoArchiveButton.Text = AppStrings.ApplyAutoArchiveToAllActive;
         _stylePresetsHeading.Text = AppStrings.StylePresetsHeading;
         _addStylePresetButton.Text = AppStrings.AddStylePreset;
+        _labelsHeading.Text = AppStrings.LabelsHeading;
+        _addLabelButton.Text = AppStrings.AddLabel;
         _toolbarHeading.Text = AppStrings.ButtonsSettingsHeading;
         _buttonsDescription.Text = AppStrings.ButtonsSettingsDescription;
         _resetToolbarButton.Text = AppStrings.ResetToDefault;
@@ -389,6 +407,7 @@ public class SettingsPage : LocalizedContentPage
         RenderToolbarOptions();
         RenderCategories();
         RenderPresets();
+        RenderLabels();
     }
 
     private void RenderToolbarOptions()
@@ -955,6 +974,88 @@ public class SettingsPage : LocalizedContentPage
 
         await _stylePresets.DeletePresetAsync(preset.Id, _username);
         await LoadPresetsAsync();
+    }
+
+    private async Task LoadLabelsAsync()
+    {
+        _leadLabels = await _labels.GetAsync(_username);
+        RenderLabels();
+    }
+
+    private void RenderLabels()
+    {
+        _labelList.Children.Clear();
+        if (_leadLabels.Count == 0)
+        {
+            _labelList.Children.Add(new Label { Text = AppStrings.NoLabels, TextColor = Colors.White });
+            return;
+        }
+        foreach (var label in _leadLabels)
+        {
+            var name = new Label { Text = label.Name, TextColor = Color.FromArgb(label.FontColor),
+                BackgroundColor = Color.FromArgb(label.FillColor), FontSize = 16,
+                Padding = new Thickness(8), FontAttributes = FontAttributes.Bold };
+            var meaning = new Label { Text = label.Meaning, TextColor = Colors.White };
+            var up = CreatePresetActionButton(AppStrings.MoveUp);
+            up.Clicked += async (_, _) => { await _labels.MoveAsync(label, -1); await LoadLabelsAsync(); };
+            var down = CreatePresetActionButton(AppStrings.MoveDown);
+            down.Clicked += async (_, _) => { await _labels.MoveAsync(label, 1); await LoadLabelsAsync(); };
+            var edit = CreatePresetActionButton(AppStrings.Edit);
+            edit.Clicked += async (_, _) => await EditLabelAsync(label);
+            var rename = CreatePresetActionButton(AppStrings.Rename);
+            rename.Clicked += async (_, _) =>
+            {
+                string? name = await DisplayPromptAsync(AppStrings.Rename, AppStrings.LabelName,
+                    AppStrings.Confirm, AppStrings.Cancel, initialValue: label.Name);
+                if (name == null) return;
+                label.Name = name;
+                await _labels.SaveAsync(label);
+                await LoadLabelsAsync();
+            };
+            var delete = CreatePresetActionButton(AppStrings.Delete);
+            delete.Clicked += async (_, _) => await DeleteLabelAsync(label);
+            _labelList.Children.Add(new Frame
+            {
+                BackgroundColor = Color.FromArgb("#2A2A3E"),
+                Content = new VerticalStackLayout { Spacing = 6,
+                    Children = { name, meaning, new FlexLayout { Direction = FlexDirection.Row,
+                        Wrap = FlexWrap.Wrap, Children = { up, down, rename, edit, delete } } } }
+            });
+        }
+    }
+
+    private async Task AddLabelAsync() => await EditLabelAsync(new LeadColorLabel { Username = _username });
+
+    private async Task EditLabelAsync(LeadColorLabel label)
+    {
+        string? name = await DisplayPromptAsync(label.Id == 0 ? AppStrings.AddLabel : AppStrings.EditLabel,
+            AppStrings.LabelName, AppStrings.Confirm, AppStrings.Cancel, initialValue: label.Name);
+        if (name == null) return;
+        string? meaning = await DisplayPromptAsync(AppStrings.EditLabel, AppStrings.LabelMeaning,
+            AppStrings.Confirm, AppStrings.Cancel, initialValue: label.Meaning);
+        if (meaning == null) return;
+        var presets = await _stylePresets.GetPresetsAsync(_username);
+        var result = await StyleSelectionFlow.RunAsync(this, _stylePresets, _username, presets,
+            null, label.FillColor, label.FontColor, "#2A2A3E", "#FFFFFF");
+        if (result == null) return;
+        var resolved = _stylePresets.Resolve(result.StylePresetId,
+            result.CustomFillColor, result.CustomFontColor,
+            await _stylePresets.GetPresetsAsync(_username));
+        label.Name = name;
+        label.Meaning = meaning;
+        label.FillColor = resolved?.FillColor ?? "#2A2A3E";
+        label.FontColor = resolved?.FontColor ?? "#FFFFFF";
+        await _labels.SaveAsync(label);
+        await LoadLabelsAsync();
+    }
+
+    private async Task DeleteLabelAsync(LeadColorLabel label)
+    {
+        int count = await _labels.CountUsageAsync(label);
+        if (!await DisplayAlert(AppStrings.Delete, AppStrings.DeleteLabelMessage(label.Name, count),
+                AppStrings.Delete, AppStrings.Cancel)) return;
+        await _labels.DeleteAsync(label);
+        await LoadLabelsAsync();
     }
 
     private static Button CreatePresetActionButton(string text) => new()

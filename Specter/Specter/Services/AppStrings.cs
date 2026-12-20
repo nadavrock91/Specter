@@ -85,6 +85,7 @@ public static class AppStrings
             "rename_checklist_item" or "delete_checklist_item" => $"item: {reference}",
             "change_checklist_item_type" => "type: tick|number",
             "move_checklist_item" or "move_reward_rule" or "move_style_preset" => $"position: {position}",
+            "move_label" => $"label: {reference}; position: {position}",
             "add_reward_rule" => $"type: per_unit|percent_of_stat|ratio|daily_goal; trigger: live|checklist; " +
                 (Language == AppLanguage.English ? "Fields by type" : "שדות לפי סוג") +
                 ": per_unit(stat,points_per_unit); percent_of_stat(stat,percentage); ratio(numerator,denominator,points_per_percent); daily_goal(stat,target,target_percent,goal_points); checklist(checklist); " +
@@ -98,6 +99,8 @@ public static class AppStrings
             "rename_category" => $"category: {reference}",
             "add_style_preset" => "fill_color|font_color: #RGB|#RGBA|#RRGGBB|#RRGGBBAA",
             "edit_style_preset" or "delete_style_preset" => $"preset: {reference}",
+            "add_label" => "fill_color|font_color: #RGB|#RGBA|#RRGGBB|#RRGGBBAA",
+            "edit_label" or "delete_label" => $"label: {reference}",
             "set_setting" => $"name: {string.Join("|", LeadSetupSettingsService.SettingNames)}; value: true|false|integer",
             _ => action
         };
@@ -1240,6 +1243,27 @@ public static class AppStrings
     public static string MarkMustCall => Language == AppLanguage.English ? "Mark must call" : "סמן כחובה להתקשר";
     public static string UnmarkMustCall => Language == AppLanguage.English ? "Unmark must call" : "בטל חובה להתקשר";
     public static string MarkMustCallCompact => Language == AppLanguage.English ? "☆" : "☆";
+    public static string LabelsHeading => Language == AppLanguage.English ? "Labels" : "תוויות";
+    public static string AddLabel => Language == AppLanguage.English ? "Add label" : "הוסף תווית";
+    public static string EditLabel => Language == AppLanguage.English ? "Edit label" : "ערוך תווית";
+    public static string SetLabel => Language == AppLanguage.English ? "Set label" : "הגדר תווית";
+    public static string SetNamedLabel(string name) => Language == AppLanguage.English
+        ? $"Set label {name}" : $"הגדר תווית {name}";
+    public static string ClearLabel => Language == AppLanguage.English ? "Clear label" : "נקה תווית";
+    public static string NoLabel => Language == AppLanguage.English ? "No label" : "ללא תווית";
+    public static string LabelName => Language == AppLanguage.English ? "Label name" : "שם התווית";
+    public static string LabelMeaning => Language == AppLanguage.English ? "Meaning (optional)" : "משמעות (אופציונלי)";
+    public static string LabelNotFound => Language == AppLanguage.English ? "Label no longer exists" : "התווית אינה קיימת עוד";
+    public static string LabelLeadMissing => Language == AppLanguage.English ? "Lead no longer exists" : "הליד אינו קיים עוד";
+    public static string DeleteLabelMessage(string name, int count) => Language == AppLanguage.English
+        ? $"Delete {name}? It is used by {count} leads. Their labels will be cleared."
+        : $"למחוק את {name}? התווית משויכת ל־{count} לידים. השיוך שלהם יוסר.";
+    public static string BulkActionConfirm(string action, int count) => Language == AppLanguage.English
+        ? $"{action} on {count} leads?" : $"{action} עבור {count} לידים?";
+    public static string SelectMonth => Language == AppLanguage.English ? "Select all in this month" : "בחר את כל הלידים בחודש זה";
+    public static string SelectDay => Language == AppLanguage.English ? "Select day" : "בחר יום";
+    public static string NoLabels => Language == AppLanguage.English ? "No labels yet" : "עדיין אין תוויות";
+    public static string LabelColors => Language == AppLanguage.English ? "Label colors" : "צבעי תווית";
     public static string UnmarkMustCallCompact => Language == AppLanguage.English ? "★" : "★";
     public static string MustCallEmpty => Language == AppLanguage.English ? "No must-call leads" : "אין לידים שחובה להתקשר אליהם";
     public static string MustCallCount(int count) => Language == AppLanguage.English

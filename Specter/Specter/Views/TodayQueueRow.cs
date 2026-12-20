@@ -5,6 +5,7 @@ namespace Specter.Views;
 
 public sealed class TodayQueueRow : ContentView
 {
+    public Frame Card { get; }
     private readonly List<Button> _actionButtons = new();
     private bool _isActionRunning;
 
@@ -43,7 +44,8 @@ public sealed class TodayQueueRow : ContentView
                     AppStrings.PrivacyMode ? AppStrings.Mask(client.Name) : client.Name,
                     Colors.White,
                     FontAttributes.Bold),
-                new MustCallControl(client, afterMustCallChange)
+                new MustCallControl(client, afterMustCallChange),
+                new LeadLabelControl(client, afterMustCallChange)
             }
         }, 0, 0);
         grid.Add(CreateTextLabel(
@@ -77,7 +79,7 @@ public sealed class TodayQueueRow : ContentView
             Children = { logCallButton, postponeButton, archiveButton }
         }, 5, 0);
 
-        Content = new Frame
+        var frame = new Frame
         {
             BackgroundColor = Color.FromArgb("#2A2A3E"),
             BorderColor = Color.FromArgb("#424242"),
@@ -86,6 +88,9 @@ public sealed class TodayQueueRow : ContentView
             HasShadow = false,
             Content = grid
         };
+        MustCallVisuals.ApplyCard(frame, client);
+        Card = frame;
+        Content = frame;
     }
 
     private async Task RunActionAsync(Func<Task> action)

@@ -66,6 +66,7 @@ public sealed class LeadBoardCard : Frame
                 },
                 new LeadCardAgeInfo(client),
                 new MustCallControl(client, afterMustCallChange),
+                new LeadLabelControl(client, afterMustCallChange),
                 new AutoArchiveNote(client),
                 actions
             }
@@ -75,5 +76,6 @@ public sealed class LeadBoardCard : Frame
         BorderColor = Color.FromArgb("#424242");
         CornerRadius = 8;
         HasShadow = false;
+        MustCallVisuals.ApplyCard(this, client);
     }
 }

@@ -152,6 +152,8 @@ public class ClientDatabaseService
                     conn.Execute("ALTER TABLE clients ADD COLUMN IsMustCall INTEGER NOT NULL DEFAULT 0");
                 if (columns.Count > 0 && !columns.Any(c => c.Name == nameof(Client.MustCallSetAt)))
                     conn.Execute("ALTER TABLE clients ADD COLUMN MustCallSetAt TEXT");
+                if (columns.Count > 0 && !columns.Any(c => c.Name == nameof(Client.LabelId)))
+                    conn.Execute("ALTER TABLE clients ADD COLUMN LabelId INTEGER");
                 if (columns.Count > 0 && !columns.Any(c => c.Name == "ExpiredAt"))
                     conn.Execute("ALTER TABLE clients ADD COLUMN ExpiredAt TEXT");
                 if (columns.Count > 0 && !columns.Any(c => c.Name == nameof(Client.LookoutId)))
@@ -191,6 +193,7 @@ public class ClientDatabaseService
                 if (checklistColumns.Count > 0 && !checklistColumns.Any(c => c.Name == nameof(ShiftChecklistItem.IsDeleted)))
                     conn.Execute("ALTER TABLE shift_checklist_items ADD COLUMN IsDeleted INTEGER NOT NULL DEFAULT 0");
                 conn.CreateTable<StylePreset>();
+                conn.CreateTable<LeadColorLabel>();
                 conn.CreateTable<ShiftChecklistItem>();
                 conn.CreateTable<ShiftChecklistCheck>();
                 conn.CreateTable<ShiftChecklistNumber>();
@@ -310,6 +313,7 @@ public class ClientDatabaseService
                     $"[Database.RewardStatBackfill] specter_clients.db: " +
                     $"{backfillException.GetType().FullName}: {backfillException.Message}");
             }
+            LeadLabelService.SetCache(await _db.Table<LeadColorLabel>().ToListAsync());
             _isInitialized = true;
         }
         catch (Exception exception)
@@ -415,7 +419,7 @@ public class ClientDatabaseService
         Type[] models =
         [
             typeof(Client), typeof(ClientCategory), typeof(Lookout),
-            typeof(StylePreset), typeof(ShiftChecklistItem),
+            typeof(StylePreset), typeof(LeadColorLabel), typeof(ShiftChecklistItem),
             typeof(ShiftChecklistCheck), typeof(ShiftChecklistNumber),
             typeof(ShiftChecklistCompletion),
             typeof(ShiftChecklistSectionStyle), typeof(Objection),
@@ -662,7 +666,7 @@ public class ClientDatabaseService
         {
             foreach (int id in ids.Distinct())
                 changed += db.Execute(
-                    "UPDATE clients SET IsMustCall = ?, MustCallSetAt = ?, UpdatedAt = ? WHERE Id = ? AND Username = ? AND IsArchived = 0 AND IsExpired = 0 AND IsMustCall != ?",
+                    "UPDATE clients SET IsMustCall = ?, MustCallSetAt = ?, UpdatedAt = ? WHERE Id = ? AND Username = ? AND IsArchived = 0 AND IsMustCall != ?",
                     enabled, enabled ? now : null, now, id, username, enabled);
         });
         return changed;

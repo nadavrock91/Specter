@@ -8,6 +8,7 @@ public sealed class MustCallPage : LocalizedContentPage
     private readonly ClientDatabaseService _db;
     private readonly string _username;
     private readonly VerticalStackLayout _list = new() { Spacing = 8 };
+    private readonly LeadSelectionBar _selection;
     private readonly Label _expiredWarning = new() { TextColor = Color.FromArgb("#FF7043") };
     private List<Client> _clients = new();
     private int _expiredCount;
@@ -17,12 +18,15 @@ public sealed class MustCallPage : LocalizedContentPage
         _db = db;
         _username = username;
         BackgroundColor = Color.FromArgb("#1A1A2E");
+        _selection = new LeadSelectionBar(Render,
+            clients => BulkArchivePage.RunAsync(Navigation, _db, clients),
+            clients => BulkPostponePage.RunAsync(Navigation, _db, clients), LoadAsync);
         Content = new ScrollView
         {
             Content = new VerticalStackLayout
             {
                 Padding = new Thickness(16), Spacing = 10,
-                Children = { _expiredWarning, _list }
+                Children = { _expiredWarning, _selection, _list }
             }
         };
         ApplyLocalizedStrings();
@@ -38,6 +42,7 @@ public sealed class MustCallPage : LocalizedContentPage
     protected override void ApplyLocalizedStrings()
     {
         Title = AppStrings.MustCallTitle;
+        _selection.ApplyLocalizedStrings();
         Render();
     }
 
@@ -57,12 +62,14 @@ public sealed class MustCallPage : LocalizedContentPage
     {
         _clients = await _db.GetMustCallClientsAsync(_username);
         _expiredCount = await _db.GetExpiredMustCallCountAsync(_username);
+        _selection.ClearSelection(false);
         Render();
     }
 
     private void Render()
     {
         _list.Children.Clear();
+        _selection.SetCandidates(_clients);
         _expiredWarning.IsVisible = _expiredCount > 0;
         _expiredWarning.Text = AppStrings.ExpiredMustCallWarning(_expiredCount);
         if (_clients.Count == 0)
@@ -88,7 +95,9 @@ public sealed class MustCallPage : LocalizedContentPage
             {
                 if (await ArchiveFlow.RunAsync(this, _db, client)) await LoadAsync();
             };
-            _list.Children.Add(new LeadBoardCard(client, [log, postpone, archive], LoadAsync));
+            var card = new LeadBoardCard(client, [log, postpone, archive], LoadAsync);
+            _selection.ConfigureCard(card, client);
+            _list.Children.Add(card);
         }
     }
 

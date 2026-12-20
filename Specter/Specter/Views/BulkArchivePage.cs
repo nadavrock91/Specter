@@ -148,6 +148,7 @@ public sealed class BulkArchivePage : LocalizedContentPage
                 conductsEntry
             }
         };
+        MustCallVisuals.ApplyCard(row.Card, client);
         return row;
     }
 

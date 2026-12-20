@@ -207,6 +207,7 @@ public class ExpiredClientsPage : LocalizedContentPage
                 Children =
                 {
                     new MustCallBadge(client),
+                    new LeadLabelControl(client, LoadClientsAsync),
                     new Label
                     {
                         Text = AppStrings.ExpiredOn(expiredDate),
@@ -310,7 +311,7 @@ public class ExpiredClientsPage : LocalizedContentPage
                     if (await ArchiveFlow.RunAsync(this, _clientDb, client))
                         await LoadClientsAsync();
                 })
-        ]);
+        ], LoadClientsAsync);
         _selectionBar.ConfigureCard(card, client);
         return card;
     }

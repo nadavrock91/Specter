@@ -17,6 +17,7 @@ public class ClientsPage : LocalizedContentPage
     private Entry _searchEntry = null!;
     private Button _addButton = null!;
     private LeadSelectionBar _selectionBar = null!;
+    private readonly LeadLabelLegend _legend = new();
     private List<Client> _clients = new();
     private List<ClientCategory> _categories = new();
     private int? _activeCategoryFilter = null; // null means "All"
@@ -109,6 +110,7 @@ public class ClientsPage : LocalizedContentPage
                 new RowDefinition { Height = GridLength.Auto },
                 new RowDefinition { Height = GridLength.Auto },
                 new RowDefinition { Height = GridLength.Auto },
+                new RowDefinition { Height = GridLength.Auto },
                 new RowDefinition { Height = GridLength.Star }
             },
             Children =
@@ -117,6 +119,7 @@ public class ClientsPage : LocalizedContentPage
                 topRow,
                 filterScroll,
                 _viewControls,
+                _legend,
                 contentViews
             }
         };
@@ -125,7 +128,8 @@ public class ClientsPage : LocalizedContentPage
         Grid.SetRow(topRow, 1);
         Grid.SetRow(filterScroll, 2);
         Grid.SetRow(_viewControls, 3);
-        Grid.SetRow(contentViews, 4);
+        Grid.SetRow(_legend, 4);
+        Grid.SetRow(contentViews, 5);
     }
 
     protected override async void OnAppearing()
@@ -217,6 +221,7 @@ public class ClientsPage : LocalizedContentPage
     private void RenderList(List<Client> clients)
     {
         _selectionBar.SetCandidates(clients);
+        _legend.SetClients(clients);
         bool boardView = _viewControls.ViewMode == LeadListViewMode.Board;
         _listScroll.IsVisible = !boardView;
         _board.IsVisible = boardView;
@@ -459,6 +464,7 @@ public class ClientsPage : LocalizedContentPage
         }
         details.Children.Add(new AutoArchiveNote(client));
         details.Children.Add(new MustCallControl(client, LoadClientsAsync));
+        details.Children.Add(new LeadLabelControl(client, LoadClientsAsync));
 
         var frame = new Frame
         {
@@ -640,6 +646,13 @@ public class ClientsPage : LocalizedContentPage
         };
 
         var categories = await _clientDb.GetCategoriesAsync(_auth.CurrentUsername);
+        var labels = await new LeadLabelService(_clientDb).GetAsync(_auth.CurrentUsername);
+        var leadLabelTitle = new Label { Text = AppStrings.SetLabel, TextColor = Colors.White };
+        var leadLabelPicker = new Picker { BackgroundColor = Color.FromArgb("#2A2A3E"),
+            TextColor = Colors.White };
+        leadLabelPicker.Items.Add(AppStrings.NoLabel);
+        foreach (var label in labels) leadLabelPicker.Items.Add(label.Name);
+        leadLabelPicker.SelectedIndex = Math.Max(0, labels.FindIndex(label => label.Id == client.LabelId) + 1);
 
         var titleEntry = new Entry
         {
@@ -884,6 +897,8 @@ public class ClientsPage : LocalizedContentPage
                 phoneEntry,
                 categoryLabel,
                 categoryPicker,
+                leadLabelTitle,
+                leadLabelPicker,
                 addCategoryBtn,
                 copyTitleToNotesBtn,
                 notesEditor,
@@ -995,6 +1010,8 @@ public class ClientsPage : LocalizedContentPage
             phoneEntry.Placeholder = AppStrings.PhonePlaceholder;
             clientNumEntry.Placeholder = AppStrings.ClientNumPlaceholder;
             categoryLabel.Text = AppStrings.CategoryLabel;
+            leadLabelTitle.Text = AppStrings.SetLabel;
+            leadLabelPicker.Items[0] = AppStrings.NoLabel;
             if (categoryPicker.Items.Count > 0)
                 categoryPicker.Items[0] = AppStrings.NoCategoryOption;
             addCategoryBtn.Text = AppStrings.AddCategory;
@@ -1104,7 +1121,13 @@ public class ClientsPage : LocalizedContentPage
             client.CategoryId = (pickerIdx > 0 && pickerIdx - 1 < categories.Count)
                 ? categories[pickerIdx - 1].Id
                 : (int?)null;
+            int? selectedLabelId = leadLabelPicker.SelectedIndex > 0 && leadLabelPicker.SelectedIndex <= labels.Count
+                ? labels[leadLabelPicker.SelectedIndex - 1].Id : null;
+            bool labelChanged = client.LabelId != selectedLabelId;
+            if (isNew) client.LabelId = selectedLabelId;
             await _clientDb.SaveClientAsync(client);
+            if (!isNew && labelChanged)
+                await new LeadLabelService(_clientDb).SetForLeadsAsync(client.Username, [client.Id], selectedLabelId);
             if (!isNew && mustCallChanged)
                 await _clientDb.SetMustCallAsync(client.Username, [client.Id], mustCallCheck.IsChecked);
             await DiagnosticNavigation.PopAsync(Navigation);

@@ -18,6 +18,9 @@ public class CalendarPage : LocalizedContentPage
     private Label _lblLead4to6d = null!;
     private Label _lblLead7dPlus = null!;
     private readonly Grid _calendarGrid;
+    private readonly LeadSelectionBar _monthSelection;
+    private readonly LeadLabelLegend _monthLegend = new();
+    private List<Client> _monthClients = new();
     private readonly List<Label> _dayHeaderLabels = new();
     private int _leadTotal;
     private int _leadToday;
@@ -32,6 +35,12 @@ public class CalendarPage : LocalizedContentPage
     {
         _clientDb = clientDb;
         _username = username;
+        _monthSelection = new LeadSelectionBar(RenderMonthCells,
+            clients => BulkArchivePage.RunAsync(Navigation, _clientDb, clients),
+            clients => BulkPostponePage.RunAsync(Navigation, _clientDb, clients), LoadMonthAsync,
+            selectAllProvider: () => _monthClients.Where(c => c.ScheduledDate?.Month == _displayedMonth.Month &&
+                c.ScheduledDate?.Year == _displayedMonth.Year),
+            selectAllLabel: () => AppStrings.SelectMonth);
 
         Title = AppStrings.CalendarTitle;
         BackgroundColor = Color.FromArgb("#1A1A2E");
@@ -132,17 +141,23 @@ public class CalendarPage : LocalizedContentPage
             {
                 new RowDefinition(GridLength.Auto),
                 new RowDefinition(GridLength.Auto),
+                new RowDefinition(GridLength.Auto),
+                new RowDefinition(GridLength.Auto),
                 new RowDefinition(GridLength.Star)
             },
             Children =
             {
                 topBar,
                 statsScroll,
+                _monthSelection,
+                _monthLegend,
                 calendarScroll
             }
         };
         Grid.SetRow(statsScroll, 1);
-        Grid.SetRow(calendarScroll, 2);
+        Grid.SetRow(_monthSelection, 2);
+        Grid.SetRow(_monthLegend, 3);
+        Grid.SetRow(calendarScroll, 4);
         ApplyLocalizedStrings();
     }
 
@@ -186,6 +201,7 @@ public class CalendarPage : LocalizedContentPage
 
     private async Task ChangeMonthAsync(int monthOffset)
     {
+        _monthSelection.ClearSelection(false);
         _displayedMonth = _displayedMonth.AddMonths(monthOffset);
         await LoadMonthAsync();
     }
@@ -215,6 +231,21 @@ public class CalendarPage : LocalizedContentPage
             return;
         }
 
+        _monthClients = clients;
+        _monthSelection.SetCandidates(clients);
+        _monthLegend.SetClients(clients);
+        RenderMonthCells();
+        await AutoArchiveReviewFlow.TryOpenAsync(this, _clientDb, _username);
+        DiagnosticLog.Write("Calendar month reload finished " + DiagnosticLog.StackState(Navigation));
+    }
+
+    private void RenderMonthCells()
+    {
+        ClearMonthCells();
+        DateTime monthToLoad = _displayedMonth;
+        DateTime firstOfMonth = new(monthToLoad.Year, monthToLoad.Month, 1);
+        DateTime firstVisibleDate = firstOfMonth.AddDays(-(int)firstOfMonth.DayOfWeek);
+        var clients = _monthClients;
         for (int index = 0; index < 42; index++)
         {
             DateTime date = firstVisibleDate.AddDays(index);
@@ -240,24 +271,47 @@ public class CalendarPage : LocalizedContentPage
                 }
             };
 
+            if (clientsForDate.Count > 0)
+            {
+                var selectDay = new Button { Text = AppStrings.SelectDay, FontSize = 9,
+                    HeightRequest = 24, Padding = new Thickness(3, 0),
+                    BackgroundColor = Color.FromArgb("#424242"), TextColor = Colors.White };
+                selectDay.Clicked += (_, _) => _monthSelection.SelectClients(clientsForDate);
+                cellContent.Children.Add(selectDay);
+            }
             foreach (var client in clientsForDate)
             {
-                cellContent.Children.Add(new Frame
+                var style = MustCallVisuals.Resolve(client, Color.FromArgb("#1565C0"), Colors.White);
+                bool selected = _monthSelection.IsSelected(client);
+                var chipText = new Label
                 {
-                    BackgroundColor = client.IsMustCall
-                        ? MustCallVisuals.HighlightBackground : Color.FromArgb("#1565C0"),
+                    Text = $"{AppLayout.FixedText($"{client.ClosingChance}%")} - {client.Title}",
+                    BackgroundColor = selected || style.BorderWidth > 0 ? style.Fill : Colors.Transparent,
+                    TextColor = style.Font,
+                    FontSize = 11,
+                    LineBreakMode = LineBreakMode.TailTruncation
+                };
+                var chip = new Frame
+                {
+                    BackgroundColor = selected ? Color.FromArgb("#42A5F5") : style.BorderWidth > 0
+                        ? MustCallVisuals.HighlightBackground : style.Fill,
                     CornerRadius = 4,
-                    Padding = new Thickness(2),
+                    Padding = new Thickness(selected || style.BorderWidth > 0 ? 4 : 2),
                     HasShadow = false,
-                    Content = new Label
-                    {
-                        Text = $"{AppLayout.FixedText($"{client.ClosingChance}%")} - {client.Title}",
-                        TextColor = client.IsMustCall
-                            ? MustCallVisuals.HighlightForeground : Colors.White,
-                        FontSize = 11,
-                        LineBreakMode = LineBreakMode.TailTruncation
-                    }
-                });
+                    Content = selected && style.BorderWidth > 0
+                        ? new Frame { BackgroundColor = MustCallVisuals.HighlightBackground,
+                            Padding = new Thickness(4), HasShadow = false, Content = chipText }
+                        : chipText
+                };
+                var chipTap = new TapGestureRecognizer();
+                chipTap.Tapped += async (_, _) =>
+                {
+                    if (_monthSelection.HasSelection) _monthSelection.ToggleCandidate(client);
+                    else await DiagnosticNavigation.PushAsync(Navigation,
+                        BuildClientsForDatePage(date, _username, _clientDb));
+                };
+                chip.GestureRecognizers.Add(chipTap);
+                cellContent.Children.Add(chip);
             }
 
             var dayCell = new Frame
@@ -273,20 +327,10 @@ public class CalendarPage : LocalizedContentPage
                 Content = cellContent
             };
 
-            if (clientsForDate.Count > 0)
-            {
-                var tapGesture = new TapGestureRecognizer();
-                tapGesture.Tapped += async (_, _) =>
-                    await DiagnosticNavigation.PushAsync(Navigation, BuildClientsForDatePage(date, _username, _clientDb));
-                dayCell.GestureRecognizers.Add(tapGesture);
-            }
-
             int row = index / 7 + 1;
             int column = index % 7;
             _calendarGrid.Add(dayCell, column, row);
         }
-        await AutoArchiveReviewFlow.TryOpenAsync(this, _clientDb, _username);
-        DiagnosticLog.Write("Calendar month reload finished " + DiagnosticLog.StackState(Navigation));
     }
 
     private void ClearMonthCells()
@@ -302,6 +346,8 @@ public class CalendarPage : LocalizedContentPage
     protected override void ApplyLocalizedStrings()
     {
         Title = AppStrings.CalendarTitle;
+        _monthSelection.ApplyLocalizedStrings();
+        RenderMonthCells();
         _previousButton.Text = AppLayout.PreviousSymbol;
         _nextButton.Text = AppLayout.NextSymbol;
         var headers = AppStrings.DayHeaders;
@@ -340,6 +386,7 @@ public class CalendarPage : LocalizedContentPage
         private readonly LeadBoard _board;
         private readonly LeadBoardViewControls _viewControls;
         private readonly LeadSelectionBar _selectionBar;
+        private readonly LeadLabelLegend _legend = new();
         private readonly SemaphoreSlim _reloadLock = new(1, 1);
         private List<Client> _clients = new();
         private List<ClientCategory> _categories = new();
@@ -385,12 +432,14 @@ public class CalendarPage : LocalizedContentPage
                 {
                     new RowDefinition(GridLength.Auto),
                     new RowDefinition(GridLength.Auto),
+                    new RowDefinition(GridLength.Auto),
                     new RowDefinition(GridLength.Star)
                 }
             };
             contentGrid.Add(_selectionBar, 0, 0);
             contentGrid.Add(_viewControls, 0, 1);
-            contentGrid.Add(contentViews, 0, 2);
+            contentGrid.Add(_legend, 0, 2);
+            contentGrid.Add(contentViews, 0, 3);
             Content = contentGrid;
         }
 
@@ -456,6 +505,7 @@ public class CalendarPage : LocalizedContentPage
         private void RenderClients()
         {
             _selectionBar.SetCandidates(_clients);
+            _legend.SetClients(_clients);
             bool boardView = _viewControls.ViewMode == LeadListViewMode.Board;
             _listScroll.IsVisible = !boardView;
             _board.IsVisible = boardView;
@@ -526,6 +576,7 @@ public class CalendarPage : LocalizedContentPage
             });
             content.Children.Add(new AutoArchiveNote(client));
             content.Children.Add(new MustCallControl(client, () => ReloadClientsAsync(false)));
+            content.Children.Add(new LeadLabelControl(client, () => ReloadClientsAsync(false)));
             content.Children.Add(new LeadCardAgeInfo(client));
 
             var archiveButton = CreateCardActionButton(AppStrings.Archive);

@@ -52,6 +52,10 @@ public sealed class SetupCommandsService
         new("edit_style_preset", ["preset"], ["name", "fill_color", "font_color"], "{\"action\":\"edit_style_preset\",\"preset\":\"Blue\",\"font_color\":\"#EEEEEE\"}"),
         new("move_style_preset", ["preset", "position"], [], "{\"action\":\"move_style_preset\",\"preset\":\"Blue\",\"position\":1}"),
         new("delete_style_preset", ["preset"], [], "{\"action\":\"delete_style_preset\",\"preset\":\"Blue\"}"),
+        new("add_label", ["name", "fill_color", "font_color"], ["meaning"], "{\"action\":\"add_label\",\"name\":\"Priority\",\"fill_color\":\"#FFD54F\",\"font_color\":\"#212121\",\"meaning\":\"Call first\"}"),
+        new("edit_label", ["label"], ["name", "fill_color", "font_color", "meaning"], "{\"action\":\"edit_label\",\"label\":\"Priority\",\"meaning\":\"Call today\"}"),
+        new("move_label", ["label", "position"], [], "{\"action\":\"move_label\",\"label\":\"Priority\",\"position\":1}"),
+        new("delete_label", ["label"], [], "{\"action\":\"delete_label\",\"label\":\"Priority\"}"),
         new("set_setting", ["name", "value"], [], "{\"action\":\"set_setting\",\"name\":\"auto_archive_default_days\",\"value\":30}")
     ];
 
@@ -121,6 +125,7 @@ public sealed class SetupCommandsService
         await LeadSetupSettingsService.ReloadAsync();
         AppToolbarConfiguration.NotifyReload();
         _points.NotifyPointsChanged(_username);
+        LeadLabelService.SetCache(await connection.Table<LeadColorLabel>().ToListAsync());
     }
 
     public async Task<string> BuildReferenceAsync()
@@ -159,6 +164,9 @@ public sealed class SetupCommandsService
         builder.AppendLine("## " + AppStrings.StylePresetsHeading);
         foreach (var preset in state.Presets.OrderBy(p => p.SortOrder))
             builder.AppendLine($"- {preset.Id}: {preset.Name}, {preset.FillColor}, {preset.FontColor}");
+        builder.AppendLine("## " + AppStrings.LabelsHeading);
+        foreach (var label in state.Labels.OrderBy(x => x.SortOrder))
+            builder.AppendLine($"- {label.Id}: {label.Name}, {label.FillColor}, {label.FontColor}, {label.Meaning}");
         builder.AppendLine("## " + AppStrings.LeadsSettingsHeading);
         var settings = state.Settings;
         builder.AppendLine($"- expiry_enabled: {settings.ExpiryEnabled.ToString().ToLowerInvariant()}");
@@ -177,6 +185,7 @@ public sealed class SetupCommandsService
         public List<ToolbarItemSetting> Toolbar = [];
         public List<ClientCategory> Categories = [];
         public List<StylePreset> Presets = [];
+        public List<LeadColorLabel> Labels = [];
         public LeadSetupSettings Settings = new();
         public HashSet<string> TouchedChecklists = [];
         public int NextPreviewId = int.MaxValue;
@@ -193,6 +202,7 @@ public sealed class SetupCommandsService
             Toolbar = source.Toolbar.Select(Copy).ToList(),
             Categories = source.Categories.Select(Copy).ToList(),
             Presets = source.Presets.Select(Copy).ToList(),
+            Labels = source.Labels.Select(Copy).ToList(),
             Settings = Copy(source.Settings),
             TouchedChecklists = new HashSet<string>(source.TouchedChecklists),
             NextPreviewId = source.NextPreviewId
@@ -207,6 +217,7 @@ public sealed class SetupCommandsService
         Toolbar = (await connection.Table<ToolbarItemSetting>().Where(x => x.Username == _username).ToListAsync()),
         Categories = (await connection.Table<ClientCategory>().Where(x => x.Username == _username).ToListAsync()),
         Presets = (await connection.Table<StylePreset>().Where(x => x.Username == _username).ToListAsync()),
+        Labels = (await connection.Table<LeadColorLabel>().Where(x => x.Username == _username).ToListAsync()),
         Settings = (await connection.FindAsync<LeadSetupSettings>(_username)) ?? new LeadSetupSettings { Username = _username }
     };
 
@@ -218,6 +229,7 @@ public sealed class SetupCommandsService
         Toolbar = db.Table<ToolbarItemSetting>().Where(x => x.Username == _username).ToList(),
         Categories = db.Table<ClientCategory>().Where(x => x.Username == _username).ToList(),
         Presets = db.Table<StylePreset>().Where(x => x.Username == _username).ToList(),
+        Labels = db.Table<LeadColorLabel>().Where(x => x.Username == _username).ToList(),
         Settings = db.Find<LeadSetupSettings>(_username) ?? new LeadSetupSettings { Username = _username }
     };
 
@@ -447,6 +459,63 @@ public sealed class SetupCommandsService
                         "move_style_preset" => AppStrings.CommandPositionChange(preset.Name, RequiredInt(element, "position")),
                         _ => AppStrings.CommandValueChange(AppStrings.CommandPresetName, beforePreset,
                             $"{preset.Name} ({preset.FillColor}, {preset.FontColor})")
+                    });
+                }
+                break;
+            }
+            case "add_label":
+            case "edit_label":
+            case "move_label":
+            case "delete_label":
+            {
+                LeadColorLabel label = code == "add_label"
+                    ? new LeadColorLabel { Username = _username,
+                        SortOrder = state.Labels.Select(x => x.SortOrder).DefaultIfEmpty(-1).Max() + 1 }
+                    : Resolve(state.Labels, Required(element, "label"), x => x.Id, x => x.Name);
+                string before = $"{label.Name}, {label.FillColor}, {label.FontColor}, {label.Meaning}";
+                if (code == "add_label")
+                {
+                    label.Name = RequiredString(element, "name");
+                    label.FillColor = ColorValue(Required(element, "fill_color"));
+                    label.FontColor = ColorValue(Required(element, "font_color"));
+                }
+                else if (code == "edit_label")
+                {
+                    if (element.TryGetProperty("name", out var name)) label.Name = NonBlank(name);
+                    if (element.TryGetProperty("fill_color", out var fill)) label.FillColor = ColorValue(fill);
+                    if (element.TryGetProperty("font_color", out var font)) label.FontColor = ColorValue(font);
+                }
+                if (element.TryGetProperty("meaning", out var meaning))
+                    label.Meaning = meaning.ValueKind == JsonValueKind.String
+                        ? meaning.GetString() ?? "" : throw new FormatException(AppStrings.CommandTextRequired);
+                if (code == "move_label") Reorder(state.Labels, label,
+                    RequiredInt(element, "position"), x => x.SortOrder,
+                    (x, value) => { x.SortOrder = value; db?.Update(x); });
+                if (code == "delete_label")
+                {
+                    if (db != null)
+                    {
+                        db.Execute("UPDATE clients SET LabelId = NULL WHERE Username = ? AND LabelId = ?",
+                            _username, label.Id);
+                        db.Delete(label);
+                    }
+                    state.Labels.Remove(label);
+                    deletions.Add(AppStrings.CommandDeleted(label.Name));
+                }
+                else
+                {
+                    if (db == null && code == "add_label") label.Id = state.NextPreviewId--;
+                    if (db != null)
+                    {
+                        if (code == "add_label") db.Insert(label); else db.Update(label);
+                    }
+                    if (code == "add_label") state.Labels.Add(label);
+                    changes.Add(code switch
+                    {
+                        "move_label" => AppStrings.CommandPositionChange(label.Name, RequiredInt(element, "position")),
+                        "edit_label" => AppStrings.CommandValueChange(AppStrings.LabelsHeading,
+                            before, $"{label.Name}, {label.FillColor}, {label.FontColor}, {label.Meaning}"),
+                        _ => AppStrings.CommandAdded(label.Name)
                     });
                 }
                 break;

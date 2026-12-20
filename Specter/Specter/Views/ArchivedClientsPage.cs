@@ -97,6 +97,7 @@ public class ArchivedClientsPage : LocalizedContentPage
                 Children =
                 {
                     new MustCallBadge(client),
+                    new LeadLabelControl(client, LoadClientsAsync),
                     new Label
                     {
                         Text = $"{AppStrings.ArchivedOn} {AppLayout.FixedText(client.ArchivedAt?.ToString("dd/MM/yyyy"))}",
@@ -196,14 +197,16 @@ public class ArchivedClientsPage : LocalizedContentPage
             };
             cardContent.Children.Add(restoreButton);
 
-            _listLayout.Children.Add(new Frame
+            var card = new Frame
             {
                 BackgroundColor = Color.FromArgb("#2A2A3E"),
                 CornerRadius = 8,
                 Padding = new Thickness(12),
                 HasShadow = false,
                 Content = cardContent
-            });
+            };
+            MustCallVisuals.ApplyCard(card, client);
+            _listLayout.Children.Add(card);
         }
     }
 

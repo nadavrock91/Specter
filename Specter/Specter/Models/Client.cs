@@ -32,6 +32,7 @@ public class Client
     public int? AutoArchiveDays { get; set; } = null;
     public DateTime? AutoArchiveResetAt { get; set; } = null;
     public int? CategoryId { get; set; } = null;
+    public int? LabelId { get; set; } = null;
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
     public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;
 }

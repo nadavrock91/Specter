@@ -169,6 +169,7 @@ public sealed class LookoutLeadPickerPage : LocalizedContentPage
         };
 
         var details = new VerticalStackLayout { Spacing = 3 };
+        details.Children.Add(new MustCallBadge(client));
         if (!string.IsNullOrWhiteSpace(client.Title))
         {
             details.Children.Add(new Label
@@ -236,7 +237,7 @@ public sealed class LookoutLeadPickerPage : LocalizedContentPage
         };
         cardGrid.Add(checkBox, 0, 0);
         cardGrid.Add(details, 1, 0);
-        return new Frame
+        var card = new Frame
         {
             BackgroundColor = Color.FromArgb("#24243A"),
             BorderColor = Color.FromArgb("#424242"),
@@ -245,6 +246,8 @@ public sealed class LookoutLeadPickerPage : LocalizedContentPage
             HasShadow = false,
             Content = cardGrid
         };
+        MustCallVisuals.ApplyCard(card, client);
+        return card;
     }
 
     private string GetStatusText(Client client)

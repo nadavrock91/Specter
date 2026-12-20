@@ -113,6 +113,7 @@ public sealed class BulkPostponePage : LocalizedContentPage
                 }
             }
         };
+        MustCallVisuals.ApplyCard(card, client);
         return new RowState(client, calledCheckBox, calledLabel, datePicker, nameLabel, card);
     }
 

@@ -230,6 +230,7 @@ public sealed class LookoutDetailPage : LocalizedContentPage
     private readonly Button _addLeadsButton;
     private readonly Button _triggerButton;
     private readonly VerticalStackLayout _list = new() { Spacing = 10 };
+    private readonly LeadSelectionBar _selection;
     private List<Client> _clients = new();
     private bool _isActionRunning;
 
@@ -242,6 +243,9 @@ public sealed class LookoutDetailPage : LocalizedContentPage
         _username = username;
         _lookout = lookout;
         BackgroundColor = Color.FromArgb("#1A1A2E");
+        _selection = new LeadSelectionBar(Render,
+            clients => BulkArchivePage.RunAsync(Navigation, _clientDb, clients),
+            clients => BulkPostponePage.RunAsync(Navigation, _clientDb, clients), LoadAsync);
 
         _descriptionLabel = new Label
         {
@@ -286,7 +290,7 @@ public sealed class LookoutDetailPage : LocalizedContentPage
             {
                 Padding = new Thickness(16),
                 Spacing = 12,
-                Children = { _descriptionLabel, topActions, _list }
+                Children = { _descriptionLabel, topActions, _selection, _list }
             }
         };
         ApplyLocalizedStrings();
@@ -302,6 +306,7 @@ public sealed class LookoutDetailPage : LocalizedContentPage
     private async Task LoadAsync()
     {
         _clients = await _clientDb.GetLookoutClientsAsync(_lookout.Id, _username);
+        _selection.ClearSelection(false);
         Render();
     }
 
@@ -321,6 +326,7 @@ public sealed class LookoutDetailPage : LocalizedContentPage
         _triggerButton.IsEnabled = _clients.Count > 0;
         _triggerButton.Opacity = _clients.Count > 0 ? 1 : 0.6;
         _list.Children.Clear();
+        _selection.SetCandidates(_clients);
         if (_clients.Count == 0)
         {
             _list.Children.Add(new Label
@@ -333,7 +339,11 @@ public sealed class LookoutDetailPage : LocalizedContentPage
         }
 
         foreach (var client in _clients)
-            _list.Children.Add(CreateClientCard(client));
+        {
+            var card = (Frame)CreateClientCard(client);
+            _selection.ConfigureCard(card, client);
+            _list.Children.Add(card);
+        }
     }
 
     private View CreateClientCard(Client client)
@@ -342,6 +352,7 @@ public sealed class LookoutDetailPage : LocalizedContentPage
         int waitingDays = Math.Max(0, (DateTime.Today - addedDate).Days);
         var content = new VerticalStackLayout { Spacing = 5 };
         content.Children.Add(new MustCallControl(client, LoadAsync));
+        content.Children.Add(new LeadLabelControl(client, LoadAsync));
         content.Children.Add(new Label
         {
             Text = client.Title,
@@ -427,7 +438,7 @@ public sealed class LookoutDetailPage : LocalizedContentPage
             AlignItems = FlexAlignItems.Center,
             Children = { postpone, remove, archive, move }
         });
-        return new Frame
+        var card = new Frame
         {
             BackgroundColor = Color.FromArgb("#24243A"),
             BorderColor = Color.FromArgb("#424242"),
@@ -436,6 +447,8 @@ public sealed class LookoutDetailPage : LocalizedContentPage
             HasShadow = false,
             Content = content
         };
+        MustCallVisuals.ApplyCard(card, client);
+        return card;
     }
 
     private async Task RunActionAsync(Func<Task> action)
@@ -489,6 +502,7 @@ public sealed class LookoutDetailPage : LocalizedContentPage
     protected override void ApplyLocalizedStrings()
     {
         Title = _lookout.Name;
+        _selection.ApplyLocalizedStrings();
         Render();
     }
 

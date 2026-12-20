@@ -23,9 +23,10 @@ public sealed class AutoArchiveReviewPage : LocalizedContentPage
         BackgroundColor = Color.FromArgb("#1A1A2E");
         _selection = new LeadSelectionBar(RenderCards, ArchiveSelectedAsync,
             KeepSelectedAsync, ReloadAsync,
-            () => AppStrings.ArchiveSelected, () => AppStrings.KeepSelected);
-        _archiveAll.Clicked += async (_, _) => await RunAllAsync(ArchiveSelectedAsync);
-        _keepAll.Clicked += async (_, _) => await RunAllAsync(KeepSelectedAsync);
+            () => AppStrings.ArchiveSelected, () => AppStrings.KeepSelected,
+            enableLabelAndMustCall: false);
+        _archiveAll.Clicked += async (_, _) => await RunAllAsync(ArchiveSelectedAsync, () => AppStrings.ArchiveAll);
+        _keepAll.Clicked += async (_, _) => await RunAllAsync(KeepSelectedAsync, () => AppStrings.KeepAll);
         Content = new ScrollView
         {
             Content = new VerticalStackLayout
@@ -170,9 +171,12 @@ public sealed class AutoArchiveReviewPage : LocalizedContentPage
         finally { _actionLock.Release(); }
     }
 
-    private async Task RunAllAsync(Func<IReadOnlyList<Client>, Task<bool>> action)
+    private async Task RunAllAsync(Func<IReadOnlyList<Client>, Task<bool>> action, Func<string> actionName)
     {
         if (_busy || _due.Count == 0) return;
+        if (_due.Count > 1 && !await DisplayAlert(AppStrings.Confirm,
+                AppStrings.BulkActionConfirm(actionName(), _due.Count),
+                AppStrings.Confirm, AppStrings.Cancel)) return;
         _busy = true;
         _archiveAll.IsEnabled = false;
         _keepAll.IsEnabled = false;
