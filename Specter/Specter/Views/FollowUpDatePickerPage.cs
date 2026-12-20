@@ -179,10 +179,13 @@ public sealed class FollowUpDatePickerPage : LocalizedContentPage
 
     private void AddDaysToSelectedDate(int days)
     {
-        DateTime adjustedDate = _datePicker.Date.AddDays(days);
-        _datePicker.Date = adjustedDate < _datePicker.MinimumDate
-            ? _datePicker.MinimumDate
-            : adjustedDate;
+        _datePicker.Date = ShiftDate(_datePicker.Date, days, _datePicker.MinimumDate);
+    }
+
+    internal static DateTime ShiftDate(DateTime date, int days, DateTime minimumDate)
+    {
+        DateTime adjustedDate = date.AddDays(days);
+        return adjustedDate < minimumDate ? minimumDate : adjustedDate;
     }
 
     private void SelectToday()

@@ -1118,6 +1118,12 @@ public static class AppStrings
     public static string SetAllDatesTo => Language == AppLanguage.English
         ? "Set all dates to"
         : "הגדר את כל התאריכים ל";
+    public static string AllLeads => Language == AppLanguage.English ? "All leads" : "כל הלידים";
+    public static string ShiftAllBy => Language == AppLanguage.English ? "Shift all by" : "הזז את כל התאריכים ב";
+    public static string MarkAllCalled => Language == AppLanguage.English ? "Mark all called" : "סמן שבוצעה שיחה לכולם";
+    public static string UnmarkAllCalled => Language == AppLanguage.English ? "Unmark all called" : "בטל סימון שיחה לכולם";
+    public static string BulkPostponeLeadDetail(string title, string notes) =>
+        string.IsNullOrWhiteSpace(notes) ? title : $"{title} · {notes}";
     public static string Yes             => Language == AppLanguage.English ? "Yes"                : "כן";
     public static string No              => Language == AppLanguage.English ? "No"                 : "לא";
     public static string DidYouCall      => Language == AppLanguage.English ? "Did you call?"      : "התקשרת?";

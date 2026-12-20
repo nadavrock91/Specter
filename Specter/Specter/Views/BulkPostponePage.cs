@@ -9,7 +9,12 @@ public sealed class BulkPostponePage : LocalizedContentPage
 
     private readonly ClientDatabaseService _clientDb;
     private readonly List<RowState> _rows;
+    private readonly Label _allLeadsLabel;
+    private readonly Label _shiftAllLabel;
     private readonly Button _setAllDatesButton;
+    private readonly Button[] _shiftButtons;
+    private readonly Button _markAllCalledButton;
+    private readonly Button _unmarkAllCalledButton;
     private readonly Button _postponeButton;
     private readonly Button _cancelButton;
     private readonly TaskCompletionSource<bool> _resultSource = new();
@@ -26,16 +31,82 @@ public sealed class BulkPostponePage : LocalizedContentPage
 
         _setAllDatesButton = CreateActionButton("#424242");
         _setAllDatesButton.Clicked += async (_, _) => await SetAllDatesAsync();
+        _allLeadsLabel = new Label { TextColor = Colors.White, FontAttributes = FontAttributes.Bold, FontSize = 17 };
+        _shiftAllLabel = new Label { TextColor = Colors.White };
+        _shiftButtons = new[] { -1, 1, 3, 7 }.Select(days =>
+        {
+            var button = CreateActionButton("#424242");
+            button.FontSize = 12;
+            button.Padding = new Thickness(2, 8);
+            button.Clicked += (_, _) => ShiftAllDates(days);
+            return button;
+        }).ToArray();
+        _markAllCalledButton = CreateActionButton("#424242");
+        _markAllCalledButton.FontSize = 12;
+        _markAllCalledButton.Clicked += (_, _) => SetAllCalled(true);
+        _unmarkAllCalledButton = CreateActionButton("#424242");
+        _unmarkAllCalledButton.FontSize = 12;
+        _unmarkAllCalledButton.Clicked += (_, _) => SetAllCalled(false);
         _postponeButton = CreateActionButton("#1565C0");
         _postponeButton.Clicked += async (_, _) => await SaveAsync();
         _cancelButton = CreateActionButton("#424242");
         _cancelButton.Clicked += async (_, _) => await CloseAsync(false);
 
+        var allLeadsPanel = new Frame
+        {
+            BackgroundColor = Color.FromArgb("#24243A"),
+            BorderColor = Color.FromArgb("#424242"),
+            CornerRadius = 8,
+            Padding = new Thickness(12),
+            HasShadow = false,
+            Content = new VerticalStackLayout
+            {
+                Spacing = 6,
+                Children =
+                {
+                    _allLeadsLabel,
+                    _setAllDatesButton,
+                    _shiftAllLabel,
+                    new Grid
+                    {
+                        ColumnDefinitions =
+                        {
+                            new ColumnDefinition(GridLength.Star),
+                            new ColumnDefinition(GridLength.Star),
+                            new ColumnDefinition(GridLength.Star),
+                            new ColumnDefinition(GridLength.Star)
+                        },
+                        ColumnSpacing = 4,
+                        Children =
+                        {
+                            _shiftButtons[0],
+                            _shiftButtons[1],
+                            _shiftButtons[2],
+                            _shiftButtons[3]
+                        }
+                    },
+                    new Grid
+                    {
+                        ColumnDefinitions =
+                        {
+                            new ColumnDefinition(GridLength.Star),
+                            new ColumnDefinition(GridLength.Star)
+                        },
+                        ColumnSpacing = 6,
+                        Children = { _markAllCalledButton, _unmarkAllCalledButton }
+                    }
+                }
+            }
+        };
+        for (int index = 0; index < _shiftButtons.Length; index++)
+            Grid.SetColumn(_shiftButtons[index], index);
+        Grid.SetColumn(_unmarkAllCalledButton, 1);
+
         var content = new VerticalStackLayout
         {
             Padding = new Thickness(16),
-            Spacing = 12,
-            Children = { _setAllDatesButton }
+            Spacing = 8,
+            Children = { allLeadsPanel }
         };
         foreach (var row in _rows)
             content.Children.Add(row.Card);
@@ -83,38 +154,58 @@ public sealed class BulkPostponePage : LocalizedContentPage
             BackgroundColor = Color.FromArgb("#2A2A3E"),
             TextColor = Colors.White
         });
-        var nameLabel = new Label { TextColor = Colors.White };
+        var nameLabel = new Label
+        {
+            TextColor = Colors.White,
+            FontAttributes = FontAttributes.Bold,
+            LineBreakMode = LineBreakMode.TailTruncation,
+            MaxLines = 1
+        };
+        var detailLabel = new Label
+        {
+            TextColor = Colors.White,
+            LineBreakMode = LineBreakMode.TailTruncation,
+            MaxLines = 1
+        };
+        var heading = new Grid
+        {
+            ColumnDefinitions =
+            {
+                new ColumnDefinition(new GridLength(2, GridUnitType.Star)),
+                new ColumnDefinition(new GridLength(3, GridUnitType.Star))
+            },
+            ColumnSpacing = 8,
+            Children = { nameLabel, detailLabel }
+        };
+        Grid.SetColumn(detailLabel, 1);
+        var controls = new Grid
+        {
+            ColumnDefinitions =
+            {
+                new ColumnDefinition(GridLength.Auto),
+                new ColumnDefinition(GridLength.Auto),
+                new ColumnDefinition(GridLength.Star)
+            },
+            ColumnSpacing = 4,
+            Children = { calledCheckBox, calledLabel, datePicker }
+        };
+        Grid.SetColumn(calledLabel, 1);
+        Grid.SetColumn(datePicker, 2);
         var card = new Frame
         {
             BackgroundColor = Color.FromArgb("#24243A"),
             BorderColor = Color.FromArgb("#424242"),
             CornerRadius = 8,
-            Padding = new Thickness(12),
+            Padding = new Thickness(8, 4),
             HasShadow = false,
             Content = new VerticalStackLayout
             {
-                Spacing = 8,
-                Children =
-                {
-                    new Label
-                    {
-                        Text = client.Title,
-                        TextColor = Colors.White,
-                        FontSize = 16,
-                        FontAttributes = FontAttributes.Bold
-                    },
-                    nameLabel,
-                    new HorizontalStackLayout
-                    {
-                        Spacing = 6,
-                        Children = { calledCheckBox, calledLabel }
-                    },
-                    datePicker
-                }
+                Spacing = 2,
+                Children = { heading, controls }
             }
         };
         MustCallVisuals.ApplyCard(card, client);
-        return new RowState(client, calledCheckBox, calledLabel, datePicker, nameLabel, card);
+        return new RowState(client, calledCheckBox, calledLabel, datePicker, nameLabel, detailLabel, card);
     }
 
     private async Task SetAllDatesAsync()
@@ -136,6 +227,21 @@ public sealed class BulkPostponePage : LocalizedContentPage
             _isPickingDate = false;
             _setAllDatesButton.IsEnabled = !_isCompleting;
         }
+    }
+
+    private void ShiftAllDates(int days)
+    {
+        if (_isCompleting || _isPickingDate) return;
+        foreach (var row in _rows)
+            row.DatePicker.Date = FollowUpDatePickerPage.ShiftDate(
+                row.DatePicker.Date, days, row.DatePicker.MinimumDate);
+    }
+
+    private void SetAllCalled(bool called)
+    {
+        if (_isCompleting || _isPickingDate) return;
+        foreach (var row in _rows)
+            row.CalledCheckBox.IsChecked = called;
     }
 
     private async Task SaveAsync()
@@ -185,6 +291,9 @@ public sealed class BulkPostponePage : LocalizedContentPage
     private void SetControlsEnabled(bool enabled)
     {
         _setAllDatesButton.IsEnabled = enabled;
+        foreach (var button in _shiftButtons) button.IsEnabled = enabled;
+        _markAllCalledButton.IsEnabled = enabled;
+        _unmarkAllCalledButton.IsEnabled = enabled;
         _postponeButton.IsEnabled = enabled;
         _cancelButton.IsEnabled = enabled;
         foreach (var row in _rows)
@@ -205,7 +314,15 @@ public sealed class BulkPostponePage : LocalizedContentPage
     protected override void ApplyLocalizedStrings()
     {
         Title = AppStrings.BulkPostponeTitle;
+        _allLeadsLabel.Text = AppStrings.AllLeads;
         _setAllDatesButton.Text = AppStrings.SetAllDatesTo;
+        _shiftAllLabel.Text = AppStrings.ShiftAllBy;
+        _shiftButtons[0].Text = AppStrings.SubtractOneDay;
+        _shiftButtons[1].Text = AppStrings.AddOneDay;
+        _shiftButtons[2].Text = AppStrings.AddThreeDays;
+        _shiftButtons[3].Text = AppStrings.AddSevenDays;
+        _markAllCalledButton.Text = AppStrings.MarkAllCalled;
+        _unmarkAllCalledButton.Text = AppStrings.UnmarkAllCalled;
         _postponeButton.Text = AppStrings.Postpone;
         _cancelButton.Text = AppStrings.Cancel;
         foreach (var row in _rows)
@@ -214,6 +331,7 @@ public sealed class BulkPostponePage : LocalizedContentPage
             row.NameLabel.Text = AppStrings.PrivacyMode
                 ? AppStrings.Mask(row.Client.Name)
                 : row.Client.Name;
+            row.DetailLabel.Text = AppStrings.BulkPostponeLeadDetail(row.Client.Title, row.Client.Notes);
         }
     }
 
@@ -223,6 +341,7 @@ public sealed class BulkPostponePage : LocalizedContentPage
         Label calledLabel,
         DatePicker datePicker,
         Label nameLabel,
+        Label detailLabel,
         Frame card)
     {
         public Client Client { get; } = client;
@@ -230,6 +349,7 @@ public sealed class BulkPostponePage : LocalizedContentPage
         public Label CalledLabel { get; } = calledLabel;
         public DatePicker DatePicker { get; } = datePicker;
         public Label NameLabel { get; } = nameLabel;
+        public Label DetailLabel { get; } = detailLabel;
         public Frame Card { get; } = card;
     }
 }
