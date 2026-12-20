@@ -652,7 +652,10 @@ public class ClientsPage : LocalizedContentPage
             TextColor = Colors.White };
         leadLabelPicker.Items.Add(AppStrings.NoLabel);
         foreach (var label in labels) leadLabelPicker.Items.Add(label.Name);
+        leadLabelPicker.Items.Add(AppStrings.NewLabelOption);
         leadLabelPicker.SelectedIndex = Math.Max(0, labels.FindIndex(label => label.Id == client.LabelId) + 1);
+        var noLabelsMessage = new Label { Text = AppStrings.NoLabels,
+            TextColor = Color.FromArgb("#AAAAAA"), IsVisible = labels.Count == 0 };
 
         var titleEntry = new Entry
         {
@@ -898,6 +901,7 @@ public class ClientsPage : LocalizedContentPage
                 categoryLabel,
                 categoryPicker,
                 leadLabelTitle,
+                noLabelsMessage,
                 leadLabelPicker,
                 addCategoryBtn,
                 copyTitleToNotesBtn,
@@ -1002,6 +1006,41 @@ public class ClientsPage : LocalizedContentPage
                 }
             }
         };
+        int lastSelectedLabelIndex = leadLabelPicker.SelectedIndex;
+        bool handlingLabelChoice = false;
+        leadLabelPicker.SelectedIndexChanged += async (_, _) =>
+        {
+            if (handlingLabelChoice) return;
+            if (leadLabelPicker.SelectedIndex != labels.Count + 1)
+            {
+                lastSelectedLabelIndex = leadLabelPicker.SelectedIndex;
+                return;
+            }
+            handlingLabelChoice = true;
+            saveBtn.IsEnabled = false;
+            leadLabelPicker.IsEnabled = false;
+            try
+            {
+                var created = await LeadLabelFlow.CreateAsync(formPage,
+                    new LeadLabelService(_clientDb), new StylePresetService(_clientDb), client.Username);
+                if (created == null)
+                {
+                    leadLabelPicker.SelectedIndex = lastSelectedLabelIndex;
+                    return;
+                }
+                labels.Add(created);
+                leadLabelPicker.Items.Insert(labels.Count, created.Name);
+                noLabelsMessage.IsVisible = false;
+                lastSelectedLabelIndex = labels.Count;
+                leadLabelPicker.SelectedIndex = lastSelectedLabelIndex;
+            }
+            finally
+            {
+                leadLabelPicker.IsEnabled = true;
+                saveBtn.IsEnabled = true;
+                handlingLabelChoice = false;
+            }
+        };
         formPage.Localize = () =>
         {
             formPage.Title = isNew ? AppStrings.AddClientTitle : AppStrings.EditClientTitle;
@@ -1012,6 +1051,8 @@ public class ClientsPage : LocalizedContentPage
             categoryLabel.Text = AppStrings.CategoryLabel;
             leadLabelTitle.Text = AppStrings.SetLabel;
             leadLabelPicker.Items[0] = AppStrings.NoLabel;
+            leadLabelPicker.Items[^1] = AppStrings.NewLabelOption;
+            noLabelsMessage.Text = AppStrings.NoLabels;
             if (categoryPicker.Items.Count > 0)
                 categoryPicker.Items[0] = AppStrings.NoCategoryOption;
             addCategoryBtn.Text = AppStrings.AddCategory;

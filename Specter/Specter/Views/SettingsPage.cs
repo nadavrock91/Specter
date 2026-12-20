@@ -1024,7 +1024,11 @@ public class SettingsPage : LocalizedContentPage
         }
     }
 
-    private async Task AddLabelAsync() => await EditLabelAsync(new LeadColorLabel { Username = _username });
+    private async Task AddLabelAsync()
+    {
+        if (await LeadLabelFlow.CreateAsync(this, _labels, _stylePresets, _username) != null)
+            await LoadLabelsAsync();
+    }
 
     private async Task EditLabelAsync(LeadColorLabel label)
     {

@@ -1263,6 +1263,7 @@ public static class AppStrings
     public static string SelectMonth => Language == AppLanguage.English ? "Select all in this month" : "בחר את כל הלידים בחודש זה";
     public static string SelectDay => Language == AppLanguage.English ? "Select day" : "בחר יום";
     public static string NoLabels => Language == AppLanguage.English ? "No labels yet" : "עדיין אין תוויות";
+    public static string NewLabelOption => Language == AppLanguage.English ? "＋ New label" : "＋ תווית חדשה";
     public static string LabelColors => Language == AppLanguage.English ? "Label colors" : "צבעי תווית";
     public static string UnmarkMustCallCompact => Language == AppLanguage.English ? "★" : "★";
     public static string MustCallEmpty => Language == AppLanguage.English ? "No must-call leads" : "אין לידים שחובה להתקשר אליהם";

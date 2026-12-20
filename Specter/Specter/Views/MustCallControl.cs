@@ -107,13 +107,10 @@ public sealed class LeadLabelControl : ContentView
         try
         {
             var service = new LeadLabelService(db);
-            var labels = await service.GetAsync(_client.Username);
-            var choices = labels.Select(label => $"{label.Id} · {label.Name}").ToArray();
-            string? choice = await page.DisplayActionSheet(AppStrings.SetLabel,
-                AppStrings.Cancel, null, [AppStrings.NoLabel, .. choices]);
-            if (choice == null || choice == AppStrings.Cancel) return;
-            int? id = choice == AppStrings.NoLabel ? null :
-                labels[Array.IndexOf(choices, choice)].Id;
+            var choice = await LeadLabelFlow.PickAsync(page, service,
+                new StylePresetService(db), _client.Username, includeNoLabel: true);
+            if (choice.Cancelled) return;
+            int? id = choice.Label?.Id;
             await service.SetForLeadsAsync(_client.Username, [_client.Id], id);
             _client.LabelId = id;
             ApplyText();

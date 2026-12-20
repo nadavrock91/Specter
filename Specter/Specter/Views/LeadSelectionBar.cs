@@ -228,13 +228,11 @@ public sealed class LeadSelectionBar : ContentView
         if (db == null || page == null) return;
         var selected = _selectedIds.Where(_knownClients.ContainsKey).Select(id => _knownClients[id]).ToList();
         if (selected.Count == 0) return;
-        var labels = await new LeadLabelService(db).GetAsync(selected[0].Username);
-        string[] choices = labels.Select(label => $"{label.Id} · {label.Name}").ToArray();
-        string? choice = await page.DisplayActionSheet(AppStrings.SetLabel, AppStrings.Cancel, null, choices);
-        int index = Array.IndexOf(choices, choice);
-        if (index < 0) return;
-        await RunBulkActionAsync(clients => SetLabelAsync(clients, labels[index].Id),
-            AppStrings.SetNamedLabel(labels[index].Name));
+        var choice = await LeadLabelFlow.PickAsync(page, new LeadLabelService(db),
+            new StylePresetService(db), selected[0].Username, includeNoLabel: false);
+        if (choice.Cancelled || choice.Label == null) return;
+        await RunBulkActionAsync(clients => SetLabelAsync(clients, choice.Label.Id),
+            AppStrings.SetNamedLabel(choice.Label.Name));
     }
 
     private static async Task<bool> SetLabelAsync(IReadOnlyList<Client> clients, int? labelId)
