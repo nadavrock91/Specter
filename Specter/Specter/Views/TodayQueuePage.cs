@@ -83,7 +83,8 @@ public sealed class TodayQueuePage : LocalizedContentPage
                     return true;
                 }),
                 () => RunActionAsync(() => PostponeFlow.RunAsync(this, _clientDb, client)),
-                () => RunActionAsync(() => ArchiveFlow.RunAsync(this, _clientDb, client))));
+                () => RunActionAsync(() => ArchiveFlow.RunAsync(this, _clientDb, client)),
+                LoadQueueAsync));
         }
     }
 

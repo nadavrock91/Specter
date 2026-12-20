@@ -341,6 +341,7 @@ public sealed class LookoutDetailPage : LocalizedContentPage
         DateTime addedDate = (client.LookoutAddedAt ?? DateTime.UtcNow).ToLocalTime().Date;
         int waitingDays = Math.Max(0, (DateTime.Today - addedDate).Days);
         var content = new VerticalStackLayout { Spacing = 5 };
+        content.Children.Add(new MustCallControl(client, LoadAsync));
         content.Children.Add(new Label
         {
             Text = client.Title,

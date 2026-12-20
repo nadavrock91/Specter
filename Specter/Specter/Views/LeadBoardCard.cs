@@ -7,7 +7,7 @@ namespace Specter.Views;
 
 public sealed class LeadBoardCard : Frame
 {
-    public LeadBoardCard(Client client, IEnumerable<View> actionButtons)
+    public LeadBoardCard(Client client, IEnumerable<View> actionButtons, Func<Task>? afterMustCallChange = null)
     {
         var actions = new FlexLayout
         {
@@ -65,6 +65,7 @@ public sealed class LeadBoardCard : Frame
                     FontSize = 11
                 },
                 new LeadCardAgeInfo(client),
+                new MustCallControl(client, afterMustCallChange),
                 new AutoArchiveNote(client),
                 actions
             }

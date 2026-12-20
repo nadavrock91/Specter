@@ -206,6 +206,7 @@ public class ExpiredClientsPage : LocalizedContentPage
                 Spacing = 5,
                 Children =
                 {
+                    new MustCallBadge(client),
                     new Label
                     {
                         Text = AppStrings.ExpiredOn(expiredDate),

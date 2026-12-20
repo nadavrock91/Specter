@@ -915,6 +915,7 @@ public static class AppStrings
         AppToolbarConfiguration.ClientsCode => ClientsTitle,
         AppToolbarConfiguration.CalendarCode => CalendarTitle,
         AppToolbarConfiguration.QueueCode => QueueToolbarLabel,
+        AppToolbarConfiguration.MustCallCode => MustCallTitle,
         AppToolbarConfiguration.PointsCode => PointsToolbarLabel,
         AppToolbarConfiguration.QuickCallCode => QuickCallAction,
         AppToolbarConfiguration.LogObjectionsCode => LogObjectionsButton,
@@ -1235,6 +1236,18 @@ public static class AppStrings
     public static string BackupMissingLeads => Language == AppLanguage.English ? "Backup set is incomplete and does not contain the lead database" : "ערכת הגיבוי אינה מלאה ואינה מכילה את מסד נתוני הלידים";
     public static string BackupNotFound => Language == AppLanguage.English ? "Backup file or set not found" : "קובץ או ערכת הגיבוי לא נמצאו";
     public static string OnlyDatabaseBackups => Language == AppLanguage.English ? "Only database backup files can be restored" : "ניתן לשחזר רק קובצי גיבוי של מסד נתונים";
+    public static string MustCallTitle => Language == AppLanguage.English ? "Must call" : "חובה להתקשר";
+    public static string MarkMustCall => Language == AppLanguage.English ? "Mark must call" : "סמן כחובה להתקשר";
+    public static string UnmarkMustCall => Language == AppLanguage.English ? "Unmark must call" : "בטל חובה להתקשר";
+    public static string MustCallEmpty => Language == AppLanguage.English ? "No must-call leads" : "אין לידים שחובה להתקשר אליהם";
+    public static string MustCallCount(int count) => Language == AppLanguage.English
+        ? $"Must call ({count})" : $"חובה להתקשר ({count})";
+    public static string OpenMustCall => Language == AppLanguage.English ? "Open Must call" : "פתח חובה להתקשר";
+    public static string AutoArchivePausedMustCall => Language == AppLanguage.English
+        ? "Auto-archive paused: must call" : "הארכוב האוטומטי מושהה: חובה להתקשר";
+    public static string ExpiredMustCallWarning(int count) => Language == AppLanguage.English
+        ? $"{count} must-call lead(s) are in Expired. Review them there; they were not moved automatically."
+        : $"{count} לידים שחובה להתקשר אליהם נמצאים בפגי תוקף. יש לבדוק אותם שם; הם לא הועברו אוטומטית.";
     public static string BackupReason(string reason) => reason switch
     {
         "auto" => Language == AppLanguage.English ? "Automatic" : "אוטומטי",

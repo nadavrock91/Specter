@@ -9,6 +9,7 @@ public enum AppToolbarDestination
     Clients,
     Calendar,
     Queue,
+    MustCall,
     Points,
     QuickCall,
     LogObjections,
@@ -46,6 +47,7 @@ public static class AppToolbarConfiguration
     public const string ClientsCode = "clients";
     public const string CalendarCode = "calendar";
     public const string QueueCode = "queue";
+    public const string MustCallCode = "must_call";
     public const string PointsCode = "points";
     public const string QuickCallCode = "quick_call";
     public const string LogObjectionsCode = "log_objections";
@@ -72,6 +74,7 @@ public static class AppToolbarConfiguration
         new(ClientsCode, AppToolbarDestination.Clients, AppDestinationAction.Navigate, true, true, 0),
         new(CalendarCode, AppToolbarDestination.Calendar, AppDestinationAction.Navigate, true, true, 1),
         new(QueueCode, AppToolbarDestination.Queue, AppDestinationAction.Navigate, false, false, 30),
+        new(MustCallCode, AppToolbarDestination.MustCall, AppDestinationAction.Navigate, true, true, 13),
         new(PointsCode, AppToolbarDestination.Points, AppDestinationAction.Navigate, true, false, 31),
         new(QuickCallCode, AppToolbarDestination.QuickCall, AppDestinationAction.QuickCall, true, false, 32, "#2E7D32"),
         new(LogObjectionsCode, AppToolbarDestination.LogObjections, AppDestinationAction.Navigate, true, true, 7, "#2E7D32", 56, true),

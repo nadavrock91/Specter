@@ -8,8 +8,9 @@ public sealed class AutoArchiveNote : Label
     public AutoArchiveNote(Client client)
     {
         var status = LeadAutoArchiveService.GetStatus(client);
-        IsVisible = status.IsEnabled;
-        Text = status.IsScheduledAhead ? AppStrings.AutoArchiveScheduledAhead
+        IsVisible = status.IsEnabled || client.IsMustCall;
+        Text = client.IsMustCall ? AppStrings.AutoArchivePausedMustCall
+            : status.IsScheduledAhead ? AppStrings.AutoArchiveScheduledAhead
             : status.IsDue ? AppStrings.AutoArchiveWaitingForReview
             : status.RemainingDays.HasValue
                 ? AppStrings.AutoArchiveInDays(status.RemainingDays.Value) : "";

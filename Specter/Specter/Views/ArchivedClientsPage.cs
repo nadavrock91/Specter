@@ -96,6 +96,7 @@ public class ArchivedClientsPage : LocalizedContentPage
                 Spacing = 5,
                 Children =
                 {
+                    new MustCallBadge(client),
                     new Label
                     {
                         Text = $"{AppStrings.ArchivedOn} {AppLayout.FixedText(client.ArchivedAt?.ToString("dd/MM/yyyy"))}",

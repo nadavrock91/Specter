@@ -148,6 +148,10 @@ public class ClientDatabaseService
                     conn.Execute("ALTER TABLE clients ADD COLUMN ArchivedAt TEXT");
                 if (columns.Count > 0 && !columns.Any(c => c.Name == "IsExpired"))
                     conn.Execute("ALTER TABLE clients ADD COLUMN IsExpired INTEGER NOT NULL DEFAULT 0");
+                if (columns.Count > 0 && !columns.Any(c => c.Name == nameof(Client.IsMustCall)))
+                    conn.Execute("ALTER TABLE clients ADD COLUMN IsMustCall INTEGER NOT NULL DEFAULT 0");
+                if (columns.Count > 0 && !columns.Any(c => c.Name == nameof(Client.MustCallSetAt)))
+                    conn.Execute("ALTER TABLE clients ADD COLUMN MustCallSetAt TEXT");
                 if (columns.Count > 0 && !columns.Any(c => c.Name == "ExpiredAt"))
                     conn.Execute("ALTER TABLE clients ADD COLUMN ExpiredAt TEXT");
                 if (columns.Count > 0 && !columns.Any(c => c.Name == nameof(Client.LookoutId)))
@@ -629,6 +633,41 @@ public class ClientDatabaseService
             .ToListAsync();
     }
 
+    public async Task<List<Client>> GetMustCallClientsAsync(string username)
+    {
+        var conn = await GetConnectionAsync();
+        var clients = await conn.Table<Client>()
+            .Where(c => c.Username == username && c.IsMustCall && !c.IsArchived && !c.IsExpired)
+            .ToListAsync();
+        DateTime today = DateTime.Today;
+        return clients.OrderBy(c => c.ScheduledDate == null ? 3 :
+                c.ScheduledDate.Value.Date < today ? 0 : c.ScheduledDate.Value.Date == today ? 1 : 2)
+            .ThenBy(c => c.ScheduledDate).ThenBy(c => c.Id).ToList();
+    }
+
+    public async Task<int> GetExpiredMustCallCountAsync(string username)
+    {
+        var conn = await GetConnectionAsync();
+        return await conn.Table<Client>()
+            .Where(c => c.Username == username && c.IsMustCall && c.IsExpired && !c.IsArchived)
+            .CountAsync();
+    }
+
+    public async Task<int> SetMustCallAsync(string username, IEnumerable<int> ids, bool enabled)
+    {
+        var conn = await GetConnectionAsync();
+        int changed = 0;
+        DateTime now = DateTime.UtcNow;
+        await conn.RunInTransactionAsync(db =>
+        {
+            foreach (int id in ids.Distinct())
+                changed += db.Execute(
+                    "UPDATE clients SET IsMustCall = ?, MustCallSetAt = ?, UpdatedAt = ? WHERE Id = ? AND Username = ? AND IsArchived = 0 AND IsExpired = 0 AND IsMustCall != ?",
+                    enabled, enabled ? now : null, now, id, username, enabled);
+        });
+        return changed;
+    }
+
     public async Task<List<Client>> GetDueClientsAsync(
         string username,
         DateTime? today = null)
@@ -735,7 +774,7 @@ public class ClientDatabaseService
         var candidates = await conn.Table<Client>()
             .Where(c => c.Username == username &&
                         !c.IsArchived &&
-                        !c.IsExpired &&
+                        !c.IsExpired && !c.IsMustCall &&
                         c.LookoutId == null &&
                         c.ScheduledDate != null)
             .ToListAsync();
@@ -749,17 +788,16 @@ public class ClientDatabaseService
         if (_uploadLock.IsLocked) return 0;
 
         DateTime expiredAt = DateTime.UtcNow;
+        int expired = 0;
         await conn.RunInTransactionAsync(db =>
         {
             foreach (var client in toExpire)
             {
-                client.IsExpired = true;
-                client.ExpiredAt = expiredAt;
-                client.UpdatedAt = expiredAt;
-                db.Update(client);
+                expired += db.Execute("UPDATE clients SET IsExpired = 1, ExpiredAt = ?, UpdatedAt = ? WHERE Id = ? AND Username = ? AND IsArchived = 0 AND IsExpired = 0 AND IsMustCall = 0",
+                    expiredAt, expiredAt, client.Id, username);
             }
         });
-        return toExpire.Count;
+        return expired;
     }
 
     public async Task<(int ActiveCount, int WouldArchive)> GetAutoArchiveApplyCountsAsync(string username)
@@ -914,7 +952,7 @@ public class ClientDatabaseService
                 PointActionCodes.CallAttempt, change.Client.Id, changedAt);
         }
         int updated = database.Execute(
-            "UPDATE clients SET IsArchived = 1, ArchivedAt = ?, IsExpired = 0, ExpiredAt = NULL, LookoutId = NULL, LookoutAddedAt = NULL, LookoutNote = '', ScheduledDate = NULL, ArchiveOutcome = ?, SaleConducs = ?, UpdatedAt = ? WHERE Id = ? AND Username = ? AND IsArchived = 0",
+            "UPDATE clients SET IsArchived = 1, ArchivedAt = ?, IsExpired = 0, ExpiredAt = NULL, IsMustCall = 0, MustCallSetAt = NULL, LookoutId = NULL, LookoutAddedAt = NULL, LookoutNote = '', ScheduledDate = NULL, ArchiveOutcome = ?, SaleConducs = ?, UpdatedAt = ? WHERE Id = ? AND Username = ? AND IsArchived = 0",
             changedAt, change.Outcome,
             change.Outcome == ArchiveOutcomeValues.Sold ? change.Conducts.Trim() : "",
             changedAt, change.Client.Id, change.Client.Username);
@@ -986,7 +1024,7 @@ public class ClientDatabaseService
         var conn = await GetConnectionAsync();
         DateTime restoredAt = DateTime.UtcNow;
         await conn.ExecuteAsync(
-            "UPDATE clients SET IsArchived = 0, ArchivedAt = NULL, IsExpired = 0, ExpiredAt = NULL, LookoutId = NULL, LookoutAddedAt = NULL, LookoutNote = '', ArchiveOutcome = '', ScheduledDate = ?, SaleConducs = '', AutoArchiveResetAt = ?, UpdatedAt = ? WHERE Id = ? AND Username = ?",
+            "UPDATE clients SET IsArchived = 0, ArchivedAt = NULL, IsExpired = 0, ExpiredAt = NULL, IsMustCall = 0, MustCallSetAt = NULL, LookoutId = NULL, LookoutAddedAt = NULL, LookoutNote = '', ArchiveOutcome = '', ScheduledDate = ?, SaleConducs = '', AutoArchiveResetAt = ?, UpdatedAt = ? WHERE Id = ? AND Username = ?",
             scheduledDate.Date, restoredAt, restoredAt, id, username);
     }
 

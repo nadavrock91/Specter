@@ -1,3 +1,4 @@
+using Microsoft.Maui.Layouts;
 using Specter.Models;
 using Specter.Services;
 
@@ -18,6 +19,8 @@ public sealed class LeadSelectionBar : ContentView
     private readonly Button _archiveButton;
     private readonly Button _postponeButton;
     private readonly Button _clearButton;
+    private readonly Button _markMustCallButton;
+    private readonly Button _unmarkMustCallButton;
     private readonly VerticalStackLayout _selectionPanel;
     private List<Client> _candidates = new();
     private bool _isActionRunning;
@@ -52,6 +55,10 @@ public sealed class LeadSelectionBar : ContentView
         _postponeButton.Clicked += async (_, _) => await RunBulkActionAsync(_postponeSelected);
         _clearButton = CreateButton("#424242");
         _clearButton.Clicked += (_, _) => ClearSelection();
+        _markMustCallButton = CreateButton("#8A6D00");
+        _markMustCallButton.Clicked += async (_, _) => await RunBulkActionAsync(clients => SetMustCallAsync(clients, true));
+        _unmarkMustCallButton = CreateButton("#424242");
+        _unmarkMustCallButton.Clicked += async (_, _) => await RunBulkActionAsync(clients => SetMustCallAsync(clients, false));
 
         _selectionPanel = new VerticalStackLayout
         {
@@ -64,10 +71,11 @@ public sealed class LeadSelectionBar : ContentView
                     Spacing = 8,
                     Children = { _selectedCountLabel, _selectAllButton, _clearButton }
                 },
-                new HorizontalStackLayout
+                new FlexLayout
                 {
-                    Spacing = 8,
-                    Children = { _archiveButton, _postponeButton }
+                    Direction = FlexDirection.Row,
+                    Wrap = FlexWrap.Wrap,
+                    Children = { _archiveButton, _postponeButton, _markMustCallButton, _unmarkMustCallButton }
                 }
             }
         };
@@ -118,6 +126,8 @@ public sealed class LeadSelectionBar : ContentView
         _archiveButton.Text = _archiveLabel();
         _postponeButton.Text = _postponeLabel();
         _clearButton.Text = AppStrings.Clear;
+        _markMustCallButton.Text = AppStrings.MarkMustCall;
+        _unmarkMustCallButton.Text = AppStrings.UnmarkMustCall;
         _selectedCountLabel.Text = AppStrings.SelectedCount(_selectedIds.Count);
     }
 
@@ -170,6 +180,20 @@ public sealed class LeadSelectionBar : ContentView
         }
     }
 
+    private static async Task<bool> SetMustCallAsync(IReadOnlyList<Client> clients, bool enabled)
+    {
+        var db = MauiProgram.AppServices?.GetService(typeof(ClientDatabaseService)) as ClientDatabaseService;
+        var active = clients.Where(c => !c.IsArchived && !c.IsExpired).ToList();
+        if (db == null || active.Count == 0) return false;
+        await db.SetMustCallAsync(active[0].Username, active.Select(c => c.Id), enabled);
+        foreach (var client in active.Where(c => c.IsMustCall != enabled))
+        {
+            client.IsMustCall = enabled;
+            client.MustCallSetAt = enabled ? DateTime.UtcNow : null;
+        }
+        return true;
+    }
+
     private void UpdateState()
     {
         bool hasSelection = _selectedIds.Count > 0;
@@ -177,6 +201,8 @@ public sealed class LeadSelectionBar : ContentView
         _selectedCountLabel.Text = AppStrings.SelectedCount(_selectedIds.Count);
         _archiveButton.IsEnabled = hasSelection && !_isActionRunning;
         _postponeButton.IsEnabled = hasSelection && !_isActionRunning;
+        _markMustCallButton.IsEnabled = hasSelection && !_isActionRunning;
+        _unmarkMustCallButton.IsEnabled = hasSelection && !_isActionRunning;
         _clearButton.IsEnabled = hasSelection && !_isActionRunning;
         _selectAllButton.IsEnabled = _candidates.Count > 0 && !_isActionRunning;
     }

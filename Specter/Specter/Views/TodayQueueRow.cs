@@ -12,7 +12,8 @@ public sealed class TodayQueueRow : ContentView
         Client client,
         Func<Task> logCall,
         Func<Task> postpone,
-        Func<Task> archive)
+        Func<Task> archive,
+        Func<Task>? afterMustCallChange = null)
     {
         DateTime scheduledDate = client.ScheduledDate!.Value.Date;
         int daysOverdue = Math.Max(0, (DateTime.Today - scheduledDate).Days);
@@ -65,7 +66,7 @@ public sealed class TodayQueueRow : ContentView
         {
             Spacing = 4,
             VerticalOptions = LayoutOptions.Center,
-            Children = { logCallButton, postponeButton, archiveButton }
+            Children = { new MustCallControl(client, afterMustCallChange), logCallButton, postponeButton, archiveButton }
         }, 5, 0);
 
         Content = new Frame

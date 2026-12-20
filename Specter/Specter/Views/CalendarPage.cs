@@ -248,13 +248,17 @@ public class CalendarPage : LocalizedContentPage
                     CornerRadius = 4,
                     Padding = new Thickness(2),
                     HasShadow = false,
-                    Content = new Label
+                    Content = new VerticalStackLayout { Children =
                     {
-                        Text = $"{AppLayout.FixedText($"{client.ClosingChance}%")} - {client.Title}",
-                        TextColor = Colors.White,
-                        FontSize = 11,
-                        LineBreakMode = LineBreakMode.TailTruncation
-                    }
+                        new MustCallControl(client, LoadMonthAsync),
+                        new Label
+                        {
+                            Text = $"{AppLayout.FixedText($"{client.ClosingChance}%")} - {client.Title}",
+                            TextColor = Colors.White,
+                            FontSize = 11,
+                            LineBreakMode = LineBreakMode.TailTruncation
+                        }
+                    } }
                 });
             }
 
@@ -485,7 +489,7 @@ public class CalendarPage : LocalizedContentPage
 
             var card = new LeadBoardCard(
                 client,
-                [archiveButton, postponeButton]);
+                [archiveButton, postponeButton], () => ReloadClientsAsync(false));
             _selectionBar.ConfigureCard(card, client);
             return card;
         }
@@ -523,6 +527,7 @@ public class CalendarPage : LocalizedContentPage
                 TextColor = Color.FromArgb("#CCCCCC")
             });
             content.Children.Add(new AutoArchiveNote(client));
+            content.Children.Add(new MustCallControl(client, () => ReloadClientsAsync(false)));
             content.Children.Add(new LeadCardAgeInfo(client));
 
             var archiveButton = CreateCardActionButton(AppStrings.Archive);

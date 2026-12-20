@@ -12,6 +12,11 @@ public class HomePage : LocalizedContentPage
     private readonly StylePresetService _stylePresets;
     private readonly AppToolbarNavigationService _navigation;
     private readonly VerticalStackLayout _homeButtons;
+    private readonly VerticalStackLayout _mustCallPanel;
+    private readonly Label _mustCallHeading;
+    private readonly VerticalStackLayout _mustCallList;
+    private readonly Button _openMustCallButton;
+    private List<Client> _mustCallClients = new();
     private bool _isListeningForDestinations;
     private bool _isHomeActionRunning;
     private int _homeButtonsReloadVersion;
@@ -59,6 +64,15 @@ public class HomePage : LocalizedContentPage
         _points = points;
         _navigation = navigation;
         _homeButtons = new VerticalStackLayout { Spacing = 0 };
+        _mustCallHeading = new Label { TextColor = Colors.White, FontSize = 22,
+            FontAttributes = FontAttributes.Bold };
+        _mustCallList = new VerticalStackLayout { Spacing = 8 };
+        _openMustCallButton = new Button { BackgroundColor = Color.FromArgb("#8A6D00"),
+            TextColor = Colors.White, HorizontalOptions = LayoutOptions.Start };
+        _openMustCallButton.Clicked += async (_, _) => await _navigation.NavigateAsync(
+            this, AppToolbarDestination.MustCall);
+        _mustCallPanel = new VerticalStackLayout { Spacing = 8,
+            Children = { _mustCallHeading, _mustCallList, _openMustCallButton } };
 
         _todayPointsLabel = new Label
         {
@@ -218,6 +232,7 @@ public class HomePage : LocalizedContentPage
                 VerticalOptions = LayoutOptions.Center,
                 Children =
                 {
+                    _mustCallPanel,
                     pointsSection,
                     _welcomeLabel,
                     _reviewAutoArchiveButton,
@@ -271,6 +286,8 @@ public class HomePage : LocalizedContentPage
     {
         var username = _authService.CurrentUsername ?? "";
         var clients = await _clientDb.GetActiveClientsAsync(username);
+        _mustCallClients = await _clientDb.GetMustCallClientsAsync(username);
+        RenderMustCallPanel();
         _dueClients = await _clientDb.GetDueClientsAsync(username);
         _autoArchiveDueCount = (await _clientDb.GetAutoArchiveDueLeadsAsync(username)).Count;
         UpdateAutoArchiveReviewButton();
@@ -359,7 +376,36 @@ public class HomePage : LocalizedContentPage
                 () => RunQueueActionAsync(
                     () => PostponeFlow.RunAsync(this, _clientDb, client)),
                 () => RunQueueActionAsync(
-                    () => ArchiveFlow.RunAsync(this, _clientDb, client))));
+                    () => ArchiveFlow.RunAsync(this, _clientDb, client)),
+                RefreshHomeDataAsync));
+        }
+    }
+
+    private void RenderMustCallPanel()
+    {
+        _mustCallPanel.IsVisible = _mustCallClients.Count > 0;
+        _mustCallHeading.Text = AppStrings.MustCallCount(_mustCallClients.Count);
+        _openMustCallButton.Text = AppStrings.OpenMustCall;
+        _mustCallList.Children.Clear();
+        foreach (var client in _mustCallClients.Where(c => c.ScheduledDate?.Date <= DateTime.Today))
+        {
+            var log = new Button { Text = AppStrings.LogCall };
+            log.Clicked += async (_, _) =>
+            {
+                await _clientDb.LogCallAttemptAsync(client.Id, client.Username);
+                await RefreshHomeDataAsync();
+            };
+            var postpone = new Button { Text = AppStrings.Postpone };
+            postpone.Clicked += async (_, _) =>
+            {
+                if (await PostponeFlow.RunAsync(this, _clientDb, client)) await RefreshHomeDataAsync();
+            };
+            var archive = new Button { Text = AppStrings.Archive };
+            archive.Clicked += async (_, _) =>
+            {
+                if (await ArchiveFlow.RunAsync(this, _clientDb, client)) await RefreshHomeDataAsync();
+            };
+            _mustCallList.Children.Add(new LeadBoardCard(client, [log, postpone, archive], RefreshHomeDataAsync));
         }
     }
 
@@ -428,6 +474,7 @@ public class HomePage : LocalizedContentPage
             _compactLeadCaptions[index].Text = AppStrings.LeadAgingBucketTitle(AgingBuckets[index]);
         RenderPoints();
         RenderTodayQueue();
+        RenderMustCallPanel();
     }
 
     protected override Task RefreshPrivacyContentAsync()

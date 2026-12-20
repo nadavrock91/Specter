@@ -288,7 +288,7 @@ public class ClientsPage : LocalizedContentPage
                 AppStrings.Edit,
                 "#FFFFFF",
                 () => OnEditClientAsync(client))
-        ]);
+        ], LoadClientsAsync);
         _selectionBar.ConfigureCard(card, client);
         return card;
     }
@@ -458,6 +458,7 @@ public class ClientsPage : LocalizedContentPage
             });
         }
         details.Children.Add(new AutoArchiveNote(client));
+        details.Children.Add(new MustCallControl(client, LoadClientsAsync));
 
         var frame = new Frame
         {
@@ -775,6 +776,9 @@ public class ClientsPage : LocalizedContentPage
             VerticalTextAlignment = TextAlignment.Center
         };
         var autoArchiveSwitch = new Switch { IsToggled = client.AutoArchiveEnabled };
+        var mustCallLabel = new Label { Text = AppStrings.MustCallTitle, TextColor = Colors.White,
+            VerticalTextAlignment = TextAlignment.Center };
+        var mustCallCheck = new CheckBox { IsChecked = client.IsMustCall };
         var autoArchiveDaysLabel = new Label
         {
             Text = AppStrings.AutoArchiveDaysOptional,
@@ -885,6 +889,7 @@ public class ClientsPage : LocalizedContentPage
                 notesEditor,
                 closingLabel,
                 closingEntry,
+                new HorizontalStackLayout { Spacing = 8, Children = { mustCallCheck, mustCallLabel } },
                 new HorizontalStackLayout
                 {
                     Spacing = 8,
@@ -997,6 +1002,7 @@ public class ClientsPage : LocalizedContentPage
             copyTitleToNotesBtn.Text = AppStrings.CopyTitleToNotes;
             closingLabel.Text = AppStrings.ClosingChanceLabel;
             autoArchiveLabel.Text = AppStrings.AutoArchiveIfNotCalled;
+            mustCallLabel.Text = AppStrings.MustCallTitle;
             autoArchiveDaysLabel.Text = AppStrings.AutoArchiveDaysOptional;
             UpdateAutoArchivePreview();
             scheduledDateLabel.Text = AppStrings.ScheduledDate;
@@ -1088,11 +1094,19 @@ public class ClientsPage : LocalizedContentPage
                 autoArchiveDays = parsedDays;
             }
             client.AutoArchiveEnabled = autoArchiveSwitch.IsToggled;
+            bool mustCallChanged = client.IsMustCall != mustCallCheck.IsChecked;
+            if (isNew)
+            {
+                client.IsMustCall = mustCallCheck.IsChecked;
+                client.MustCallSetAt = mustCallCheck.IsChecked ? DateTime.UtcNow : null;
+            }
             client.AutoArchiveDays = autoArchiveDays;
             client.CategoryId = (pickerIdx > 0 && pickerIdx - 1 < categories.Count)
                 ? categories[pickerIdx - 1].Id
                 : (int?)null;
             await _clientDb.SaveClientAsync(client);
+            if (!isNew && mustCallChanged)
+                await _clientDb.SetMustCallAsync(client.Username, [client.Id], mustCallCheck.IsChecked);
             await DiagnosticNavigation.PopAsync(Navigation);
             await LoadClientsAsync();
         };

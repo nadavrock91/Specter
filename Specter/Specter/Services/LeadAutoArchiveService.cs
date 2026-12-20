@@ -38,7 +38,7 @@ public static class LeadAutoArchiveService
         LeadAutoArchivePreference? preference = null, DateTime? localToday = null,
         bool assumeEnabled = false)
     {
-        if ((!client.AutoArchiveEnabled && !assumeEnabled) || client.IsArchived || client.LookoutId != null)
+        if ((!client.AutoArchiveEnabled && !assumeEnabled) || client.IsArchived || client.IsMustCall || client.LookoutId != null)
             return new(false, false, false, null);
         DateTime today = (localToday ?? DateTime.Today).Date;
         if (client.ScheduledDate?.Date > today)

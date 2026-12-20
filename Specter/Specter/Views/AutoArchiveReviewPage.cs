@@ -115,6 +115,7 @@ public sealed class AutoArchiveReviewPage : LocalizedContentPage
                 TextColor = Color.FromArgb("#CCCCCC")
             });
             info.Children.Add(new LeadCardAgeInfo(client));
+            info.Children.Add(new MustCallBadge(client));
             if (client.ScheduledDate.HasValue)
                 info.Children.Add(new Label
                 {

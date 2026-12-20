@@ -150,6 +150,8 @@ public sealed class AppToolbarNavigationService
                 new CalendarPage(_clientDb, username),
             AppToolbarDestination.Queue =>
                 new TodayQueuePage(_clientDb, username),
+            AppToolbarDestination.MustCall =>
+                new MustCallPage(_clientDb, username),
             AppToolbarDestination.Points =>
                 new PointsPage(_clientDb, _points, username),
             AppToolbarDestination.LogObjections =>
@@ -185,6 +187,7 @@ public sealed class AppToolbarNavigationService
             AppToolbarDestination.Clients => page is ClientsPage,
             AppToolbarDestination.Calendar => page is CalendarPage,
             AppToolbarDestination.Queue => page is TodayQueuePage,
+            AppToolbarDestination.MustCall => page is MustCallPage,
             AppToolbarDestination.Points => page is PointsPage,
             AppToolbarDestination.LogObjections => page is LogObjectionsPage,
             AppToolbarDestination.Objections => page is ObjectionsPage,

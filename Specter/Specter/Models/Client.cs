@@ -18,6 +18,8 @@ public class Client
     public bool IsArchived { get; set; } = false;
     public DateTime? ArchivedAt { get; set; } = null;
     public bool IsExpired { get; set; } = false;
+    public bool IsMustCall { get; set; } = false;
+    public DateTime? MustCallSetAt { get; set; } = null;
     public DateTime? ExpiredAt { get; set; } = null;
     public int? LookoutId { get; set; } = null;
     public DateTime? LookoutAddedAt { get; set; } = null;
