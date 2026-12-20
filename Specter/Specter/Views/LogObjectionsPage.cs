@@ -233,6 +233,11 @@ public class LogObjectionsPage : LocalizedContentPage
         {
             var button = CreateResultButton(
                 AppStrings.PrivacyMode ? AppStrings.Mask(client.Name) : client.Name);
+            if (client.IsMustCall)
+            {
+                button.BackgroundColor = MustCallVisuals.HighlightBackground;
+                button.TextColor = MustCallVisuals.HighlightForeground;
+            }
             button.Clicked += (_, _) =>
             {
                 _linkedClient = client;

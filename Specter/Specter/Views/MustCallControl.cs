@@ -1,7 +1,14 @@
+using Microsoft.Maui.Layouts;
 using Specter.Models;
 using Specter.Services;
 
 namespace Specter.Views;
+
+public static class MustCallVisuals
+{
+    public static Color HighlightBackground { get; } = Color.FromArgb("#FFD54F");
+    public static Color HighlightForeground { get; } = Color.FromArgb("#212121");
+}
 
 public sealed class MustCallBadge : Label
 {
@@ -9,7 +16,7 @@ public sealed class MustCallBadge : Label
     {
         Text = AppStrings.MustCallTitle;
         IsVisible = client.IsMustCall;
-        TextColor = Color.FromArgb("#FFD54F");
+        TextColor = MustCallVisuals.HighlightBackground;
         FontAttributes = FontAttributes.Bold;
         FontSize = 12;
     }
@@ -29,11 +36,16 @@ public sealed class MustCallControl : ContentView
         _badge = new MustCallBadge(client);
         _button = new Button
         {
-            FontSize = 10, HeightRequest = 28, Padding = new Thickness(6, 0),
-            BackgroundColor = Color.FromArgb("#424242"), TextColor = Colors.White
+            FontSize = 18, WidthRequest = 28, HeightRequest = 28,
+            Padding = new Thickness(0), MinimumWidthRequest = 0,
+            BackgroundColor = Color.FromArgb("#424242"),
+            TextColor = MustCallVisuals.HighlightBackground
         };
         _button.Clicked += ToggleAsync;
-        Content = new HorizontalStackLayout { Spacing = 8, Children = { _badge, _button } };
+        _badge.Margin = new Thickness(0, 0, 4, 0);
+        Content = new FlexLayout { Direction = FlexDirection.Row, Wrap = FlexWrap.Wrap,
+            HorizontalOptions = LayoutOptions.Start,
+            Children = { _badge, _button } };
         ApplyText();
     }
 
@@ -55,6 +67,11 @@ public sealed class MustCallControl : ContentView
         finally { _button.IsEnabled = true; }
     }
 
-    private void ApplyText() => _button.Text = _client.IsMustCall
-        ? AppStrings.UnmarkMustCall : AppStrings.MarkMustCall;
+    private void ApplyText()
+    {
+        _button.Text = _client.IsMustCall
+            ? AppStrings.UnmarkMustCallCompact : AppStrings.MarkMustCallCompact;
+        SemanticProperties.SetDescription(_button, _client.IsMustCall
+            ? AppStrings.UnmarkMustCall : AppStrings.MarkMustCall);
+    }
 }

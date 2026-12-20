@@ -244,21 +244,19 @@ public class CalendarPage : LocalizedContentPage
             {
                 cellContent.Children.Add(new Frame
                 {
-                    BackgroundColor = Color.FromArgb("#1565C0"),
+                    BackgroundColor = client.IsMustCall
+                        ? MustCallVisuals.HighlightBackground : Color.FromArgb("#1565C0"),
                     CornerRadius = 4,
                     Padding = new Thickness(2),
                     HasShadow = false,
-                    Content = new VerticalStackLayout { Children =
+                    Content = new Label
                     {
-                        new MustCallControl(client, LoadMonthAsync),
-                        new Label
-                        {
-                            Text = $"{AppLayout.FixedText($"{client.ClosingChance}%")} - {client.Title}",
-                            TextColor = Colors.White,
-                            FontSize = 11,
-                            LineBreakMode = LineBreakMode.TailTruncation
-                        }
-                    } }
+                        Text = $"{AppLayout.FixedText($"{client.ClosingChance}%")} - {client.Title}",
+                        TextColor = client.IsMustCall
+                            ? MustCallVisuals.HighlightForeground : Colors.White,
+                        FontSize = 11,
+                        LineBreakMode = LineBreakMode.TailTruncation
+                    }
                 });
             }
 

@@ -34,10 +34,18 @@ public sealed class TodayQueueRow : ContentView
                 new ColumnDefinition(GridLength.Auto)
             }
         };
-        grid.Add(CreateTextLabel(
-            AppStrings.PrivacyMode ? AppStrings.Mask(client.Name) : client.Name,
-            Colors.White,
-            FontAttributes.Bold), 0, 0);
+        grid.Add(new VerticalStackLayout
+        {
+            Spacing = 2,
+            Children =
+            {
+                CreateTextLabel(
+                    AppStrings.PrivacyMode ? AppStrings.Mask(client.Name) : client.Name,
+                    Colors.White,
+                    FontAttributes.Bold),
+                new MustCallControl(client, afterMustCallChange)
+            }
+        }, 0, 0);
         grid.Add(CreateTextLabel(
             client.Title,
             Color.FromArgb("#CCCCCC"),
@@ -66,7 +74,7 @@ public sealed class TodayQueueRow : ContentView
         {
             Spacing = 4,
             VerticalOptions = LayoutOptions.Center,
-            Children = { new MustCallControl(client, afterMustCallChange), logCallButton, postponeButton, archiveButton }
+            Children = { logCallButton, postponeButton, archiveButton }
         }, 5, 0);
 
         Content = new Frame

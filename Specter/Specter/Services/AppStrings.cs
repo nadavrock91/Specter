@@ -1239,6 +1239,8 @@ public static class AppStrings
     public static string MustCallTitle => Language == AppLanguage.English ? "Must call" : "חובה להתקשר";
     public static string MarkMustCall => Language == AppLanguage.English ? "Mark must call" : "סמן כחובה להתקשר";
     public static string UnmarkMustCall => Language == AppLanguage.English ? "Unmark must call" : "בטל חובה להתקשר";
+    public static string MarkMustCallCompact => Language == AppLanguage.English ? "☆" : "☆";
+    public static string UnmarkMustCallCompact => Language == AppLanguage.English ? "★" : "★";
     public static string MustCallEmpty => Language == AppLanguage.English ? "No must-call leads" : "אין לידים שחובה להתקשר אליהם";
     public static string MustCallCount(int count) => Language == AppLanguage.English
         ? $"Must call ({count})" : $"חובה להתקשר ({count})";
