@@ -1268,6 +1268,8 @@ public static class AppStrings
         ? $"{action} on {count} leads?" : $"{action} עבור {count} לידים?";
     public static string SelectMonth => Language == AppLanguage.English ? "Select all in this month" : "בחר את כל הלידים בחודש זה";
     public static string SelectDay => Language == AppLanguage.English ? "Select day" : "בחר יום";
+    public static string NoLeadsOnCalendarDay => Language == AppLanguage.English
+        ? "No leads on this day" : "אין לידים ביום הזה";
     public static string NoLabels => Language == AppLanguage.English ? "No labels yet" : "עדיין אין תוויות";
     public static string NewLabelOption => Language == AppLanguage.English ? "＋ New label" : "＋ תווית חדשה";
     public static string LabelColors => Language == AppLanguage.English ? "Label colors" : "צבעי תווית";

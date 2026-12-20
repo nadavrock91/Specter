@@ -29,6 +29,7 @@ public class CalendarPage : LocalizedContentPage
     private int _leadFourToSixDays;
     private int _leadSevenDaysPlus;
     private int _monthLoadVersion;
+    private bool _isOpeningDay;
     private DateTime _displayedMonth = new(DateTime.Today.Year, DateTime.Today.Month, 1);
 
     public CalendarPage(ClientDatabaseService clientDb, string username)
@@ -271,14 +272,16 @@ public class CalendarPage : LocalizedContentPage
                 }
             };
 
+            Button? selectDay = null;
             if (clientsForDate.Count > 0)
             {
-                var selectDay = new Button { Text = AppStrings.SelectDay, FontSize = 9,
+                selectDay = new Button { Text = AppStrings.SelectDay, FontSize = 9,
                     HeightRequest = 24, Padding = new Thickness(3, 0),
                     BackgroundColor = Color.FromArgb("#424242"), TextColor = Colors.White };
                 selectDay.Clicked += (_, _) => _monthSelection.SelectClients(clientsForDate);
                 cellContent.Children.Add(selectDay);
             }
+            var chips = new List<Frame>();
             foreach (var client in clientsForDate)
             {
                 var style = MustCallVisuals.Resolve(client, Color.FromArgb("#1565C0"), Colors.White);
@@ -307,10 +310,10 @@ public class CalendarPage : LocalizedContentPage
                 chipTap.Tapped += async (_, _) =>
                 {
                     if (_monthSelection.HasSelection) _monthSelection.ToggleCandidate(client);
-                    else await DiagnosticNavigation.PushAsync(Navigation,
-                        BuildClientsForDatePage(date, _username, _clientDb));
+                    else await OpenDayAsync(date);
                 };
                 chip.GestureRecognizers.Add(chipTap);
+                chips.Add(chip);
                 cellContent.Children.Add(chip);
             }
 
@@ -326,6 +329,19 @@ public class CalendarPage : LocalizedContentPage
                 MinimumHeightRequest = 85,
                 Content = cellContent
             };
+            var cellTap = new TapGestureRecognizer();
+            cellTap.Tapped += async (_, args) =>
+            {
+                if (IsInside(args, selectDay) || chips.Any(chip => IsInside(args, chip)))
+                    return;
+                var originalColor = dayCell.BackgroundColor;
+                dayCell.BackgroundColor = Color.FromArgb("#34345A");
+                await Task.Delay(70);
+                dayCell.BackgroundColor = originalColor;
+                await OpenDayAsync(date);
+            };
+            dayCell.GestureRecognizers.Add(cellTap);
+            SetDayCellPointerCursor(dayCell);
 
             int row = index / 7 + 1;
             int column = index % 7;
@@ -342,6 +358,50 @@ public class CalendarPage : LocalizedContentPage
     private ContentPage BuildClientsForDatePage(DateTime date, string username,
         ClientDatabaseService clientDb)
         => new ClientsForDatePage(date, username, clientDb);
+
+    private async Task OpenDayAsync(DateTime date)
+    {
+        if (_isOpeningDay) return;
+        _isOpeningDay = true;
+        try
+        {
+            await DiagnosticNavigation.PushAsync(Navigation,
+                BuildClientsForDatePage(date, _username, _clientDb));
+        }
+        finally
+        {
+            _isOpeningDay = false;
+        }
+    }
+
+    private static bool IsInside(TappedEventArgs args, View? view)
+    {
+        if (view == null) return false;
+        Point? position = args.GetPosition(view);
+        return position is { } point && point.X >= 0 && point.Y >= 0 &&
+            point.X < view.Width && point.Y < view.Height;
+    }
+
+    private static void SetDayCellPointerCursor(Frame dayCell)
+    {
+#if WINDOWS
+        dayCell.HandlerChanged += (_, _) =>
+        {
+            if (dayCell.Handler?.PlatformView is not Microsoft.UI.Xaml.FrameworkElement nativeView)
+                return;
+            void ApplyCursor() =>
+                typeof(Microsoft.UI.Xaml.UIElement).InvokeMember("ProtectedCursor",
+                    System.Reflection.BindingFlags.Instance |
+                    System.Reflection.BindingFlags.NonPublic |
+                    System.Reflection.BindingFlags.SetProperty,
+                    null, nativeView,
+                    [Microsoft.UI.Input.InputSystemCursor.Create(
+                        Microsoft.UI.Input.InputSystemCursorShape.Hand)]);
+            if (nativeView.IsLoaded) ApplyCursor();
+            else nativeView.Loaded += (_, _) => ApplyCursor();
+        };
+#endif
+    }
 
     protected override void ApplyLocalizedStrings()
     {
@@ -387,6 +447,7 @@ public class CalendarPage : LocalizedContentPage
         private readonly LeadBoardViewControls _viewControls;
         private readonly LeadSelectionBar _selectionBar;
         private readonly LeadLabelLegend _legend = new();
+        private readonly Label _emptyLabel;
         private readonly SemaphoreSlim _reloadLock = new(1, 1);
         private List<Client> _clients = new();
         private List<ClientCategory> _categories = new();
@@ -417,9 +478,18 @@ public class CalendarPage : LocalizedContentPage
             _viewControls.Changed += RenderClients;
             _listScroll = new ScrollView { Content = _list };
             _board = new LeadBoard { IsVisible = false };
+            _emptyLabel = new Label
+            {
+                Text = AppStrings.NoLeadsOnCalendarDay,
+                TextColor = Colors.White,
+                HorizontalTextAlignment = TextAlignment.Center,
+                VerticalTextAlignment = TextAlignment.Center,
+                IsVisible = false
+            };
             var contentViews = new Grid();
             contentViews.Add(_listScroll);
             contentViews.Add(_board);
+            contentViews.Add(_emptyLabel);
 
             Title = AppLayout.FixedText(
                 date.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture));
@@ -507,8 +577,11 @@ public class CalendarPage : LocalizedContentPage
             _selectionBar.SetCandidates(_clients);
             _legend.SetClients(_clients);
             bool boardView = _viewControls.ViewMode == LeadListViewMode.Board;
-            _listScroll.IsVisible = !boardView;
-            _board.IsVisible = boardView;
+            bool empty = _clients.Count == 0;
+            _emptyLabel.IsVisible = empty;
+            _listScroll.IsVisible = !empty && !boardView;
+            _board.IsVisible = !empty && boardView;
+            if (empty) return;
             if (boardView)
             {
                 _board.Render(
@@ -638,6 +711,7 @@ public class CalendarPage : LocalizedContentPage
 
         protected override void ApplyLocalizedStrings()
         {
+            _emptyLabel.Text = AppStrings.NoLeadsOnCalendarDay;
             _selectionBar.ApplyLocalizedStrings();
             _viewControls.ApplyLocalizedStrings();
             RenderClients();
