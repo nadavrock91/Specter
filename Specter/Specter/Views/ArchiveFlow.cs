@@ -27,17 +27,22 @@ public static class ArchiveFlow
 
         string outcome = AppStrings.GetArchiveOutcomeValue(outcomeDisplay);
 
-        string? conducts = null;
+        string conducts = "";
+        SaleSelectionResult? selection = null;
         if (outcome == ArchiveOutcomeValues.Sold)
         {
-            var promptPage = new ConductsPromptPage("");
+            var promptPage = new ConductsPromptPage(db, client.Username);
             await DiagnosticNavigation.PushAsync(page.Navigation, promptPage);
-            conducts = await promptPage.WaitForResultAsync();
+            selection = await promptPage.WaitForResultAsync();
+            if (selection == null) return false;
+            var names = await new SalesService(db).GetConductsAsync(client.Username);
+            conducts = string.Join(", ", names.Where(x => selection.ConductIds.Contains(x.Id)).Select(x => x.Name));
         }
 
         await db.ArchiveLeadsAsync(
         [
-            new ArchiveLeadChange(client, false, outcome, conducts ?? "")
+            new ArchiveLeadChange(client, false, outcome, conducts,
+                selection?.TypeIds, selection?.ConductIds)
         ]);
 
         return true;

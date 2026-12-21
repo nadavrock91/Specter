@@ -87,11 +87,10 @@ public sealed class BulkArchivePage : LocalizedContentPage
         var outcomeLabel = CreateLabel();
         var outcomePicker = CreateOutcomePicker();
         var conductsLabel = CreateLabel();
-        var conductsEntry = new Entry
+        var conductsEntry = new Button
         {
             BackgroundColor = Color.FromArgb("#2A2A3E"),
             TextColor = Colors.White,
-            PlaceholderColor = Color.FromArgb("#888"),
             IsVisible = false
         };
         conductsLabel.IsVisible = false;
@@ -105,6 +104,17 @@ public sealed class BulkArchivePage : LocalizedContentPage
             conductsLabel,
             conductsEntry,
             new Frame());
+        conductsEntry.Clicked += async (_, _) =>
+        {
+            var prompt = new ConductsPromptPage(_clientDb, client.Username,
+                row.TypeIds, row.ConductIds);
+            await DiagnosticNavigation.PushAsync(Navigation, prompt);
+            var result = await prompt.WaitForResultAsync();
+            if (result == null) return;
+            row.TypeIds = result.TypeIds;
+            row.ConductIds = result.ConductIds;
+            conductsEntry.Text = AppStrings.SaleSelections(row.TypeIds.Count, row.ConductIds.Count);
+        };
         outcomePicker.SelectedIndexChanged += (_, _) =>
         {
             if (_isUpdatingPickers) return;
@@ -174,16 +184,24 @@ public sealed class BulkArchivePage : LocalizedContentPage
     private async Task SaveAsync()
     {
         if (_isCompleting || _rows.Any(row => row.Outcome == null)) return;
+        if (_rows.Any(row => row.Outcome == ArchiveOutcomeValues.Sold && row.TypeIds.Count == 0))
+        {
+            await DisplayAlert(AppStrings.SalesTitle, AppStrings.ChooseSaleType, AppStrings.Ok);
+            return;
+        }
         _isCompleting = true;
         SetButtonsEnabled(false);
         try
         {
+            var names = (await new SalesService(_clientDb).GetConductsAsync(_rows[0].Client.Username))
+                .ToDictionary(x => x.Id, x => x.Name);
             await _clientDb.ArchiveLeadsAsync(_rows.Select(row =>
                 new ArchiveLeadChange(
                     row.Client,
                     row.CalledCheckBox.IsChecked,
                     row.Outcome!,
-                    row.ConductsEntry.Text ?? "")).ToList());
+                    string.Join(", ", row.ConductIds.Where(names.ContainsKey).Select(id => names[id])),
+                    row.TypeIds, row.ConductIds)).ToList());
             await DiagnosticNavigation.PopAsync(Navigation);
             _resultSource.TrySetResult(true);
         }
@@ -270,7 +288,7 @@ public sealed class BulkArchivePage : LocalizedContentPage
             row.CalledLabel.Text = AppStrings.Called;
             row.OutcomeLabel.Text = AppStrings.Outcome;
             row.ConductsLabel.Text = AppStrings.SaleConductsPrompt;
-            row.ConductsEntry.Placeholder = AppStrings.SaleConductsPlaceholder;
+            row.ConductsEntry.Text = AppStrings.SaleSelections(row.TypeIds.Count, row.ConductIds.Count);
             PopulatePicker(row.OutcomePicker, row.Outcome);
             if (row.Card.Content is VerticalStackLayout layout && layout.Children[1] is Label nameLabel)
                 nameLabel.Text = AppStrings.PrivacyMode
@@ -300,7 +318,7 @@ public sealed class BulkArchivePage : LocalizedContentPage
         Label outcomeLabel,
         Picker outcomePicker,
         Label conductsLabel,
-        Entry conductsEntry,
+        Button conductsEntry,
         Frame card)
     {
         public Client Client { get; } = client;
@@ -309,7 +327,9 @@ public sealed class BulkArchivePage : LocalizedContentPage
         public Label OutcomeLabel { get; } = outcomeLabel;
         public Picker OutcomePicker { get; } = outcomePicker;
         public Label ConductsLabel { get; } = conductsLabel;
-        public Entry ConductsEntry { get; } = conductsEntry;
+        public Button ConductsEntry { get; } = conductsEntry;
+        public IReadOnlyList<int> TypeIds { get; set; } = [];
+        public IReadOnlyList<int> ConductIds { get; set; } = [];
         public Frame Card { get; } = card;
         public string? Outcome { get; set; }
     }

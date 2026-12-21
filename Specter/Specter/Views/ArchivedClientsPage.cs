@@ -152,13 +152,14 @@ public class ArchivedClientsPage : LocalizedContentPage
                 };
                 editConductsBtn.Clicked += async (_, _) =>
                 {
-                    var promptPage = new ConductsPromptPage(client.SaleConducs);
+                    var sales = new SalesService(_clientDb);
+                    var existing = await sales.GetArchivedAsync(client.Username, client.Id);
+                    var promptPage = new ConductsPromptPage(_clientDb, client.Username,
+                        conductIds: existing?.ConductIds, showTypes: false);
                     await DiagnosticNavigation.PushAsync(Navigation, promptPage);
-                    await promptPage.WaitForResultAsync();
-                    string? conducts = promptPage.Result;
-                    if (conducts == null) return;
-                    client.SaleConducs = conducts.Trim();
-                    await _clientDb.UpdateSaleConductsAsync(client.Id, client.Username, client.SaleConducs);
+                    var selection = await promptPage.WaitForResultAsync();
+                    if (selection == null) return;
+                    await sales.SetArchivedConductsAsync(client, selection.ConductIds);
                     conductsLabel.Text = string.IsNullOrWhiteSpace(client.SaleConducs)
                         ? ""
                         : $"{AppStrings.SaleConductsLabel} {client.SaleConducs}";

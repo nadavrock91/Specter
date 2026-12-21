@@ -86,6 +86,8 @@ public static class AppStrings
             "change_checklist_item_type" => "type: tick|number",
             "move_checklist_item" or "move_reward_rule" or "move_style_preset" => $"position: {position}",
             "move_label" => $"label: {reference}; position: {position}",
+            "move_sale_type" => $"sale_type: {reference}; position: {position}",
+            "move_conduct" => $"conduct: {reference}; position: {position}",
             "add_reward_rule" => $"type: per_unit|percent_of_stat|ratio|daily_goal; trigger: live|checklist; " +
                 (Language == AppLanguage.English ? "Fields by type" : "שדות לפי סוג") +
                 ": per_unit(stat,points_per_unit); percent_of_stat(stat,percentage); ratio(numerator,denominator,points_per_percent); daily_goal(stat,target,target_percent,goal_points); checklist(checklist); " +
@@ -101,6 +103,9 @@ public static class AppStrings
             "edit_style_preset" or "delete_style_preset" => $"preset: {reference}",
             "add_label" => "fill_color|font_color: #RGB|#RGBA|#RRGGBB|#RRGGBBAA",
             "edit_label" or "delete_label" => $"label: {reference}",
+            "add_sale_type" or "add_conduct" => Language == AppLanguage.English ? "name: user text" : "name: טקסט משתמש",
+            "rename_sale_type" or "delete_sale_type" => $"sale_type: {reference}",
+            "rename_conduct" or "delete_conduct" => $"conduct: {reference}",
             "set_setting" => $"name: {string.Join("|", LeadSetupSettingsService.SettingNames)}; value: true|false|integer",
             _ => action
         };
@@ -931,6 +936,7 @@ public static class AppStrings
         AppToolbarConfiguration.ArchivedCode => ArchivedClients,
         AppToolbarConfiguration.LookoutsCode => LookoutsButton,
         AppToolbarConfiguration.StatsCode => StatsTitle,
+        AppToolbarConfiguration.SalesCode => SalesTitle,
         AppToolbarConfiguration.SettingsCode => SettingsButton,
         AppToolbarConfiguration.SyncCode => SyncTitle,
         AppToolbarConfiguration.UploadCode => SyncUpload,
@@ -1286,6 +1292,38 @@ public static class AppStrings
     public static string ExpiredMustCallWarning(int count) => Language == AppLanguage.English
         ? $"{count} must-call lead(s) are in Expired. Review them there; they were not moved automatically."
         : $"{count} לידים שחובה להתקשר אליהם נמצאים בפגי תוקף. יש לבדוק אותם שם; הם לא הועברו אוטומטית.";
+    public static string SalesTitle => Language == AppLanguage.English ? "Sales" : "מכירות";
+    public static string AddSale => Language == AppLanguage.English ? "Add sale" : "הוסף מכירה";
+    public static string EditSale => Language == AppLanguage.English ? "Edit sale" : "ערוך מכירה";
+    public static string SaleClientNumber => Language == AppLanguage.English ? "Client number" : "מספר לקוח";
+    public static string SaleDate => Language == AppLanguage.English ? "Date" : "תאריך";
+    public static string SaleTypesHeading => Language == AppLanguage.English ? "Sale types" : "סוגי מכירה";
+    public static string ConductsHeading => Language == AppLanguage.English ? "Contributing conducts" : "פעולות שתרמו למכירה";
+    public static string NewSaleType => Language == AppLanguage.English ? "Add sale type" : "הוסף סוג מכירה";
+    public static string NewConduct => Language == AppLanguage.English ? "New conduct" : "פעולה חדשה";
+    public static string SaleTypeName => Language == AppLanguage.English ? "Sale type name" : "שם סוג המכירה";
+    public static string ConductName => Language == AppLanguage.English ? "Conduct name" : "שם הפעולה";
+    public static string ChooseSaleType => Language == AppLanguage.English ? "Choose at least one sale type." : "יש לבחור לפחות סוג מכירה אחד.";
+    public static string SaleClientRequired => Language == AppLanguage.English
+        ? "Enter a client number." : "יש להזין מספר לקוח.";
+    public static string SaleSelections(int types, int conducts) => Language == AppLanguage.English
+        ? $"Sale types: {types}; conducts: {conducts}" : $"סוגי מכירה: {types}; פעולות: {conducts}";
+    public static string SalesCount(int count) => Language == AppLanguage.English
+        ? $"Sales: {count}" : $"מכירות: {count}";
+    public static string DeleteSaleConfirm => Language == AppLanguage.English
+        ? "Delete this sale?" : "למחוק את המכירה הזאת?";
+    public static string PreviousMonth => Language == AppLanguage.English ? "‹" : "‹";
+    public static string NextMonth => Language == AppLanguage.English ? "›" : "›";
+    public static string CurrentMonth => Language == AppLanguage.English ? "Current month" : "החודש הנוכחי";
+    public static string SaleMigrationResult(int conducts, int archives) => Language == AppLanguage.English
+        ? $"Imported {conducts} conducts and linked {archives} sold archives."
+        : $"יובאו {conducts} פעולות וקושרו {archives} ארכיונים של מכירות.";
+    public static string DeleteSaleTypeMessage(string name, int count) => Language == AppLanguage.English
+        ? $"Delete {name}? Used by {count} sales. The type will be removed from those sales."
+        : $"למחוק את {name}? הסוג משויך ל־{count} מכירות ויוסר מהן.";
+    public static string DeleteConductMessage(string name, int count) => Language == AppLanguage.English
+        ? $"Delete {name}? Used by {count} sales. The conduct will be removed from those sales."
+        : $"למחוק את {name}? הפעולה משויכת ל־{count} מכירות ותוסר מהן.";
     public static string BackupReason(string reason) => reason switch
     {
         "auto" => Language == AppLanguage.English ? "Automatic" : "אוטומטי",

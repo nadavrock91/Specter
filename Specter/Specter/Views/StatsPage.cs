@@ -9,6 +9,8 @@ public class StatsPage : LocalizedContentPage
     private readonly string _username;
     private readonly VerticalStackLayout _contentLayout;
     private List<Client>? _clients;
+    private List<SaleRecord> _sales = new();
+    private Dictionary<int, string> _conductNames = new();
 
     public StatsPage(ClientDatabaseService clientDb, string username)
     {
@@ -34,6 +36,7 @@ public class StatsPage : LocalizedContentPage
         base.OnAppearing();
         if (!await WaitForAppearingNavigationAsync()) return;
         _clients = await _clientDb.GetArchivedClientsAsync(_username);
+        await LoadSaleConductsAsync();
         RenderStats(_clients);
     }
 
@@ -41,7 +44,15 @@ public class StatsPage : LocalizedContentPage
     {
         await base.RefreshAfterSyncAsync();
         _clients = await _clientDb.GetArchivedClientsAsync(_username);
+        await LoadSaleConductsAsync();
         RenderStats(_clients);
+    }
+
+    private async Task LoadSaleConductsAsync()
+    {
+        var sales = new SalesService(_clientDb);
+        _sales = await sales.GetMonthAsync(_username, null);
+        _conductNames = (await sales.GetConductsAsync(_username)).ToDictionary(x => x.Id, x => x.Name);
     }
 
     private void RenderStats(List<Client> clients)
@@ -125,13 +136,13 @@ public class StatsPage : LocalizedContentPage
                 AddStatRow(monthGrid, AppStrings.NotSold, monthNotSold.ToString());
                 _contentLayout.Children.Add(monthGrid);
 
-                var conducts = monthClients
-                    .Where(client => IsSold(client) && !string.IsNullOrWhiteSpace(client.SaleConducs))
-                    .SelectMany(client => client.SaleConducs
-                        .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
-                    .Where(conduct => conduct.Length > 0)
-                    .GroupBy(conduct => conduct, StringComparer.OrdinalIgnoreCase)
-                    .Select(group => new { Name = group.First(), Count = group.Count() })
+                var conducts = _sales
+                    .Where(sale => sale.Sale.ArchivedClientId.HasValue &&
+                        sale.Sale.Date.Year == monthDate.Year && sale.Sale.Date.Month == monthDate.Month)
+                    .SelectMany(sale => sale.ConductIds)
+                    .GroupBy(id => id)
+                    .Where(group => _conductNames.ContainsKey(group.Key))
+                    .Select(group => new { Name = _conductNames[group.Key], Count = group.Count() })
                     .OrderByDescending(item => item.Count)
                     .ThenBy(item => item.Name, StringComparer.OrdinalIgnoreCase)
                     .ToList();

@@ -1,0 +1,247 @@
+using Specter.Models;
+using SQLite;
+
+namespace Specter.Services;
+
+public sealed record SaleRecord(Sale Sale, IReadOnlyList<int> TypeIds, IReadOnlyList<int> ConductIds);
+
+public sealed class SalesService(ClientDatabaseService database)
+{
+    public static bool MigrateLegacy(SQLiteConnection db)
+    {
+        db.CreateTable<Sale>();
+        db.CreateTable<SaleType>();
+        db.CreateTable<SaleConduct>();
+        db.CreateTable<SaleTypeLink>();
+        db.CreateTable<SaleConductLink>();
+        db.CreateTable<SaleMigrationState>();
+        db.Execute("CREATE INDEX IF NOT EXISTS IX_sales_archive ON sales (ArchivedClientId)");
+        db.Execute("CREATE UNIQUE INDEX IF NOT EXISTS IX_sale_type_link ON sale_type_links (SaleId, TypeId)");
+        db.Execute("CREATE UNIQUE INDEX IF NOT EXISTS IX_sale_conduct_link ON sale_conduct_links (SaleId, ConductId)");
+        if (db.Find<SaleMigrationState>(1) != null) return false;
+
+        var names = new Dictionary<string, Dictionary<string, SaleConduct>>(StringComparer.Ordinal);
+        int conductCount = 0, linked = 0;
+        foreach (var client in db.Table<Client>().ToList())
+        {
+            if (!names.TryGetValue(client.Username, out var userNames))
+                names[client.Username] = userNames = new(StringComparer.OrdinalIgnoreCase);
+            var selected = new HashSet<int>();
+            foreach (string text in (client.SaleConducs ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+            {
+                if (text.Length == 0) continue;
+                if (!userNames.TryGetValue(text, out var conduct))
+                {
+                    conduct = new SaleConduct { Username = client.Username, Name = text, SortOrder = userNames.Count };
+                    db.Insert(conduct);
+                    userNames[text] = conduct;
+                    conductCount++;
+                }
+                selected.Add(conduct.Id);
+            }
+            if (!client.IsArchived || !AppStrings.IsSoldArchiveOutcome(client.ArchiveOutcome)) continue;
+            var sale = new Sale { Username = client.Username,
+                Date = client.ArchivedAt ?? client.UpdatedAt,
+                ClientNumber = client.PhoneNumber, ArchivedClientId = client.Id };
+            db.Insert(sale);
+            foreach (int id in selected) db.Insert(new SaleConductLink { SaleId = sale.Id, ConductId = id });
+            if (selected.Count > 0) linked++;
+        }
+        db.Insert(new SaleMigrationState { ConductCount = conductCount, LinkedArchiveCount = linked });
+        return true;
+    }
+
+    public async Task<SaleMigrationState?> TakeMigrationNoticeAsync()
+    {
+        var conn = await database.GetConnectionAsync();
+        SaleMigrationState? state = await conn.FindAsync<SaleMigrationState>(1);
+        if (state == null || state.NoticeShown) return null;
+        state.NoticeShown = true;
+        await conn.UpdateAsync(state);
+        return state;
+    }
+
+    public async Task<List<SaleType>> GetTypesAsync(string username)
+    {
+        var conn = await database.GetConnectionAsync();
+        return (await conn.Table<SaleType>().Where(x => x.Username == username).ToListAsync())
+            .OrderBy(x => x.SortOrder).ThenBy(x => x.Id).ToList();
+    }
+
+    public async Task<List<SaleConduct>> GetConductsAsync(string username)
+    {
+        var conn = await database.GetConnectionAsync();
+        return (await conn.Table<SaleConduct>().Where(x => x.Username == username).ToListAsync())
+            .OrderBy(x => x.SortOrder).ThenBy(x => x.Id).ToList();
+    }
+
+    public async Task<SaleType> AddTypeAsync(string username, string name)
+    {
+        var conn = await database.GetConnectionAsync();
+        var item = new SaleType { Username = username, Name = name,
+            SortOrder = (await GetTypesAsync(username)).Select(x => x.SortOrder).DefaultIfEmpty(-1).Max() + 1 };
+        await conn.InsertAsync(item);
+        return item;
+    }
+
+    public async Task<SaleConduct> AddConductAsync(string username, string name)
+    {
+        var conn = await database.GetConnectionAsync();
+        var item = new SaleConduct { Username = username, Name = name,
+            SortOrder = (await GetConductsAsync(username)).Select(x => x.SortOrder).DefaultIfEmpty(-1).Max() + 1 };
+        await conn.InsertAsync(item);
+        return item;
+    }
+
+    public async Task RenameTypeAsync(SaleType item, string name)
+    {
+        var conn = await database.GetConnectionAsync();
+        await conn.ExecuteAsync("UPDATE sale_types SET Name = ? WHERE Id = ? AND Username = ?", name, item.Id, item.Username);
+    }
+
+    public async Task RenameConductAsync(SaleConduct item, string name)
+    {
+        var conn = await database.GetConnectionAsync();
+        await conn.ExecuteAsync("UPDATE sale_conducts SET Name = ? WHERE Id = ? AND Username = ?", name, item.Id, item.Username);
+    }
+
+    public async Task MoveTypeAsync(SaleType item, int direction)
+    {
+        var items = await GetTypesAsync(item.Username);
+        await MoveAsync(items.Select(x => (x.Id, x.SortOrder)).ToList(), item.Id, direction, "sale_types", item.Username);
+    }
+
+    public async Task MoveConductAsync(SaleConduct item, int direction)
+    {
+        var items = await GetConductsAsync(item.Username);
+        await MoveAsync(items.Select(x => (x.Id, x.SortOrder)).ToList(), item.Id, direction, "sale_conducts", item.Username);
+    }
+
+    private async Task MoveAsync(List<(int Id, int Order)> items, int id, int direction, string table, string username)
+    {
+        int index = items.FindIndex(x => x.Id == id), target = index + direction;
+        if (index < 0 || target < 0 || target >= items.Count) return;
+        (items[index], items[target]) = (items[target], items[index]);
+        var conn = await database.GetConnectionAsync();
+        await conn.RunInTransactionAsync(db =>
+        {
+            for (int i = 0; i < items.Count; i++)
+                db.Execute($"UPDATE {table} SET SortOrder = ? WHERE Id = ? AND Username = ?", i, items[i].Id, username);
+        });
+    }
+
+    public async Task<int> CountTypeAsync(SaleType item)
+    {
+        var conn = await database.GetConnectionAsync();
+        return await conn.ExecuteScalarAsync<int>("SELECT COUNT(*) FROM sale_type_links WHERE TypeId = ?", item.Id);
+    }
+
+    public async Task<int> CountConductAsync(SaleConduct item)
+    {
+        var conn = await database.GetConnectionAsync();
+        return await conn.ExecuteScalarAsync<int>("SELECT COUNT(*) FROM sale_conduct_links WHERE ConductId = ?", item.Id);
+    }
+
+    public async Task DeleteTypeAsync(SaleType item)
+    {
+        var conn = await database.GetConnectionAsync();
+        await conn.RunInTransactionAsync(db =>
+        {
+            db.Execute("DELETE FROM sale_type_links WHERE TypeId = ?", item.Id);
+            db.Execute("DELETE FROM sale_types WHERE Id = ? AND Username = ?", item.Id, item.Username);
+        });
+    }
+
+    public async Task DeleteConductAsync(SaleConduct item)
+    {
+        var conn = await database.GetConnectionAsync();
+        await conn.RunInTransactionAsync(db =>
+        {
+            db.Execute("DELETE FROM sale_conduct_links WHERE ConductId = ?", item.Id);
+            db.Execute("DELETE FROM sale_conducts WHERE Id = ? AND Username = ?", item.Id, item.Username);
+        });
+    }
+
+    public async Task<List<SaleRecord>> GetMonthAsync(string username, DateTime? month)
+    {
+        var conn = await database.GetConnectionAsync();
+        DateTime start = month.HasValue ? new(month.Value.Year, month.Value.Month, 1) : DateTime.MinValue;
+        DateTime end = month.HasValue ? start.AddMonths(1) : DateTime.MaxValue;
+        var sales = (await conn.Table<Sale>().Where(x => x.Username == username).ToListAsync())
+            .Where(x => x.Date >= start && x.Date < end)
+            .OrderByDescending(x => x.Date).ThenByDescending(x => x.Id).ToList();
+        var types = await conn.Table<SaleTypeLink>().ToListAsync();
+        var conducts = await conn.Table<SaleConductLink>().ToListAsync();
+        return sales.Select(sale => new SaleRecord(sale,
+            types.Where(x => x.SaleId == sale.Id).Select(x => x.TypeId).ToList(),
+            conducts.Where(x => x.SaleId == sale.Id).Select(x => x.ConductId).ToList())).ToList();
+    }
+
+    public async Task<SaleRecord?> GetArchivedAsync(string username, int clientId)
+    {
+        var conn = await database.GetConnectionAsync();
+        var sale = (await conn.Table<Sale>().Where(x => x.Username == username).ToListAsync())
+            .Where(x => x.ArchivedClientId == clientId)
+            .OrderByDescending(x => x.Date).ThenByDescending(x => x.Id).FirstOrDefault();
+        if (sale == null) return null;
+        var types = await conn.Table<SaleTypeLink>().Where(x => x.SaleId == sale.Id).ToListAsync();
+        var conducts = await conn.Table<SaleConductLink>().Where(x => x.SaleId == sale.Id).ToListAsync();
+        return new(sale, types.Select(x => x.TypeId).ToList(), conducts.Select(x => x.ConductId).ToList());
+    }
+
+    public async Task<string> SetArchivedConductsAsync(Client client, IReadOnlyCollection<int> conductIds)
+    {
+        var names = await GetConductsAsync(client.Username);
+        string text = string.Join(", ", names.Where(x => conductIds.Contains(x.Id)).Select(x => x.Name));
+        var conn = await database.GetConnectionAsync();
+        await conn.RunInTransactionAsync(db =>
+        {
+            var sale = db.Table<Sale>().Where(x => x.Username == client.Username && x.ArchivedClientId == client.Id)
+                .OrderByDescending(x => x.Date).ThenByDescending(x => x.Id).FirstOrDefault();
+            if (sale != null)
+            {
+                db.Execute("DELETE FROM sale_conduct_links WHERE SaleId = ?", sale.Id);
+                foreach (int id in conductIds.Distinct())
+                    db.Insert(new SaleConductLink { SaleId = sale.Id, ConductId = id });
+            }
+            db.Execute("UPDATE clients SET SaleConducs = ? WHERE Id = ? AND Username = ?", text, client.Id, client.Username);
+        });
+        client.SaleConducs = text;
+        return text;
+    }
+
+    public async Task SaveAsync(Sale sale, IReadOnlyCollection<int> typeIds, IReadOnlyCollection<int> conductIds)
+    {
+        var conn = await database.GetConnectionAsync();
+        await conn.RunInTransactionAsync(db =>
+        {
+            if (sale.Id == 0) db.Insert(sale);
+            else db.Update(sale);
+            db.Execute("DELETE FROM sale_type_links WHERE SaleId = ?", sale.Id);
+            db.Execute("DELETE FROM sale_conduct_links WHERE SaleId = ?", sale.Id);
+            foreach (int id in typeIds.Distinct()) db.Insert(new SaleTypeLink { SaleId = sale.Id, TypeId = id });
+            foreach (int id in conductIds.Distinct()) db.Insert(new SaleConductLink { SaleId = sale.Id, ConductId = id });
+        });
+    }
+
+    public async Task DeleteAsync(Sale sale)
+    {
+        var conn = await database.GetConnectionAsync();
+        await conn.RunInTransactionAsync(db =>
+        {
+            db.Execute("DELETE FROM sale_type_links WHERE SaleId = ?", sale.Id);
+            db.Execute("DELETE FROM sale_conduct_links WHERE SaleId = ?", sale.Id);
+            db.Execute("DELETE FROM sales WHERE Id = ? AND Username = ?", sale.Id, sale.Username);
+        });
+    }
+
+    internal static void AddArchivedSale(SQLiteConnection db, Client client, DateTime date,
+        IReadOnlyList<int>? typeIds, IReadOnlyList<int>? conductIds)
+    {
+        var sale = new Sale { Username = client.Username, Date = date,
+            ClientNumber = client.PhoneNumber, ArchivedClientId = client.Id };
+        db.Insert(sale);
+        foreach (int id in typeIds ?? []) db.Insert(new SaleTypeLink { SaleId = sale.Id, TypeId = id });
+        foreach (int id in conductIds ?? []) db.Insert(new SaleConductLink { SaleId = sale.Id, ConductId = id });
+    }
+}

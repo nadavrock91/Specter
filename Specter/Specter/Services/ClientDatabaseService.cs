@@ -30,7 +30,9 @@ public sealed record ArchiveLeadChange(
     Client Client,
     bool Called,
     string Outcome,
-    string Conducts);
+    string Conducts,
+    IReadOnlyList<int>? SaleTypeIds = null,
+    IReadOnlyList<int>? SaleConductIds = null);
 
 public sealed record PostponeLeadChange(
     Client Client,
@@ -289,10 +291,11 @@ public class ClientDatabaseService
                 conn.Execute("CREATE UNIQUE INDEX IF NOT EXISTS IX_scoring_rules_version_action ON scoring_rules (VersionId, ActionCode)");
                 conn.Execute("CREATE INDEX IF NOT EXISTS IX_point_events_user_date ON point_events (Username, LocalDate)");
                 conn.CreateTable<Client>();
+                bool migratedSales = SalesService.MigrateLegacy(conn);
                 conn.Execute(
                     "UPDATE clients SET LastCalledDate = CreatedAt WHERE LastCalledDate IS NULL AND CreatedAt IS NOT NULL");
                 SyncChangeTracker.Install(conn);
-                if (legacyUpdated + legacyCalls > 0)
+                if (legacyUpdated + legacyCalls > 0 || migratedSales)
                     conn.Execute("UPDATE sync_change_marker SET ChangeCounter = ChangeCounter + 1 WHERE Id = 1");
             });
             try
@@ -962,6 +965,9 @@ public class ClientDatabaseService
             changedAt, change.Client.Id, change.Client.Username);
         if (updated != 1)
             throw new InvalidOperationException("The client no longer exists or is archived.");
+        if (change.Outcome == ArchiveOutcomeValues.Sold)
+            SalesService.AddArchivedSale(database, change.Client, changedAt,
+                change.SaleTypeIds, change.SaleConductIds);
         string statCode = RewardStatCodes.ForArchiveOutcome(change.Outcome);
         _points.RecordStat(database, change.Client.Username, statCode,
             change.Client.Id, changedAt);

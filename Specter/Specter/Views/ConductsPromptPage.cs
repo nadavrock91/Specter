@@ -2,113 +2,108 @@ using Specter.Services;
 
 namespace Specter.Views;
 
-public class ConductsPromptPage : LocalizedContentPage
+public sealed record SaleSelectionResult(IReadOnlyList<int> TypeIds, IReadOnlyList<int> ConductIds);
+
+public sealed class ConductsPromptPage : LocalizedContentPage
 {
     protected override bool ShowSharedToolbar => false;
+    private readonly SalesService _sales;
+    private readonly string _username;
+    private readonly bool _showTypes;
+    private readonly bool _requireTypes;
+    private readonly HashSet<int> _typeIds;
+    private readonly HashSet<int> _conductIds;
+    private readonly Label _typesHeading = new() { TextColor = Colors.White };
+    private readonly Label _conductsHeading = new() { TextColor = Colors.White };
+    private readonly VerticalStackLayout _types = new() { Spacing = 4 };
+    private readonly VerticalStackLayout _conducts = new() { Spacing = 4 };
+    private readonly Button _newConduct = new() { BackgroundColor = Color.FromArgb("#1565C0"), TextColor = Colors.White };
+    private readonly Button _ok = new() { BackgroundColor = Color.FromArgb("#1565C0"), TextColor = Colors.White };
+    private readonly Button _cancel = new() { BackgroundColor = Color.FromArgb("#424242"), TextColor = Colors.White };
+    private readonly TaskCompletionSource<SaleSelectionResult?> _result = new();
+    private bool _closing;
 
-    private readonly Entry _entry;
-    private readonly Label _promptLabel;
-    private readonly Button _okButton;
-    private readonly Button _cancelButton;
-    private readonly TaskCompletionSource<string?> _resultSource = new();
-    private bool _isCompleting;
-
-    public string? Result { get; private set; }
-
-    public ConductsPromptPage(string existingValue)
+    public ConductsPromptPage(ClientDatabaseService db, string username,
+        IEnumerable<int>? typeIds = null, IEnumerable<int>? conductIds = null,
+        bool showTypes = true, bool requireTypes = true)
     {
-        Title = AppStrings.SaleConductsEdit;
+        _sales = new SalesService(db);
+        _username = username;
+        _showTypes = showTypes;
+        _requireTypes = requireTypes;
+        _typeIds = typeIds?.ToHashSet() ?? [];
+        _conductIds = conductIds?.ToHashSet() ?? [];
         BackgroundColor = Color.FromArgb("#1A1A2E");
-
-        _entry = new Entry
+        _typesHeading.IsVisible = showTypes;
+        _types.IsVisible = showTypes;
+        _newConduct.Clicked += async (_, _) =>
         {
-            Text = existingValue,
-            Placeholder = AppStrings.SaleConductsPlaceholder,
-            BackgroundColor = Color.FromArgb("#2A2A3E"),
-            TextColor = Colors.White,
-            PlaceholderColor = Color.FromArgb("#888")
+            string? name = await DisplayPromptAsync(AppStrings.NewConduct, AppStrings.ConductName,
+                AppStrings.Ok, AppStrings.Cancel);
+            if (string.IsNullOrWhiteSpace(name)) return;
+            var item = await _sales.AddConductAsync(_username, name.Trim());
+            _conductIds.Add(item.Id);
+            await RenderAsync();
         };
-
-        _okButton = new Button
+        _ok.Clicked += async (_, _) =>
         {
-            Text = AppStrings.Ok,
-            BackgroundColor = Color.FromArgb("#1565C0"),
-            TextColor = Colors.White,
-            CornerRadius = 8,
-            HorizontalOptions = LayoutOptions.FillAndExpand
-        };
-        _cancelButton = new Button
-        {
-            Text = AppStrings.Cancel,
-            BackgroundColor = Color.FromArgb("#424242"),
-            TextColor = Colors.White,
-            CornerRadius = 8,
-            HorizontalOptions = LayoutOptions.FillAndExpand
-        };
-
-        _okButton.Clicked += async (_, _) => await CompleteAsync(_entry.Text);
-        _cancelButton.Clicked += async (_, _) => await CompleteAsync(null);
-        _promptLabel = new Label
-        {
-            Text = AppStrings.SaleConductsPrompt,
-            TextColor = Colors.White,
-            FontSize = 16
-        };
-
-        Content = new VerticalStackLayout
-        {
-            Padding = new Thickness(20),
-            Spacing = 16,
-            Children =
+            if (_showTypes && _requireTypes && _typeIds.Count == 0)
             {
-                _promptLabel,
-                _entry,
-                new HorizontalStackLayout
-                {
-                    Spacing = 12,
-                    Children = { _okButton, _cancelButton }
-                }
+                await DisplayAlert(AppStrings.SalesTitle, AppStrings.ChooseSaleType, AppStrings.Ok);
+                return;
             }
+            await CompleteAsync(new(_typeIds.ToList(), _conductIds.ToList()));
         };
-
-        NavigatedFrom += (_, _) =>
+        _cancel.Clicked += async (_, _) => await CompleteAsync(null);
+        Content = new ScrollView { Content = new VerticalStackLayout
         {
-            if (!_isCompleting)
-                _resultSource.TrySetResult(null);
-        };
+            Padding = new Thickness(20), Spacing = 12,
+            Children = { _typesHeading, _types, _conductsHeading, _conducts, _newConduct,
+                new HorizontalStackLayout { Spacing = 8, Children = { _ok, _cancel } } }
+        } };
+        NavigatedFrom += (_, _) => { if (!_closing) _result.TrySetResult(null); };
+        ApplyLocalizedStrings();
+        _ = RenderAsync();
     }
 
-    public Task<string?> WaitForResultAsync() => _resultSource.Task;
+    public Task<SaleSelectionResult?> WaitForResultAsync() => _result.Task;
 
-    private async Task CompleteAsync(string? result)
+    private async Task RenderAsync()
     {
-        if (_isCompleting || _resultSource.Task.IsCompleted)
-            return;
+        _types.Children.Clear();
+        _conducts.Children.Clear();
+        if (_showTypes)
+            foreach (var item in await _sales.GetTypesAsync(_username))
+                AddChoice(_types, item.Id, item.Name, _typeIds);
+        foreach (var item in await _sales.GetConductsAsync(_username))
+            AddChoice(_conducts, item.Id, item.Name, _conductIds);
+    }
 
-        _isCompleting = true;
-        _okButton.IsEnabled = false;
-        _cancelButton.IsEnabled = false;
-        try
+    private static void AddChoice(VerticalStackLayout host, int id, string name, HashSet<int> selected)
+    {
+        var check = new CheckBox { IsChecked = selected.Contains(id) };
+        check.CheckedChanged += (_, e) => { if (e.Value) selected.Add(id); else selected.Remove(id); };
+        host.Children.Add(new HorizontalStackLayout { Spacing = 8, Children =
         {
-            await DiagnosticNavigation.PopAsync(Navigation);
-            Result = result;
-            _resultSource.TrySetResult(result);
-        }
-        catch
-        {
-            _isCompleting = false;
-            _okButton.IsEnabled = true;
-            _cancelButton.IsEnabled = true;
-            throw;
-        }
+            check, new Label { Text = name, TextColor = Colors.White, VerticalTextAlignment = TextAlignment.Center }
+        } });
+    }
+
+    private async Task CompleteAsync(SaleSelectionResult? result)
+    {
+        if (_closing) return;
+        _closing = true;
+        await DiagnosticNavigation.PopAsync(Navigation);
+        _result.TrySetResult(result);
     }
 
     protected override void ApplyLocalizedStrings()
     {
         Title = AppStrings.SaleConductsEdit;
-        _entry.Placeholder = AppStrings.SaleConductsPlaceholder;
-        _promptLabel.Text = AppStrings.SaleConductsPrompt;
-        _okButton.Text = AppStrings.Ok;
-        _cancelButton.Text = AppStrings.Cancel;
+        _typesHeading.Text = AppStrings.SaleTypesHeading;
+        _conductsHeading.Text = AppStrings.ConductsHeading;
+        _newConduct.Text = AppStrings.NewConduct;
+        _ok.Text = AppStrings.Ok;
+        _cancel.Text = AppStrings.Cancel;
     }
 }

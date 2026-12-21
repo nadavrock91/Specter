@@ -28,6 +28,15 @@ public class SettingsPage : LocalizedContentPage
     private readonly Button _addLabelButton;
     private readonly VerticalStackLayout _labelList;
     private List<LeadColorLabel> _leadLabels = new();
+    private readonly SalesService _sales;
+    private readonly Label _saleTypesHeading;
+    private readonly Button _addSaleTypeButton;
+    private readonly VerticalStackLayout _saleTypesList;
+    private readonly Label _conductsHeading;
+    private readonly Button _addConductButton;
+    private readonly VerticalStackLayout _conductsList;
+    private List<SaleType> _saleTypes = new();
+    private List<SaleConduct> _saleConducts = new();
     private readonly Label _toolbarHeading;
     private readonly Label _buttonsDescription;
     private readonly Button _toolbarTab;
@@ -58,6 +67,7 @@ public class SettingsPage : LocalizedContentPage
         _stylePresets = stylePresets;
         _clientDb = clientDb;
         _labels = new LeadLabelService(clientDb);
+        _sales = new SalesService(clientDb);
         _username = username;
         _syncButton = new Button { BackgroundColor = Color.FromArgb("#1565C0"), TextColor = Colors.White };
         _syncButton.Clicked += async (_, _) =>
@@ -227,6 +237,14 @@ public class SettingsPage : LocalizedContentPage
         _addLabelButton = new Button { BackgroundColor = Color.FromArgb("#1565C0"), TextColor = Colors.White };
         _addLabelButton.Clicked += async (_, _) => await AddLabelAsync();
         _labelList = new VerticalStackLayout { Spacing = 10 };
+        _saleTypesHeading = CreateSectionHeading();
+        _addSaleTypeButton = new Button { BackgroundColor = Color.FromArgb("#1565C0"), TextColor = Colors.White };
+        _addSaleTypeButton.Clicked += async (_, _) => await AddSaleItemAsync(false);
+        _saleTypesList = new VerticalStackLayout { Spacing = 10 };
+        _conductsHeading = CreateSectionHeading();
+        _addConductButton = new Button { BackgroundColor = Color.FromArgb("#1565C0"), TextColor = Colors.White };
+        _addConductButton.Clicked += async (_, _) => await AddSaleItemAsync(true);
+        _conductsList = new VerticalStackLayout { Spacing = 10 };
 
         _toolbarHeading = CreateSectionHeading();
         _buttonsDescription = new Label
@@ -353,7 +371,13 @@ public class SettingsPage : LocalizedContentPage
                     _stylePresetList,
                     _labelsHeading,
                     _addLabelButton,
-                    _labelList
+                    _labelList,
+                    _saleTypesHeading,
+                    _addSaleTypeButton,
+                    _saleTypesList,
+                    _conductsHeading,
+                    _addConductButton,
+                    _conductsList
                 }
             }
         };
@@ -370,6 +394,7 @@ public class SettingsPage : LocalizedContentPage
         await LoadPresetsAsync();
         await LoadCategoriesAsync();
         await LoadLabelsAsync();
+        await LoadSalesSetupAsync();
     }
 
     internal override async Task RefreshAfterSyncAsync()
@@ -380,6 +405,7 @@ public class SettingsPage : LocalizedContentPage
         await LoadPresetsAsync();
         await LoadCategoriesAsync();
         await LoadLabelsAsync();
+        await LoadSalesSetupAsync();
     }
 
     protected override void ApplyLocalizedStrings()
@@ -395,6 +421,11 @@ public class SettingsPage : LocalizedContentPage
         _addStylePresetButton.Text = AppStrings.AddStylePreset;
         _labelsHeading.Text = AppStrings.LabelsHeading;
         _addLabelButton.Text = AppStrings.AddLabel;
+        _saleTypesHeading.Text = AppStrings.SaleTypesHeading;
+        _addSaleTypeButton.Text = AppStrings.NewSaleType;
+        _conductsHeading.Text = AppStrings.ConductsHeading;
+        _addConductButton.Text = AppStrings.NewConduct;
+        RenderSalesSetup();
         _toolbarHeading.Text = AppStrings.ButtonsSettingsHeading;
         _buttonsDescription.Text = AppStrings.ButtonsSettingsDescription;
         _resetToolbarButton.Text = AppStrings.ResetToDefault;
@@ -980,6 +1011,92 @@ public class SettingsPage : LocalizedContentPage
     {
         _leadLabels = await _labels.GetAsync(_username);
         RenderLabels();
+    }
+
+    private async Task LoadSalesSetupAsync()
+    {
+        _saleTypes = await _sales.GetTypesAsync(_username);
+        _saleConducts = await _sales.GetConductsAsync(_username);
+        RenderSalesSetup();
+    }
+
+    private void RenderSalesSetup()
+    {
+        _saleTypesList.Children.Clear();
+        _conductsList.Children.Clear();
+        foreach (var item in _saleTypes)
+        {
+            var up = CreatePresetActionButton(AppStrings.MoveUp);
+            up.Clicked += async (_, _) => { await _sales.MoveTypeAsync(item, -1); await LoadSalesSetupAsync(); };
+            var down = CreatePresetActionButton(AppStrings.MoveDown);
+            down.Clicked += async (_, _) => { await _sales.MoveTypeAsync(item, 1); await LoadSalesSetupAsync(); };
+            var rename = CreatePresetActionButton(AppStrings.Rename);
+            rename.Clicked += async (_, _) =>
+            {
+                string? name = await DisplayPromptAsync(AppStrings.Rename, AppStrings.SaleTypeName,
+                    AppStrings.Ok, AppStrings.Cancel, initialValue: item.Name);
+                if (string.IsNullOrWhiteSpace(name)) return;
+                await _sales.RenameTypeAsync(item, name.Trim());
+                await LoadSalesSetupAsync();
+            };
+            var delete = CreatePresetActionButton(AppStrings.Delete);
+            delete.Clicked += async (_, _) =>
+            {
+                int count = await _sales.CountTypeAsync(item);
+                if (!await DisplayAlert(AppStrings.Delete, AppStrings.DeleteSaleTypeMessage(item.Name, count),
+                    AppStrings.Delete, AppStrings.Cancel)) return;
+                await _sales.DeleteTypeAsync(item);
+                await LoadSalesSetupAsync();
+            };
+            _saleTypesList.Children.Add(SaleSetupRow(item.Name, up, down, rename, delete));
+        }
+        foreach (var item in _saleConducts)
+        {
+            var up = CreatePresetActionButton(AppStrings.MoveUp);
+            up.Clicked += async (_, _) => { await _sales.MoveConductAsync(item, -1); await LoadSalesSetupAsync(); };
+            var down = CreatePresetActionButton(AppStrings.MoveDown);
+            down.Clicked += async (_, _) => { await _sales.MoveConductAsync(item, 1); await LoadSalesSetupAsync(); };
+            var rename = CreatePresetActionButton(AppStrings.Rename);
+            rename.Clicked += async (_, _) =>
+            {
+                string? name = await DisplayPromptAsync(AppStrings.Rename, AppStrings.ConductName,
+                    AppStrings.Ok, AppStrings.Cancel, initialValue: item.Name);
+                if (string.IsNullOrWhiteSpace(name)) return;
+                await _sales.RenameConductAsync(item, name.Trim());
+                await LoadSalesSetupAsync();
+            };
+            var delete = CreatePresetActionButton(AppStrings.Delete);
+            delete.Clicked += async (_, _) =>
+            {
+                int count = await _sales.CountConductAsync(item);
+                if (!await DisplayAlert(AppStrings.Delete, AppStrings.DeleteConductMessage(item.Name, count),
+                    AppStrings.Delete, AppStrings.Cancel)) return;
+                await _sales.DeleteConductAsync(item);
+                await LoadSalesSetupAsync();
+            };
+            _conductsList.Children.Add(SaleSetupRow(item.Name, up, down, rename, delete));
+        }
+    }
+
+    private static Frame SaleSetupRow(string name, params Button[] actions) => new()
+    {
+        BackgroundColor = Color.FromArgb("#2A2A3E"),
+        Content = new VerticalStackLayout { Spacing = 6, Children =
+        {
+            new Label { Text = name, TextColor = Colors.White },
+            new FlexLayout { Direction = FlexDirection.Row, Wrap = FlexWrap.Wrap,
+                Children = { actions[0], actions[1], actions[2], actions[3] } }
+        } }
+    };
+
+    private async Task AddSaleItemAsync(bool conduct)
+    {
+        string? name = await DisplayPromptAsync(conduct ? AppStrings.NewConduct : AppStrings.NewSaleType,
+            conduct ? AppStrings.ConductName : AppStrings.SaleTypeName, AppStrings.Ok, AppStrings.Cancel);
+        if (string.IsNullOrWhiteSpace(name)) return;
+        if (conduct) await _sales.AddConductAsync(_username, name.Trim());
+        else await _sales.AddTypeAsync(_username, name.Trim());
+        await LoadSalesSetupAsync();
     }
 
     private void RenderLabels()

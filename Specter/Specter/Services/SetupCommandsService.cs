@@ -56,6 +56,14 @@ public sealed class SetupCommandsService
         new("edit_label", ["label"], ["name", "fill_color", "font_color", "meaning"], "{\"action\":\"edit_label\",\"label\":\"Priority\",\"meaning\":\"Call today\"}"),
         new("move_label", ["label", "position"], [], "{\"action\":\"move_label\",\"label\":\"Priority\",\"position\":1}"),
         new("delete_label", ["label"], [], "{\"action\":\"delete_label\",\"label\":\"Priority\"}"),
+        new("add_sale_type", ["name"], [], "{\"action\":\"add_sale_type\",\"name\":\"Renewal\"}"),
+        new("rename_sale_type", ["sale_type", "name"], [], "{\"action\":\"rename_sale_type\",\"sale_type\":\"Renewal\",\"name\":\"Upgrade\"}"),
+        new("move_sale_type", ["sale_type", "position"], [], "{\"action\":\"move_sale_type\",\"sale_type\":\"Renewal\",\"position\":1}"),
+        new("delete_sale_type", ["sale_type"], [], "{\"action\":\"delete_sale_type\",\"sale_type\":\"Renewal\"}"),
+        new("add_conduct", ["name"], [], "{\"action\":\"add_conduct\",\"name\":\"Persuasion\"}"),
+        new("rename_conduct", ["conduct", "name"], [], "{\"action\":\"rename_conduct\",\"conduct\":\"Persuasion\",\"name\":\"Advice\"}"),
+        new("move_conduct", ["conduct", "position"], [], "{\"action\":\"move_conduct\",\"conduct\":\"Persuasion\",\"position\":1}"),
+        new("delete_conduct", ["conduct"], [], "{\"action\":\"delete_conduct\",\"conduct\":\"Persuasion\"}"),
         new("set_setting", ["name", "value"], [], "{\"action\":\"set_setting\",\"name\":\"auto_archive_default_days\",\"value\":30}")
     ];
 
@@ -167,6 +175,12 @@ public sealed class SetupCommandsService
         builder.AppendLine("## " + AppStrings.LabelsHeading);
         foreach (var label in state.Labels.OrderBy(x => x.SortOrder))
             builder.AppendLine($"- {label.Id}: {label.Name}, {label.FillColor}, {label.FontColor}, {label.Meaning}");
+        builder.AppendLine("## " + AppStrings.SaleTypesHeading);
+        foreach (var item in state.SaleTypes.OrderBy(x => x.SortOrder))
+            builder.AppendLine($"- {item.Id}: {item.Name}");
+        builder.AppendLine("## " + AppStrings.ConductsHeading);
+        foreach (var item in state.Conducts.OrderBy(x => x.SortOrder))
+            builder.AppendLine($"- {item.Id}: {item.Name}");
         builder.AppendLine("## " + AppStrings.LeadsSettingsHeading);
         var settings = state.Settings;
         builder.AppendLine($"- expiry_enabled: {settings.ExpiryEnabled.ToString().ToLowerInvariant()}");
@@ -186,6 +200,8 @@ public sealed class SetupCommandsService
         public List<ClientCategory> Categories = [];
         public List<StylePreset> Presets = [];
         public List<LeadColorLabel> Labels = [];
+        public List<SaleType> SaleTypes = [];
+        public List<SaleConduct> Conducts = [];
         public LeadSetupSettings Settings = new();
         public HashSet<string> TouchedChecklists = [];
         public int NextPreviewId = int.MaxValue;
@@ -203,6 +219,8 @@ public sealed class SetupCommandsService
             Categories = source.Categories.Select(Copy).ToList(),
             Presets = source.Presets.Select(Copy).ToList(),
             Labels = source.Labels.Select(Copy).ToList(),
+            SaleTypes = source.SaleTypes.Select(Copy).ToList(),
+            Conducts = source.Conducts.Select(Copy).ToList(),
             Settings = Copy(source.Settings),
             TouchedChecklists = new HashSet<string>(source.TouchedChecklists),
             NextPreviewId = source.NextPreviewId
@@ -218,6 +236,8 @@ public sealed class SetupCommandsService
         Categories = (await connection.Table<ClientCategory>().Where(x => x.Username == _username).ToListAsync()),
         Presets = (await connection.Table<StylePreset>().Where(x => x.Username == _username).ToListAsync()),
         Labels = (await connection.Table<LeadColorLabel>().Where(x => x.Username == _username).ToListAsync()),
+        SaleTypes = (await connection.Table<SaleType>().Where(x => x.Username == _username).ToListAsync()),
+        Conducts = (await connection.Table<SaleConduct>().Where(x => x.Username == _username).ToListAsync()),
         Settings = (await connection.FindAsync<LeadSetupSettings>(_username)) ?? new LeadSetupSettings { Username = _username }
     };
 
@@ -230,6 +250,8 @@ public sealed class SetupCommandsService
         Categories = db.Table<ClientCategory>().Where(x => x.Username == _username).ToList(),
         Presets = db.Table<StylePreset>().Where(x => x.Username == _username).ToList(),
         Labels = db.Table<LeadColorLabel>().Where(x => x.Username == _username).ToList(),
+        SaleTypes = db.Table<SaleType>().Where(x => x.Username == _username).ToList(),
+        Conducts = db.Table<SaleConduct>().Where(x => x.Username == _username).ToList(),
         Settings = db.Find<LeadSetupSettings>(_username) ?? new LeadSetupSettings { Username = _username }
     };
 
@@ -516,6 +538,84 @@ public sealed class SetupCommandsService
                         "edit_label" => AppStrings.CommandValueChange(AppStrings.LabelsHeading,
                             before, $"{label.Name}, {label.FillColor}, {label.FontColor}, {label.Meaning}"),
                         _ => AppStrings.CommandAdded(label.Name)
+                    });
+                }
+                break;
+            }
+            case "add_sale_type":
+            case "rename_sale_type":
+            case "move_sale_type":
+            case "delete_sale_type":
+            {
+                bool add = code == "add_sale_type", delete = code == "delete_sale_type";
+                var item = add
+                    ? new SaleType { Username = _username,
+                        SortOrder = state.SaleTypes.Select(x => x.SortOrder).DefaultIfEmpty(-1).Max() + 1 }
+                    : Resolve(state.SaleTypes, Required(element, "sale_type"), x => x.Id, x => x.Name);
+                string before = item.Name;
+                if (add || code == "rename_sale_type") item.Name = RequiredString(element, "name");
+                if (code == "move_sale_type") Reorder(state.SaleTypes, item,
+                    RequiredInt(element, "position"), x => x.SortOrder,
+                    (x, value) => { x.SortOrder = value; db?.Update(x); });
+                if (delete)
+                {
+                    if (db != null)
+                    {
+                        db.Execute("DELETE FROM sale_type_links WHERE TypeId = ?", item.Id);
+                        db.Delete(item);
+                    }
+                    state.SaleTypes.Remove(item);
+                    deletions.Add(AppStrings.CommandDeleted(item.Name));
+                }
+                else
+                {
+                    if (db == null && add) item.Id = state.NextPreviewId--;
+                    if (db != null) { if (add) db.Insert(item); else db.Update(item); }
+                    if (add) state.SaleTypes.Add(item);
+                    changes.Add(code switch
+                    {
+                        "move_sale_type" => AppStrings.CommandPositionChange(item.Name, RequiredInt(element, "position")),
+                        "rename_sale_type" => AppStrings.CommandValueChange(AppStrings.SaleTypesHeading, before, item.Name),
+                        _ => AppStrings.CommandAdded(item.Name)
+                    });
+                }
+                break;
+            }
+            case "add_conduct":
+            case "rename_conduct":
+            case "move_conduct":
+            case "delete_conduct":
+            {
+                bool add = code == "add_conduct", delete = code == "delete_conduct";
+                var item = add
+                    ? new SaleConduct { Username = _username,
+                        SortOrder = state.Conducts.Select(x => x.SortOrder).DefaultIfEmpty(-1).Max() + 1 }
+                    : Resolve(state.Conducts, Required(element, "conduct"), x => x.Id, x => x.Name);
+                string before = item.Name;
+                if (add || code == "rename_conduct") item.Name = RequiredString(element, "name");
+                if (code == "move_conduct") Reorder(state.Conducts, item,
+                    RequiredInt(element, "position"), x => x.SortOrder,
+                    (x, value) => { x.SortOrder = value; db?.Update(x); });
+                if (delete)
+                {
+                    if (db != null)
+                    {
+                        db.Execute("DELETE FROM sale_conduct_links WHERE ConductId = ?", item.Id);
+                        db.Delete(item);
+                    }
+                    state.Conducts.Remove(item);
+                    deletions.Add(AppStrings.CommandDeleted(item.Name));
+                }
+                else
+                {
+                    if (db == null && add) item.Id = state.NextPreviewId--;
+                    if (db != null) { if (add) db.Insert(item); else db.Update(item); }
+                    if (add) state.Conducts.Add(item);
+                    changes.Add(code switch
+                    {
+                        "move_conduct" => AppStrings.CommandPositionChange(item.Name, RequiredInt(element, "position")),
+                        "rename_conduct" => AppStrings.CommandValueChange(AppStrings.ConductsHeading, before, item.Name),
+                        _ => AppStrings.CommandAdded(item.Name)
                     });
                 }
                 break;

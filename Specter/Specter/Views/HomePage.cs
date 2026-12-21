@@ -508,6 +508,11 @@ public class HomePage : LocalizedContentPage
             _authService.CurrentUsername ?? "");
         await _backup.AutoBackupAsync("login");
         await RefreshHomeDataAsync();
+        var saleMigration = await new SalesService(_clientDb).TakeMigrationNoticeAsync();
+        if (saleMigration != null)
+            await DisplayAlert(AppStrings.SalesTitle,
+                AppStrings.SaleMigrationResult(saleMigration.ConductCount, saleMigration.LinkedArchiveCount),
+                AppStrings.Ok);
         await AutoArchiveReviewFlow.TryOpenAsync(this, _clientDb,
             _authService.CurrentUsername ?? "");
     }

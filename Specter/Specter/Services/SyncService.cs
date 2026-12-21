@@ -22,7 +22,7 @@ public sealed class SyncGuardException : InvalidOperationException
 public sealed class SyncService
 {
     private const int FormatVersion = 1;
-    private const int SchemaVersion = 10;
+    private const int SchemaVersion = 11;
     private const long MaxBundleBytes = 512L * 1024 * 1024;
     private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromMinutes(10) };
     private readonly SyncConfigurationService _mode;

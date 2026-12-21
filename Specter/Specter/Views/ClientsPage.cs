@@ -605,16 +605,14 @@ public class ClientsPage : LocalizedContentPage
             };
             editConductsBtn.Clicked += async (_, _) =>
             {
-                string? conducts = await DisplayPromptAsync(
-                    AppStrings.SaleConductsEdit,
-                    AppStrings.SaleConductsPrompt,
-                    AppStrings.Save,
-                    AppStrings.Cancel,
-                    placeholder: AppStrings.SaleConductsPlaceholder,
-                    initialValue: client.SaleConducs);
-                if (conducts == null) return;
-                client.SaleConducs = conducts.Trim();
-                await _clientDb.UpdateSaleConductsAsync(client.Id, client.Username, client.SaleConducs);
+                var sales = new SalesService(_clientDb);
+                var existing = await sales.GetArchivedAsync(client.Username, client.Id);
+                var prompt = new ConductsPromptPage(_clientDb, client.Username,
+                    conductIds: existing?.ConductIds, showTypes: false);
+                await DiagnosticNavigation.PushAsync(Navigation, prompt);
+                var selection = await prompt.WaitForResultAsync();
+                if (selection != null)
+                    await sales.SetArchivedConductsAsync(client, selection.ConductIds);
             };
             details.Children.Add(editConductsBtn);
         }

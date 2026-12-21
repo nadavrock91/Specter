@@ -38,6 +38,7 @@
     <Compile Include="..\Specter\Models\Lookout.cs" Link="Models\Lookout.cs" />
     <Compile Include="..\Specter\Models\LeadSetupSettings.cs" Link="Models\LeadSetupSettings.cs" />
     <Compile Include="..\Specter\Models\LeadColorLabel.cs" Link="Models\LeadColorLabel.cs" />
+    <Compile Include="..\Specter\Models\Sale.cs" Link="Models\Sale.cs" />
     <Compile Include="..\Specter\Models\ObjectionTracking.cs" Link="Models\ObjectionTracking.cs" />
     <Compile Include="..\Specter\Models\Scoring.cs" Link="Models\Scoring.cs" />
     <Compile Include="..\Specter\Models\ShiftChecklistCheck.cs" Link="Models\ShiftChecklistCheck.cs" />
@@ -60,6 +61,7 @@
     <Compile Include="..\Specter\Services\ISpecterDataPathProvider.cs" Link="Services\ISpecterDataPathProvider.cs" />
     <Compile Include="..\Specter\Services\LeadAutoArchiveService.cs" Link="Services\LeadAutoArchiveService.cs" />
     <Compile Include="..\Specter\Services\LeadLabelService.cs" Link="Services\LeadLabelService.cs" />
+    <Compile Include="..\Specter\Services\SalesService.cs" Link="Services\SalesService.cs" />
     <Compile Include="..\Specter\Services\LeadSetupSettingsService.cs" Link="Services\LeadSetupSettingsService.cs" />
     <Compile Include="..\Specter\Services\ILegacyLeadSettingsSource.cs" Link="Services\ILegacyLeadSettingsSource.cs" />
     <Compile Include="..\Specter\Services\LoginControlStyles.cs" Link="Services\LoginControlStyles.cs" />
