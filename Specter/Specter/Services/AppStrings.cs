@@ -1324,6 +1324,23 @@ public static class AppStrings
     public static string DeleteConductMessage(string name, int count) => Language == AppLanguage.English
         ? $"Delete {name}? Used by {count} sales. The conduct will be removed from those sales."
         : $"למחוק את {name}? הפעולה משויכת ל־{count} מכירות ותוסר מהן.";
+    public static string SaleName => Language == AppLanguage.English ? "Name" : "שם";
+    public static string SaleNameRequired => Language == AppLanguage.English
+        ? "Enter a name." : "יש להזין שם.";
+    public static string SaleDetail => Language == AppLanguage.English ? "Sale details" : "פרטי מכירה";
+    public static string SaleStatus => Language == AppLanguage.English ? "Status" : "מצב";
+    public static string Connected => Language == AppLanguage.English ? "Connected" : "נוצר קשר";
+    public static string NotConnected => Language == AppLanguage.English ? "Not connected" : "לא נוצר קשר";
+    public static string ConnectedDate => Language == AppLanguage.English ? "Connected date" : "תאריך יצירת קשר";
+    public static string MarkConnected => Language == AppLanguage.English ? "Mark connected" : "סמן שנוצר קשר";
+    public static string MarkNotConnected => Language == AppLanguage.English ? "Mark not connected" : "סמן שלא נוצר קשר";
+    public static string ConnectedQuick => Language == AppLanguage.English ? "Connected ✓" : "נוצר קשר ✓";
+    public static string ConnectedSales => Language == AppLanguage.English
+        ? "Sales connected" : "מכירות שנוצר איתן קשר";
+    public static string NotConnectedYetCount(int count) => Language == AppLanguage.English
+        ? $"Not connected yet ({count})" : $"עדיין לא נוצר קשר ({count})";
+    public static string MonthBreakdown => Language == AppLanguage.English
+        ? "Month breakdown" : "פירוט החודש";
     public static string BackupReason(string reason) => reason switch
     {
         "auto" => Language == AppLanguage.English ? "Automatic" : "אוטומטי",

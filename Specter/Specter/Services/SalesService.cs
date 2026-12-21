@@ -9,7 +9,31 @@ public sealed class SalesService(ClientDatabaseService database)
 {
     public static bool MigrateLegacy(SQLiteConnection db)
     {
+        var saleColumns = db.GetTableInfo("sales");
+        bool schemaChanged = false;
+        if (saleColumns.Count > 0)
+        {
+            if (!saleColumns.Any(x => x.Name == nameof(Sale.Name)))
+            {
+                db.Execute("ALTER TABLE sales ADD COLUMN Name TEXT NOT NULL DEFAULT ''");
+                schemaChanged = true;
+            }
+            if (!saleColumns.Any(x => x.Name == nameof(Sale.StatusCode)))
+            {
+                db.Execute("ALTER TABLE sales ADD COLUMN StatusCode TEXT NOT NULL DEFAULT 'not_connected'");
+                schemaChanged = true;
+            }
+            if (!saleColumns.Any(x => x.Name == nameof(Sale.ConnectedDate)))
+            {
+                db.Execute("ALTER TABLE sales ADD COLUMN ConnectedDate TEXT");
+                schemaChanged = true;
+            }
+        }
         db.CreateTable<Sale>();
+        db.Execute("UPDATE sales SET StatusCode = 'not_connected' WHERE StatusCode IS NULL OR StatusCode = ''");
+        db.Execute("UPDATE sales SET Name = (SELECT Name FROM clients WHERE clients.Id = sales.ArchivedClientId) " +
+            "WHERE Name = '' AND ArchivedClientId IS NOT NULL AND EXISTS " +
+            "(SELECT 1 FROM clients WHERE clients.Id = sales.ArchivedClientId AND clients.Name <> '')");
         db.CreateTable<SaleType>();
         db.CreateTable<SaleConduct>();
         db.CreateTable<SaleTypeLink>();
@@ -18,7 +42,7 @@ public sealed class SalesService(ClientDatabaseService database)
         db.Execute("CREATE INDEX IF NOT EXISTS IX_sales_archive ON sales (ArchivedClientId)");
         db.Execute("CREATE UNIQUE INDEX IF NOT EXISTS IX_sale_type_link ON sale_type_links (SaleId, TypeId)");
         db.Execute("CREATE UNIQUE INDEX IF NOT EXISTS IX_sale_conduct_link ON sale_conduct_links (SaleId, ConductId)");
-        if (db.Find<SaleMigrationState>(1) != null) return false;
+        if (db.Find<SaleMigrationState>(1) != null) return schemaChanged;
 
         var names = new Dictionary<string, Dictionary<string, SaleConduct>>(StringComparer.Ordinal);
         int conductCount = 0, linked = 0;
@@ -42,7 +66,7 @@ public sealed class SalesService(ClientDatabaseService database)
             if (!client.IsArchived || !AppStrings.IsSoldArchiveOutcome(client.ArchiveOutcome)) continue;
             var sale = new Sale { Username = client.Username,
                 Date = client.ArchivedAt ?? client.UpdatedAt,
-                ClientNumber = client.PhoneNumber, ArchivedClientId = client.Id };
+                ClientNumber = client.PhoneNumber, Name = client.Name, ArchivedClientId = client.Id };
             db.Insert(sale);
             foreach (int id in selected) db.Insert(new SaleConductLink { SaleId = sale.Id, ConductId = id });
             if (selected.Count > 0) linked++;
@@ -189,6 +213,31 @@ public sealed class SalesService(ClientDatabaseService database)
         return new(sale, types.Select(x => x.TypeId).ToList(), conducts.Select(x => x.ConductId).ToList());
     }
 
+    public async Task<SaleRecord?> GetByIdAsync(string username, int saleId)
+    {
+        var conn = await database.GetConnectionAsync();
+        var sale = await conn.Table<Sale>()
+            .Where(x => x.Username == username && x.Id == saleId).FirstOrDefaultAsync();
+        if (sale == null) return null;
+        var types = await conn.Table<SaleTypeLink>().Where(x => x.SaleId == saleId).ToListAsync();
+        var conducts = await conn.Table<SaleConductLink>().Where(x => x.SaleId == saleId).ToListAsync();
+        return new(sale, types.Select(x => x.TypeId).ToList(), conducts.Select(x => x.ConductId).ToList());
+    }
+
+    public async Task SetConnectedAsync(string username, int saleId, DateTime date)
+    {
+        var conn = await database.GetConnectionAsync();
+        await conn.ExecuteAsync("UPDATE sales SET StatusCode = ?, ConnectedDate = ? WHERE Id = ? AND Username = ?",
+            SaleStatusValues.Connected, date.Date, saleId, username);
+    }
+
+    public async Task SetNotConnectedAsync(string username, int saleId)
+    {
+        var conn = await database.GetConnectionAsync();
+        await conn.ExecuteAsync("UPDATE sales SET StatusCode = ?, ConnectedDate = NULL WHERE Id = ? AND Username = ?",
+            SaleStatusValues.NotConnected, saleId, username);
+    }
+
     public async Task<string> SetArchivedConductsAsync(Client client, IReadOnlyCollection<int> conductIds)
     {
         var names = await GetConductsAsync(client.Username);
@@ -239,7 +288,7 @@ public sealed class SalesService(ClientDatabaseService database)
         IReadOnlyList<int>? typeIds, IReadOnlyList<int>? conductIds)
     {
         var sale = new Sale { Username = client.Username, Date = date,
-            ClientNumber = client.PhoneNumber, ArchivedClientId = client.Id };
+            ClientNumber = client.PhoneNumber, Name = client.Name, ArchivedClientId = client.Id };
         db.Insert(sale);
         foreach (int id in typeIds ?? []) db.Insert(new SaleTypeLink { SaleId = sale.Id, TypeId = id });
         foreach (int id in conductIds ?? []) db.Insert(new SaleConductLink { SaleId = sale.Id, ConductId = id });

@@ -9,7 +9,16 @@ public sealed class Sale
     public string Username { get; set; } = "";
     public DateTime Date { get; set; }
     public string ClientNumber { get; set; } = "";
+    public string Name { get; set; } = "";
+    public string StatusCode { get; set; } = SaleStatusValues.NotConnected;
+    public DateTime? ConnectedDate { get; set; }
     public int? ArchivedClientId { get; set; }
+}
+
+public static class SaleStatusValues
+{
+    public const string NotConnected = "not_connected";
+    public const string Connected = "connected";
 }
 
 [Table("sale_types")]
