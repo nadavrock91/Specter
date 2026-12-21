@@ -14,6 +14,7 @@ public abstract class LocalizedContentPage : ContentPage
     private UploadLockService? _uploadLock;
     private AuthService? _auth;
     private bool _isWrappingContent;
+    private bool _isAppeared;
     private bool _isListeningForLock;
     private bool _hasCheckedLockOverlay;
     private int _appearanceVersion;
@@ -34,12 +35,9 @@ public abstract class LocalizedContentPage : ContentPage
         DiagnosticLog.Write($"OnAppearing {DiagnosticLog.PageName(this)} " +
             DiagnosticLog.StackState(Navigation));
         base.OnAppearing();
+        _isAppeared = true;
         EnsurePageChromeWhenIdle();
-        if (_uploadLock != null && !_isListeningForLock)
-        {
-            _uploadLock.Changed += HandleLockChanged;
-            _isListeningForLock = true;
-        }
+        EnsureLockSubscription();
         RefreshLockVisibility("appearing");
         if (await WaitForAppearingNavigationAsync("language refresh"))
             ApplyLanguageAndDirection();
@@ -48,12 +46,14 @@ public abstract class LocalizedContentPage : ContentPage
     protected override void OnDisappearing()
     {
         _appearanceVersion++;
+        _isAppeared = false;
         DiagnosticLog.Write($"OnDisappearing {DiagnosticLog.PageName(this)} " +
             DiagnosticLog.StackState(Navigation));
         if (_uploadLock != null && _isListeningForLock)
         {
             _uploadLock.Changed -= HandleLockChanged;
             _isListeningForLock = false;
+            DiagnosticLog.Write($"UploadLock unsubscribed page={DiagnosticLog.PageName(this)} reason=disappearing");
         }
         base.OnDisappearing();
     }
@@ -161,6 +161,7 @@ public abstract class LocalizedContentPage : ContentPage
             var services = MauiProgram.AppServices;
             _uploadLock ??= services?.GetService(typeof(UploadLockService)) as UploadLockService;
             _auth ??= services?.GetService(typeof(AuthService)) as AuthService;
+            EnsureLockSubscription();
             if (_uploadLock != null)
             {
                 if (_lockOverlay == null)
@@ -194,6 +195,14 @@ public abstract class LocalizedContentPage : ContentPage
     private void HandleHandlerChanged(object? sender, EventArgs e)
     {
         EnsurePageChromeWhenIdle();
+    }
+
+    private void EnsureLockSubscription()
+    {
+        if (!_isAppeared || _uploadLock == null || _isListeningForLock) return;
+        _uploadLock.Changed += HandleLockChanged;
+        _isListeningForLock = true;
+        DiagnosticLog.Write($"UploadLock subscribed page={DiagnosticLog.PageName(this)} overlayInstalled={_lockOverlay != null}");
     }
 
     private void HandleLockChanged(bool locked) => RefreshLockVisibility($"notification locked={locked}");
