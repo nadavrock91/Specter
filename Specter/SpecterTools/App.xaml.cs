@@ -9,13 +9,16 @@ public partial class App : Application
     public App(
         MainPage mainPage,
         SharedDataLocationService locations,
-        ISharedLanguageStore languageStore)
+        ISharedLanguageStore languageStore,
+        UploadLockService uploadLock)
     {
+        DiagnosticLog.Start();
         _mainPage = mainPage;
         locations.TryResolve();
         if (locations.IsResolved)
             AppStrings.ConfigureLanguageStore(languageStore);
         AppStrings.Initialize();
+        DiagnosticLog.Write($"UploadLock SpecterTools startup resolved={locations.IsResolved} locked={uploadLock.IsLocked} log={DiagnosticLog.PathOnThisDevice}");
         mainPage.Reload();
         InitializeComponent();
     }

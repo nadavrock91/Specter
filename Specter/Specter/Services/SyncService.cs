@@ -137,6 +137,8 @@ public sealed class SyncService
 
     public async Task UploadAsync(bool overwriteServer = false)
     {
+        string uploadId = Guid.NewGuid().ToString("N");
+        DiagnosticLog.Write($"Sync upload begin id={uploadId} overwriteServer={overwriteServer}");
         await _operation.WaitAsync();
         string work = Path.Combine(_paths.DataDirectory, ".sync_" + Guid.NewGuid().ToString("N"));
         try
@@ -204,8 +206,10 @@ public sealed class SyncService
             await _mode.SaveCheckpointAsync(new SyncCheckpoint(modified, size,
                 accountChangeCounter, clientChangeCounter));
             _mode.LastUploadUtc = DateTime.UtcNow;
-            if (_mode.LockAfterUpload)
-                _uploadLock.SetLocked(true);
+            bool lockAfterUpload = _mode.LockAfterUpload;
+            if (lockAfterUpload)
+                _uploadLock.SetLocked(true, $"upload id={uploadId} overwriteServer={overwriteServer}");
+            DiagnosticLog.Write($"Sync upload completed id={uploadId} lockAfterUpload={lockAfterUpload}");
         }
         finally
         {
@@ -285,7 +289,7 @@ public sealed class SyncService
             await _mode.SaveCheckpointAsync(new SyncCheckpoint(modified,
                 new FileInfo(bundle).Length, accountCounter, clientCounter));
             _mode.LastDownloadUtc = DateTime.UtcNow;
-            _uploadLock.SetLocked(false);
+            _uploadLock.SetLocked(false, "successful download");
         }
         finally
         {

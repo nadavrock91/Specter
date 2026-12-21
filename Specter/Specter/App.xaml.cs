@@ -19,6 +19,7 @@ namespace Specter
             Services.AppStrings.ConfigureLanguageStore(languageStore);
             Services.AppStrings.Initialize();
             languageStore.Write(Services.AppStrings.Language);
+            Services.DiagnosticLog.Write($"UploadLock Specter startup locked={uploadLock.IsLocked} log={Services.DiagnosticLog.PathOnThisDevice}");
             uploadLock.StartWatching();
             InitializeComponent();
         }

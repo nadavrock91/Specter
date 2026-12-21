@@ -326,6 +326,9 @@ public static class AppStrings
     public static string SyncUnlockWarning => Language == AppLanguage.English
         ? "The other device may have newer changes. Unlock without downloading?"
         : "ייתכן שבמכשיר האחר יש שינויים חדשים יותר. לבטל נעילה ללא הורדה?";
+    public static string SyncUnlockDeleteFailed(string reason) => Language == AppLanguage.English
+        ? $"Could not remove this device's upload lock: {reason}"
+        : $"לא ניתן להסיר את נעילת ההעלאה של מכשיר זה: {reason}";
     public static string SyncCloseSpecterTools => Language == AppLanguage.English
         ? "Close SpecterTools and try again." : "סגור את SpecterTools ונסה שוב.";
     public static string SyncRestartSpecterToolsManually => Language == AppLanguage.English

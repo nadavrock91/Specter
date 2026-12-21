@@ -55,6 +55,7 @@
     <Compile Include="..\Specter\Services\CalendarLeadExpiryService.cs" Link="Services\CalendarLeadExpiryService.cs" />
     <Compile Include="..\Specter\Services\ClientDatabaseService.cs" Link="Services\ClientDatabaseService.cs" />
     <Compile Include="..\Specter\Services\DatabaseService.cs" Link="Services\DatabaseService.cs" />
+    <Compile Include="..\Specter\Services\DiagnosticLog.cs" Link="Services\DiagnosticLog.cs" />
     <Compile Include="..\Specter\Services\EncryptedDatabaseBackup.cs" Link="Services\EncryptedDatabaseBackup.cs" />
     <Compile Include="..\Specter\Services\ISpecterDataPathProvider.cs" Link="Services\ISpecterDataPathProvider.cs" />
     <Compile Include="..\Specter\Services\LeadAutoArchiveService.cs" Link="Services\LeadAutoArchiveService.cs" />

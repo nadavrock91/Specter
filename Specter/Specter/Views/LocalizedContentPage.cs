@@ -15,6 +15,7 @@ public abstract class LocalizedContentPage : ContentPage
     private AuthService? _auth;
     private bool _isWrappingContent;
     private bool _isListeningForLock;
+    private bool _hasCheckedLockOverlay;
     private int _appearanceVersion;
     private int _languageRefreshVersion;
 
@@ -39,7 +40,7 @@ public abstract class LocalizedContentPage : ContentPage
             _uploadLock.Changed += HandleLockChanged;
             _isListeningForLock = true;
         }
-        RefreshLockVisibility();
+        RefreshLockVisibility("appearing");
         if (await WaitForAppearingNavigationAsync("language refresh"))
             ApplyLanguageAndDirection();
     }
@@ -73,7 +74,7 @@ public abstract class LocalizedContentPage : ContentPage
     {
         if (!DiagnosticNavigation.IsNavigating)
         {
-            EnsurePageChrome();
+            EnsurePageChrome("immediate chrome");
             return;
         }
         DiagnosticLog.Write($"Deferred chrome page={DiagnosticLog.PageName(this)}");
@@ -84,7 +85,7 @@ public abstract class LocalizedContentPage : ContentPage
     {
         await DiagnosticNavigation.RunAfterNavigationAsync(() => Task.CompletedTask);
         DiagnosticLog.Write($"Deferred chrome running page={DiagnosticLog.PageName(this)}");
-        EnsurePageChrome();
+        EnsurePageChrome("deferred render after navigation");
     }
 
     protected override void OnPropertyChanged(string propertyName)
@@ -110,7 +111,7 @@ public abstract class LocalizedContentPage : ContentPage
         await RefreshPrivacyContentAsync();
     }
 
-    private void EnsurePageChrome()
+    private void EnsurePageChrome(string reason)
     {
         if (_isWrappingContent || Content == null || Content == _pageHost)
             return;
@@ -178,7 +179,7 @@ public abstract class LocalizedContentPage : ContentPage
                     _pageHost.Add(pageContent);
                     _pageHost.Add(_lockOverlay);
                     Content = _pageHost;
-                    RefreshLockVisibility();
+                    RefreshLockVisibility(reason);
                     return;
                 }
             }
@@ -195,12 +196,23 @@ public abstract class LocalizedContentPage : ContentPage
         EnsurePageChromeWhenIdle();
     }
 
-    private void HandleLockChanged(bool locked) => RefreshLockVisibility();
+    private void HandleLockChanged(bool locked) => RefreshLockVisibility($"notification locked={locked}");
 
-    private void RefreshLockVisibility()
+    private void RefreshLockVisibility(string reason)
     {
-        if (_lockOverlay != null && _uploadLock != null)
-            _lockOverlay.IsVisible = _uploadLock.IsLocked && (_auth?.IsLoggedIn ?? false);
+        bool? locked = _uploadLock?.IsLocked;
+        bool loggedIn = _auth?.IsLoggedIn ?? false;
+        if (_lockOverlay == null)
+        {
+            DiagnosticLog.Write($"UploadLock overlay unavailable page={DiagnosticLog.PageName(this)} reason={reason} locked={locked} loggedIn={loggedIn}");
+            return;
+        }
+        bool wasVisible = _lockOverlay.IsVisible;
+        bool visible = locked == true && loggedIn;
+        _lockOverlay.IsVisible = visible;
+        string checkReason = _hasCheckedLockOverlay ? reason : $"startup check / {reason}";
+        _hasCheckedLockOverlay = true;
+        DiagnosticLog.Write($"UploadLock overlay page={DiagnosticLog.PageName(this)} reason={checkReason} locked={locked} loggedIn={loggedIn} wasVisible={wasVisible} visible={visible} transition={(wasVisible == visible ? "unchanged" : visible ? "shown" : "hidden")}");
     }
 
     private void ApplyPageAndToolbarStrings()

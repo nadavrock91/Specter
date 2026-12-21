@@ -9,6 +9,7 @@ public static class SyncFlow
     public static bool IsDownloading => Volatile.Read(ref _activeDownloads) > 0;
     public static async Task<bool> UploadAsync(Page page, SyncService sync)
     {
+        DiagnosticLog.Write($"Sync Upload tapped page={DiagnosticLog.PageName(page)}");
         try
         {
             try { await sync.UploadAsync(); }
@@ -16,14 +17,20 @@ public static class SyncFlow
             {
                 bool overwrite = await page.DisplayAlert(AppStrings.SyncTitle,
                     AppStrings.SyncServerChanged, AppStrings.SyncOverwriteAnyway, AppStrings.Cancel);
-                if (!overwrite) return false;
+                if (!overwrite)
+                {
+                    DiagnosticLog.Write($"Sync Upload result page={DiagnosticLog.PageName(page)} cancelled=server conflict");
+                    return false;
+                }
                 await sync.UploadAsync(overwriteServer: true);
             }
             await page.DisplayAlert(AppStrings.SyncTitle, AppStrings.SyncUploadComplete, AppStrings.Ok);
+            DiagnosticLog.Write($"Sync Upload result page={DiagnosticLog.PageName(page)} success=true");
             return true;
         }
         catch (Exception exception)
         {
+            DiagnosticLog.Write($"Sync Upload result page={DiagnosticLog.PageName(page)} success=false exception={exception.GetType().FullName} message={exception.Message} HResult=0x{exception.HResult:X8}");
             System.Diagnostics.Debug.WriteLine($"[Sync.Upload] {exception}");
             await page.DisplayAlert(AppStrings.Error, AppStrings.SyncFailed(exception.Message), AppStrings.Ok);
             return false;
@@ -33,6 +40,7 @@ public static class SyncFlow
     public static async Task<bool> DownloadAsync(LocalizedContentPage page,
         SyncService sync, string databasePassword)
     {
+        DiagnosticLog.Write($"Sync Download tapped page={DiagnosticLog.PageName(page)}");
         Interlocked.Increment(ref _activeDownloads);
         try
         {
@@ -41,7 +49,11 @@ public static class SyncFlow
             {
                 bool discard = await page.DisplayAlert(AppStrings.SyncTitle,
                     AppStrings.SyncLocalChanges, AppStrings.SyncDiscardAndDownload, AppStrings.Cancel);
-                if (!discard) return false;
+                if (!discard)
+                {
+                    DiagnosticLog.Write($"Sync Download result page={DiagnosticLog.PageName(page)} cancelled=local changes");
+                    return false;
+                }
                 await sync.DownloadAsync(databasePassword, discardLocalChanges: true);
             }
             AppToolbarConfiguration.NotifyReload();
@@ -53,10 +65,12 @@ public static class SyncFlow
                     : sync.LastDownloadHadOlderSchema
                     ? AppStrings.SyncOlderSchemaUpgraded
                     : AppStrings.SyncDownloadComplete, AppStrings.Ok);
+            DiagnosticLog.Write($"Sync Download result page={DiagnosticLog.PageName(page)} success=true");
             return true;
         }
         catch (Exception exception)
         {
+            DiagnosticLog.Write($"Sync Download result page={DiagnosticLog.PageName(page)} success=false exception={exception.GetType().FullName} message={exception.Message} HResult=0x{exception.HResult:X8}");
             System.Diagnostics.Debug.WriteLine($"[Sync.Download] {exception}");
             await page.DisplayAlert(AppStrings.Error, AppStrings.SyncFailed(exception.Message), AppStrings.Ok);
             return false;

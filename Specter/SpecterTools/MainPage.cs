@@ -34,7 +34,7 @@ public sealed class MainPage : ContentPage
         _clients = clients;
         _points = points;
         _uploadLock = uploadLock;
-        _uploadLock.Changed += _ => UpdateLockState();
+        _uploadLock.Changed += locked => UpdateLockState($"notification locked={locked}");
         LoginControlStyles.ApplyTo(Resources);
         BackgroundColor = Color.FromArgb("#111827");
         AppStrings.LanguageChanged += Rebuild;
@@ -82,7 +82,7 @@ public sealed class MainPage : ContentPage
                 Rebuild();
             }
             await RefreshTotalsAsync();
-            UpdateLockState();
+            UpdateLockState("external refresh");
         }
         catch (Exception exception)
         {
@@ -106,7 +106,7 @@ public sealed class MainPage : ContentPage
             : _auth.IsLoggedIn
                 ? BuildPointsPanel()
                 : BuildLoginPanel();
-        UpdateLockState();
+        UpdateLockState("page rebuild/startup check");
     }
 
     private View BuildLocationPanel()
@@ -333,9 +333,10 @@ public sealed class MainPage : ContentPage
         });
     }
 
-    private void UpdateLockState()
+    private void UpdateLockState(string reason)
     {
         bool locked = _uploadLock.IsLocked;
+        DiagnosticLog.Write($"UploadLock SpecterTools view reason={reason} locked={locked} lockStatusPresent={_lockStatusLabel != null} quickCallPresent={_quickCallButton != null}");
         if (_lockStatusLabel != null)
         {
             _lockStatusLabel.Text = locked ? AppStrings.ToolsLockedAfterUpload : "";

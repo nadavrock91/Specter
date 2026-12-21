@@ -69,6 +69,7 @@ public sealed class UploadLockOverlay : ContentView
     private async Task DownloadAsync()
     {
         if (_busy) return;
+        DiagnosticLog.Write($"UploadLock Download tapped page={DiagnosticLog.PageName(_page)}");
         _busy = true;
         UpdateButtons();
         try
@@ -76,10 +77,12 @@ public sealed class UploadLockOverlay : ContentView
             string password = _accounts.GetDbPassword() ?? "";
             if (string.IsNullOrEmpty(password))
                 throw new InvalidOperationException(AppStrings.SyncDatabasePasswordRequired);
-            await SyncFlow.DownloadAsync(_page, _sync, password);
+            bool downloaded = await SyncFlow.DownloadAsync(_page, _sync, password);
+            DiagnosticLog.Write($"UploadLock Download result page={DiagnosticLog.PageName(_page)} success={downloaded} locked={_lock.IsLocked}");
         }
         catch (Exception exception)
         {
+            DiagnosticLog.Write($"UploadLock Download exception page={DiagnosticLog.PageName(_page)} type={exception.GetType().FullName} message={exception.Message} HResult=0x{exception.HResult:X8}");
             System.Diagnostics.Debug.WriteLine($"[UploadLock.Download] {exception}");
             await _page.DisplayAlert(AppStrings.Error,
                 AppStrings.SyncFailed(exception.Message), AppStrings.Ok);
@@ -90,20 +93,31 @@ public sealed class UploadLockOverlay : ContentView
     private async Task UnlockAsync()
     {
         if (_busy) return;
+        DiagnosticLog.Write($"UploadLock Unlock tapped page={DiagnosticLog.PageName(_page)} locked={_lock.IsLocked}");
         _busy = true;
         UpdateButtons();
         try
         {
             bool confirmed = await _page.DisplayAlert(AppStrings.SyncTitle,
                 AppStrings.SyncUnlockWarning, AppStrings.SyncUnlock, AppStrings.Cancel);
+            DiagnosticLog.Write($"UploadLock confirmation page={DiagnosticLog.PageName(_page)} result={(confirmed ? "Unlock" : "Cancel")}");
             if (confirmed)
             {
-                _lock.SetLocked(false);
+                try { _lock.SetLocked(false, "confirmed Unlock"); }
+                catch (Exception exception)
+                {
+                    DiagnosticLog.Write($"UploadLock Unlock delete error page={DiagnosticLog.PageName(_page)} type={exception.GetType().FullName} message={exception.Message} HResult=0x{exception.HResult:X8}");
+                    await _page.DisplayAlert(AppStrings.Error,
+                        AppStrings.SyncUnlockDeleteFailed(exception.Message), AppStrings.Ok);
+                    return;
+                }
+                DiagnosticLog.Write($"UploadLock Unlock completed page={DiagnosticLog.PageName(_page)} locked={_lock.IsLocked}");
                 AppToolbarConfiguration.NotifyReload();
             }
         }
         catch (Exception exception)
         {
+            DiagnosticLog.Write($"UploadLock Unlock exception page={DiagnosticLog.PageName(_page)} type={exception.GetType().FullName} message={exception.Message} HResult=0x{exception.HResult:X8}");
             System.Diagnostics.Debug.WriteLine($"[UploadLock.Unlock] {exception}");
             await _page.DisplayAlert(AppStrings.Error,
                 AppStrings.SyncFailed(exception.Message), AppStrings.Ok);
