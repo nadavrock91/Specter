@@ -1341,6 +1341,10 @@ public static class AppStrings
         ? $"Not connected yet ({count})" : $"עדיין לא נוצר קשר ({count})";
     public static string MonthBreakdown => Language == AppLanguage.English
         ? "Month breakdown" : "פירוט החודש";
+    public static string NoSaleType => Language == AppLanguage.English ? "No type" : "ללא סוג";
+    public static string SaleTypeAddTab => Language == AppLanguage.English ? "＋" : "＋";
+    public static string SaleTypeTab(string name, int count) =>
+        $"{name} ({AppLayout.FixedText(count)})";
     public static string BackupReason(string reason) => reason switch
     {
         "auto" => Language == AppLanguage.English ? "Automatic" : "אוטומטי",

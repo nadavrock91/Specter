@@ -25,12 +25,14 @@ public sealed class AddSalePage : LocalizedContentPage
     private bool _loaded;
     private bool _saving;
 
-    public AddSalePage(ClientDatabaseService db, string username, int? saleId = null)
+    public AddSalePage(ClientDatabaseService db, string username, int? saleId = null,
+        int? initialTypeId = null)
     {
         _db = db;
         _sales = new SalesService(db);
         _username = username;
         _saleId = saleId;
+        if (!saleId.HasValue && initialTypeId.HasValue) _typeIds.Add(initialTypeId.Value);
         BackgroundColor = Color.FromArgb("#1A1A2E");
         _choices.Clicked += async (_, _) => await ChooseAsync();
         _save.Clicked += async (_, _) => await SaveAsync();

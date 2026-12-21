@@ -19,11 +19,14 @@ public sealed class SalesPage : LocalizedContentPage
     private readonly Button _connectedTab = Button("#1565C0");
     private readonly Button _pendingTab = Button("#424242");
     private readonly Button _add = Button("#1565C0");
+    private readonly HorizontalStackLayout _typeTabs = new() { Spacing = 6 };
+    private readonly ScrollView _typeTabScroll;
     private readonly VerticalStackLayout _rows = new() { Spacing = 6 };
     private readonly Label _breakdownHeading = new() { TextColor = Colors.White, FontSize = 14 };
     private readonly Label _breakdown = new() { TextColor = Colors.White, FontSize = 12 };
     private DateTime _month = new(DateTime.Today.Year, DateTime.Today.Month, 1);
     private bool _pending;
+    private int _selectedTypeId;
     private bool _loaded;
 
     public SalesPage(ClientDatabaseService db, string username)
@@ -31,6 +34,12 @@ public sealed class SalesPage : LocalizedContentPage
         _db = db;
         _sales = new SalesService(db);
         _username = username;
+        _typeTabScroll = new ScrollView
+        {
+            Orientation = ScrollOrientation.Horizontal,
+            HeightRequest = 44,
+            Content = _typeTabs
+        };
         BackgroundColor = Color.FromArgb("#1A1A2E");
         _previous.Clicked += async (_, _) => { _month = _month.AddMonths(-1); await ReloadAsync(); };
         _next.Clicked += async (_, _) => { _month = _month.AddMonths(1); await ReloadAsync(); };
@@ -42,7 +51,8 @@ public sealed class SalesPage : LocalizedContentPage
         _connectedTab.Clicked += async (_, _) => { _pending = false; await ReloadAsync(); };
         _pendingTab.Clicked += async (_, _) => { _pending = true; await ReloadAsync(); };
         _add.Clicked += async (_, _) =>
-            await DiagnosticNavigation.PushAsync(Navigation, new AddSalePage(_db, _username));
+            await DiagnosticNavigation.PushAsync(Navigation, new AddSalePage(_db, _username,
+                initialTypeId: _selectedTypeId > 0 ? _selectedTypeId : null));
         _connectedTab.FontSize = 12;
         _pendingTab.FontSize = 12;
         var tabs = new Grid { ColumnSpacing = 6, ColumnDefinitions =
@@ -67,7 +77,7 @@ public sealed class SalesPage : LocalizedContentPage
                     } }
                 } },
                 tabs,
-                _add, _rows, _breakdownHeading, _breakdown
+                _add, _typeTabScroll, _rows, _breakdownHeading, _breakdown
             }
         } };
         ApplyLocalizedStrings();
@@ -107,13 +117,42 @@ public sealed class SalesPage : LocalizedContentPage
         var pending = all.Where(x => x.Sale.StatusCode != SaleStatusValues.Connected ||
             !x.Sale.ConnectedDate.HasValue)
             .OrderBy(x => x.Sale.Date).ThenBy(x => x.Sale.Id).ToList();
+        var saleTypes = await _sales.GetTypesAsync(_username);
+        bool hasNoType = all.Any(x => x.TypeIds.Count == 0);
+        if ((_selectedTypeId > 0 && saleTypes.All(x => x.Id != _selectedTypeId)) ||
+            (_selectedTypeId == -1 && !hasNoType)) _selectedTypeId = 0;
+        var currentView = _pending ? pending : connected;
+        _typeTabs.Children.Clear();
+        AddTypeTab(0, AppStrings.SaleTypeTab(AppStrings.AllLeadTypes, currentView.Count));
+        foreach (var type in saleTypes)
+            AddTypeTab(type.Id, AppStrings.SaleTypeTab(type.Name,
+                currentView.Count(x => x.TypeIds.Contains(type.Id))));
+        if (hasNoType)
+            AddTypeTab(-1, AppStrings.SaleTypeTab(AppStrings.NoSaleType,
+                currentView.Count(x => x.TypeIds.Count == 0)));
+        var addType = Button("#424242");
+        addType.Text = AppStrings.SaleTypeAddTab;
+        addType.Clicked += async (_, _) =>
+        {
+            var type = await SaleTypeFlow.CreateAsync(this, _sales, _username);
+            if (type == null) return;
+            _selectedTypeId = type.Id;
+            await ReloadAsync();
+        };
+        _typeTabs.Children.Add(addType);
         _count.Text = AppLayout.FixedText(connected.Count);
         _monthLabel.Text = AppLayout.FixedText(_month.ToString("MM/yyyy"));
         _pendingTab.Text = AppStrings.NotConnectedYetCount(pending.Count);
         _connectedTab.BackgroundColor = Color.FromArgb(_pending ? "#424242" : "#1565C0");
         _pendingTab.BackgroundColor = Color.FromArgb(_pending ? "#1565C0" : "#424242");
         _rows.Children.Clear();
-        foreach (var record in _pending ? pending : connected)
+        var shown = _selectedTypeId switch
+        {
+            0 => currentView,
+            -1 => currentView.Where(x => x.TypeIds.Count == 0).ToList(),
+            _ => currentView.Where(x => x.TypeIds.Contains(_selectedTypeId)).ToList()
+        };
+        foreach (var record in shown)
         {
             var sale = record.Sale;
             string rowText = string.IsNullOrWhiteSpace(sale.Name)
@@ -147,7 +186,7 @@ public sealed class SalesPage : LocalizedContentPage
         _breakdown.IsVisible = !_pending;
         if (!_pending)
         {
-            var types = (await _sales.GetTypesAsync(_username)).ToDictionary(x => x.Id, x => x.Name);
+            var types = saleTypes.ToDictionary(x => x.Id, x => x.Name);
             var conducts = (await _sales.GetConductsAsync(_username)).ToDictionary(x => x.Id, x => x.Name);
             var typeCounts = connected.SelectMany(x => x.TypeIds).GroupBy(x => x)
                 .Where(x => types.ContainsKey(x.Key)).Select(x => types[x.Key] + ": " + x.Count());
@@ -156,6 +195,15 @@ public sealed class SalesPage : LocalizedContentPage
             _breakdown.Text = AppStrings.SaleTypesHeading + ": " + string.Join(", ", typeCounts) +
                 Environment.NewLine + AppStrings.ConductsHeading + ": " + string.Join(", ", conductCounts);
         }
+    }
+
+    private void AddTypeTab(int id, string text)
+    {
+        var tab = Button(id == _selectedTypeId ? "#1565C0" : "#424242");
+        tab.Text = text;
+        tab.FontSize = 12;
+        tab.Clicked += async (_, _) => { _selectedTypeId = id; await ReloadAsync(); };
+        _typeTabs.Children.Add(tab);
     }
 
     protected override void ApplyLocalizedStrings()

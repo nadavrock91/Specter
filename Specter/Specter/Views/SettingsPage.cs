@@ -1091,11 +1091,14 @@ public class SettingsPage : LocalizedContentPage
 
     private async Task AddSaleItemAsync(bool conduct)
     {
-        string? name = await DisplayPromptAsync(conduct ? AppStrings.NewConduct : AppStrings.NewSaleType,
-            conduct ? AppStrings.ConductName : AppStrings.SaleTypeName, AppStrings.Ok, AppStrings.Cancel);
-        if (string.IsNullOrWhiteSpace(name)) return;
-        if (conduct) await _sales.AddConductAsync(_username, name.Trim());
-        else await _sales.AddTypeAsync(_username, name.Trim());
+        if (conduct)
+        {
+            string? name = await DisplayPromptAsync(AppStrings.NewConduct, AppStrings.ConductName,
+                AppStrings.Ok, AppStrings.Cancel);
+            if (string.IsNullOrWhiteSpace(name)) return;
+            await _sales.AddConductAsync(_username, name.Trim());
+        }
+        else if (await SaleTypeFlow.CreateAsync(this, _sales, _username) == null) return;
         await LoadSalesSetupAsync();
     }
 
