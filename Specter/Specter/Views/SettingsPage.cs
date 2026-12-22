@@ -41,6 +41,9 @@ public class SettingsPage : LocalizedContentPage
     private readonly Label _buttonsDescription;
     private readonly Button _toolbarTab;
     private readonly Button _homeTab;
+    private readonly VerticalStackLayout _homeSortRow;
+    private readonly Label _homeSortLabel;
+    private readonly Picker _homeSortPicker;
     private readonly VerticalStackLayout _toolbarList;
     private readonly Button _resetToolbarButton;
     private readonly Label _diagnosticsHeading;
@@ -52,6 +55,8 @@ public class SettingsPage : LocalizedContentPage
     private List<StylePreset> _presets = new();
     private List<AppToolbarItem> _toolbarItems = new();
     private bool _showHomeButtons;
+    private string _homeSortMode = HomeSortModes.Manual;
+    private bool _isUpdatingHomeSortPicker;
     private bool _isChangingButtons;
     private List<ClientCategory> _categories = new();
     private bool _isCategoryActionRunning;
@@ -276,6 +281,16 @@ public class SettingsPage : LocalizedContentPage
         };
         buttonPlaceTabs.Add(_toolbarTab, 0, 0);
         buttonPlaceTabs.Add(_homeTab, 1, 0);
+        _homeSortLabel = new Label { TextColor = Colors.White };
+        _homeSortPicker = new Picker
+        {
+            BackgroundColor = Color.FromArgb("#2A2A3E"),
+            TextColor = Colors.White,
+            TitleColor = Color.FromArgb("#AAAAAA")
+        };
+        _homeSortPicker.SelectedIndexChanged += async (_, _) => await ChangeHomeSortAsync();
+        _homeSortRow = new VerticalStackLayout { Spacing = 4,
+            Children = { _homeSortLabel, _homeSortPicker } };
         _toolbarList = new VerticalStackLayout { Spacing = 4 };
         _resetToolbarButton = new Button
         {
@@ -355,6 +370,7 @@ public class SettingsPage : LocalizedContentPage
                     _toolbarHeading,
                     _buttonsDescription,
                     buttonPlaceTabs,
+                    _homeSortRow,
                     _toolbarList,
                     _resetToolbarButton,
                     _diagnosticsHeading,
@@ -447,11 +463,21 @@ public class SettingsPage : LocalizedContentPage
         _homeTab.Text = AppStrings.HomeTitle;
         _toolbarTab.BackgroundColor = Color.FromArgb(_showHomeButtons ? "#424252" : "#1565C0");
         _homeTab.BackgroundColor = Color.FromArgb(_showHomeButtons ? "#1565C0" : "#424252");
+        _homeSortRow.IsVisible = _showHomeButtons;
+        _homeSortLabel.Text = AppStrings.HomeSortLabel;
+        _isUpdatingHomeSortPicker = true;
+        _homeSortPicker.Items.Clear();
+        _homeSortPicker.Items.Add(AppStrings.HomeSortManual);
+        _homeSortPicker.Items.Add(AppStrings.HomeSortAz);
+        _homeSortPicker.Items.Add(AppStrings.HomeSortZa);
+        _homeSortPicker.SelectedIndex = Array.IndexOf(HomeSortModes.All, _homeSortMode);
+        _homeSortPicker.IsEnabled = !_isChangingButtons;
+        _isUpdatingHomeSortPicker = false;
         _toolbarList.Children.Clear();
-        var sorted = _toolbarItems
-            .Where(item => !_showHomeButtons || item.Code != AppToolbarConfiguration.HomeCode)
-            .OrderBy(item => _showHomeButtons ? item.HomeOrder : item.ToolbarOrder)
-            .ToList();
+        var sorted = _showHomeButtons
+            ? AppToolbarConfiguration.OrderHomeItems(_toolbarItems.Where(item =>
+                item.Code != AppToolbarConfiguration.HomeCode), _homeSortMode)
+            : _toolbarItems.OrderBy(item => item.ToolbarOrder).ToList();
         var shown = sorted.Where(item => _showHomeButtons ? item.IsVisibleOnHome : item.IsVisible)
             .ToList();
         var hidden = sorted.Where(item => !(_showHomeButtons ? item.IsVisibleOnHome : item.IsVisible))
@@ -460,7 +486,8 @@ public class SettingsPage : LocalizedContentPage
         for (int index = 0; index < shown.Count; index++)
         {
             var item = shown[index];
-            bool canMove = item.Code != AppToolbarConfiguration.HomeCode;
+            bool canMove = item.Code != AppToolbarConfiguration.HomeCode &&
+                (!_showHomeButtons || _homeSortMode == HomeSortModes.Manual);
             _toolbarList.Children.Add(CreateDestinationRow(item, hidden: false,
                 canMoveUp: canMove && index > 0 &&
                     shown[index - 1].Code != AppToolbarConfiguration.HomeCode,
@@ -502,7 +529,8 @@ public class SettingsPage : LocalizedContentPage
         var down = CreateDestinationArrowButton(AppStrings.MoveDown);
         up.IsEnabled = canMoveUp && !_isChangingButtons;
         down.IsEnabled = canMoveDown && !_isChangingButtons;
-        up.IsVisible = down.IsVisible = !hidden;
+        up.IsVisible = down.IsVisible = !hidden &&
+            (!_showHomeButtons || _homeSortMode == HomeSortModes.Manual);
         up.Clicked += async (_, _) => await MoveDestinationAsync(item.Code, -1);
         down.Clicked += async (_, _) => await MoveDestinationAsync(item.Code, 1);
 
@@ -521,7 +549,8 @@ public class SettingsPage : LocalizedContentPage
         row.Add(checkbox, 0, 0);
         row.Add(new Label
         {
-            Text = AppStrings.ToolbarDestination(item.Code),
+            Text = _showHomeButtons ? AppStrings.HomeDestination(item.Code)
+                : AppStrings.ToolbarDestination(item.Code),
             TextColor = Color.FromArgb(hidden ? "#9999AA" : "#FFFFFF"),
             LineBreakMode = LineBreakMode.TailTruncation,
             MaxLines = 1,
@@ -556,7 +585,28 @@ public class SettingsPage : LocalizedContentPage
     private async Task LoadToolbarItemsAsync()
     {
         _toolbarItems = (await AppToolbarConfiguration.GetItemsAsync(_clientDb, _username)).ToList();
+        _homeSortMode = AppToolbarConfiguration.HomeSortMode(_toolbarItems);
         RenderToolbarOptions();
+    }
+
+    private async Task ChangeHomeSortAsync()
+    {
+        if (_isUpdatingHomeSortPicker || _isChangingButtons || !_showHomeButtons ||
+            _homeSortPicker.SelectedIndex < 0) return;
+        string mode = HomeSortModes.All[_homeSortPicker.SelectedIndex];
+        if (mode == _homeSortMode) return;
+        _isChangingButtons = true;
+        _homeSortPicker.IsEnabled = false;
+        try
+        {
+            await AppToolbarConfiguration.SaveHomeSortAsync(_clientDb, _username, mode);
+            await LoadToolbarItemsAsync();
+        }
+        finally
+        {
+            _isChangingButtons = false;
+            RenderToolbarOptions();
+        }
     }
 
     private async Task ChangeDestinationAsync(string code, bool visible)
@@ -583,6 +633,19 @@ public class SettingsPage : LocalizedContentPage
         var updated = onHome
             ? item with { IsVisibleOnHome = visible }
             : item with { IsVisible = visible };
+        if (onHome && _homeSortMode != HomeSortModes.Manual)
+        {
+            _toolbarItems[index] = updated;
+            try { await AppToolbarConfiguration.SaveAsync(_clientDb, _username, _toolbarItems); }
+            catch (InvalidOperationException exception)
+            {
+                _toolbarItems = previous;
+                await DisplayAlert(AppStrings.ButtonsSettingsHeading, exception.Message, AppStrings.Ok);
+            }
+            finally { _isChangingButtons = false; }
+            RenderToolbarOptions();
+            return;
+        }
         if (visible) shown.Add(updated);
         else hidden.Add(updated);
         ApplyDestinationOrder(shown.Concat(hidden), onHome);
@@ -620,6 +683,7 @@ public class SettingsPage : LocalizedContentPage
     {
         if (_isChangingButtons) return;
         bool onHome = _showHomeButtons;
+        if (onHome && _homeSortMode != HomeSortModes.Manual) return;
         var shown = _toolbarItems
             .Where(item => (onHome ? item.IsVisibleOnHome : item.IsVisible) &&
                 (!onHome || item.Code != AppToolbarConfiguration.HomeCode))

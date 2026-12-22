@@ -97,6 +97,7 @@ public static class AppStrings
             "delete_reward_rule" => $"rule|match: {reference}",
             "show_toolbar_item" or "hide_toolbar_item" or "show_home_button" or "hide_home_button" => $"destination: {reference} | {string.Join("|", AppToolbarConfiguration.DestinationCodes)}",
             "move_toolbar_item" or "move_home_button" => $"destination: {reference} | {string.Join("|", AppToolbarConfiguration.DestinationCodes)}; position: {position}",
+            "set_home_sort" => "sort: manual|az|za",
             "add_category" => Language == AppLanguage.English ? "name: user text" : "name: טקסט שהמשתמש מזין",
             "rename_category" => $"category: {reference}",
             "add_style_preset" => "fill_color|font_color: #RGB|#RGBA|#RRGGBB|#RRGGBBAA",
@@ -960,6 +961,16 @@ public static class AppStrings
     public static string ShowOnHome => Language == AppLanguage.English ? "Show on Home" : "הצגה בדף הבית";
     public static string ToolbarOrder => Language == AppLanguage.English ? "Toolbar order" : "סדר בסרגל הכלים";
     public static string HomeOrder => Language == AppLanguage.English ? "Home order" : "סדר בדף הבית";
+    public static string HomeSortLabel => Language == AppLanguage.English ? "Sort" : "מיון";
+    public static string HomeSortManual => Language == AppLanguage.English ? "Manual" : "ידני";
+    public static string HomeSortAz => Language == AppLanguage.English ? "A → Z" : "א → ת";
+    public static string HomeSortZa => Language == AppLanguage.English ? "Z → A" : "ת → א";
+    public static string HomeSortName(string mode) => mode switch
+    {
+        HomeSortModes.Az => HomeSortAz,
+        HomeSortModes.Za => HomeSortZa,
+        _ => HomeSortManual
+    };
     public static string KeepSettingsReachable => Language == AppLanguage.English ? "Settings must remain visible on Home or in the toolbar." : "ההגדרות חייבות להישאר גלויות בדף הבית או בסרגל הכלים.";
     public static string KeepLogoutReachable => Language == AppLanguage.English ? "Logout must remain visible on Home or in the toolbar." : "ההתנתקות חייבת להישאר גלויה בדף הבית או בסרגל הכלים.";
     public static string StatsTitle      => Language == AppLanguage.English ? "Stats"             : "סטטיסטיקות";

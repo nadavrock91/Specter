@@ -1,4 +1,5 @@
 using Microsoft.Maui.Storage;
+using System.Globalization;
 using Specter.Models;
 
 namespace Specter.Services;
@@ -39,7 +40,16 @@ public sealed record AppDestinationDefinition(string Code, AppToolbarDestination
     bool HomeBold = false, int HomeTopMargin = 0, int HomeBottomMargin = 8);
 
 public sealed record AppToolbarItem(string Code, AppToolbarDestination Destination, bool IsVisible,
-    bool IsVisibleOnHome = false, int ToolbarOrder = 0, int HomeOrder = 0);
+    bool IsVisibleOnHome = false, int ToolbarOrder = 0, int HomeOrder = 0,
+    string HomeSortMode = HomeSortModes.Manual);
+
+public static class HomeSortModes
+{
+    public const string Manual = "manual";
+    public const string Az = "az";
+    public const string Za = "za";
+    public static readonly string[] All = [Manual, Az, Za];
+}
 
 public static class AppToolbarConfiguration
 {
@@ -110,7 +120,8 @@ public static class AppToolbarConfiguration
             SortOrder = item.Code == HomeCode ? -1 : index - 1,
             IsVisibleOnHome = item.DefaultHomeVisible,
             HomeSortOrder = item.DefaultHomeOrder,
-            HomeConfigured = true
+            HomeConfigured = true,
+            HomeSortMode = HomeSortModes.Manual
         }).ToList();
 
     public static event Action? Changed;
@@ -132,8 +143,36 @@ public static class AppToolbarConfiguration
         return rows.Where(row => definitions.ContainsKey(row.DestinationCode))
             .Select(row => new AppToolbarItem(row.DestinationCode,
                 definitions[row.DestinationCode].Destination, row.IsVisible,
-                row.IsVisibleOnHome, row.SortOrder, row.HomeSortOrder))
+                row.IsVisibleOnHome, row.SortOrder, row.HomeSortOrder, row.HomeSortMode))
             .ToList();
+    }
+
+    public static string HomeSortMode(IReadOnlyList<AppToolbarItem> items)
+    {
+        string? mode = items.FirstOrDefault(item => item.Code == HomeCode)?.HomeSortMode;
+        return mode != null && HomeSortModes.All.Contains(mode) ? mode : HomeSortModes.Manual;
+    }
+
+    public static List<AppToolbarItem> OrderHomeItems(IEnumerable<AppToolbarItem> items, string mode)
+    {
+        if (mode == HomeSortModes.Manual)
+            return items.OrderBy(item => item.HomeOrder).ToList();
+        var culture = CultureInfo.GetCultureInfo(AppStrings.Language == AppLanguage.Hebrew ? "he-IL" : "en-US");
+        var comparer = StringComparer.Create(culture, ignoreCase: true);
+        var sorted = mode == HomeSortModes.Za
+            ? items.OrderByDescending(item => AppStrings.HomeDestination(item.Code), comparer)
+            : items.OrderBy(item => AppStrings.HomeDestination(item.Code), comparer);
+        return sorted.ThenBy(item => item.HomeOrder).ToList();
+    }
+
+    public static async Task SaveHomeSortAsync(ClientDatabaseService database, string username, string mode)
+    {
+        if (!HomeSortModes.All.Contains(mode)) throw new ArgumentOutOfRangeException(nameof(mode));
+        var items = (await GetItemsAsync(database, username)).ToList();
+        int index = items.FindIndex(item => item.Code == HomeCode);
+        if (index < 0) return;
+        items[index] = items[index] with { HomeSortMode = mode };
+        await SaveAsync(database, username, items);
     }
 
     private static IReadOnlyList<AppToolbarItem> ParseLegacy(string saved)
@@ -224,7 +263,8 @@ public static class AppToolbarConfiguration
             SortOrder = item.Code == HomeCode ? -1 : item.ToolbarOrder,
             IsVisibleOnHome = item.IsVisibleOnHome,
             HomeSortOrder = item.HomeOrder,
-            HomeConfigured = true
+            HomeConfigured = true,
+            HomeSortMode = item.Code == HomeCode ? item.HomeSortMode : HomeSortModes.Manual
         }).ToList();
 
     public static void ValidateReachability(IReadOnlyList<AppToolbarItem> items)

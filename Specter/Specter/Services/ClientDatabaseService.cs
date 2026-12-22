@@ -275,6 +275,7 @@ public class ClientDatabaseService
                 int legacyUpdated = conn.Execute("UPDATE point_events SET StatCode = ActionCode, Units = 1, PointsPerUnit = Points, TriggerCode = 'live' WHERE RuleId IS NULL AND StatCode = ''");
                 int legacyCalls = conn.Execute("INSERT OR IGNORE INTO stat_occurrences (Username, StatCode, ClientId, OccurredAt, LocalDate, LegacyPointEventId) SELECT Username, 'call_attempt', ClientId, OccurredAt, LocalDate, Id FROM point_events WHERE ActionCode = 'call_attempt' AND RuleId IS NULL");
                 var toolbarColumns = conn.GetTableInfo("toolbar_items");
+                bool addedHomeSortMode = false;
                 if (toolbarColumns.Count > 0)
                 {
                     if (!toolbarColumns.Any(c => c.Name == nameof(ToolbarItemSetting.IsVisibleOnHome)))
@@ -283,6 +284,11 @@ public class ClientDatabaseService
                         conn.Execute("ALTER TABLE toolbar_items ADD COLUMN HomeSortOrder INTEGER NOT NULL DEFAULT 0");
                     if (!toolbarColumns.Any(c => c.Name == nameof(ToolbarItemSetting.HomeConfigured)))
                         conn.Execute("ALTER TABLE toolbar_items ADD COLUMN HomeConfigured INTEGER NOT NULL DEFAULT 0");
+                    if (!toolbarColumns.Any(c => c.Name == nameof(ToolbarItemSetting.HomeSortMode)))
+                    {
+                        conn.Execute("ALTER TABLE toolbar_items ADD COLUMN HomeSortMode TEXT NOT NULL DEFAULT 'manual'");
+                        addedHomeSortMode = true;
+                    }
                 }
                 conn.CreateTable<ToolbarItemSetting>();
                 conn.CreateTable<LeadSetupSettings>();
@@ -295,7 +301,7 @@ public class ClientDatabaseService
                 conn.Execute(
                     "UPDATE clients SET LastCalledDate = CreatedAt WHERE LastCalledDate IS NULL AND CreatedAt IS NOT NULL");
                 SyncChangeTracker.Install(conn);
-                if (legacyUpdated + legacyCalls > 0 || migratedSales)
+                if (legacyUpdated + legacyCalls > 0 || migratedSales || addedHomeSortMode)
                     conn.Execute("UPDATE sync_change_marker SET ChangeCounter = ChangeCounter + 1 WHERE Id = 1");
             });
             try

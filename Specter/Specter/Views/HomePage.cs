@@ -252,8 +252,9 @@ public class HomePage : LocalizedContentPage
             _clientDb, _authService.CurrentUsername ?? "");
         if (version != _homeButtonsReloadVersion) return;
         _homeButtons.Children.Clear();
-        foreach (var item in items.Where(item => item.IsVisibleOnHome)
-                     .OrderBy(item => item.HomeOrder))
+        foreach (var item in AppToolbarConfiguration.OrderHomeItems(
+                     items.Where(item => item.IsVisibleOnHome),
+                     AppToolbarConfiguration.HomeSortMode(items)))
         {
             var definition = AppToolbarConfiguration.Definition(item.Code);
             var button = new Button
@@ -477,10 +478,10 @@ public class HomePage : LocalizedContentPage
         RenderMustCallPanel();
     }
 
-    protected override Task RefreshPrivacyContentAsync()
+    protected override async Task RefreshPrivacyContentAsync()
     {
         RenderTodayQueue();
-        return Task.CompletedTask;
+        await ReloadHomeButtonsAsync();
     }
 
     internal override async Task RefreshAfterSyncAsync()

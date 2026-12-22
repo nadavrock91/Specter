@@ -15,4 +15,5 @@ public sealed class ToolbarItemSetting
     public bool IsVisibleOnHome { get; set; }
     public int HomeSortOrder { get; set; }
     public bool HomeConfigured { get; set; }
+    public string HomeSortMode { get; set; } = "manual";
 }

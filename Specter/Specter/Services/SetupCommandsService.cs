@@ -46,6 +46,7 @@ public sealed class SetupCommandsService
         new("show_home_button", ["destination"], [], "{\"action\":\"show_home_button\",\"destination\":\"points\"}"),
         new("hide_home_button", ["destination"], [], "{\"action\":\"hide_home_button\",\"destination\":\"points\"}"),
         new("move_home_button", ["destination", "position"], [], "{\"action\":\"move_home_button\",\"destination\":\"points\",\"position\":1}"),
+        new("set_home_sort", ["sort"], [], "{\"action\":\"set_home_sort\",\"sort\":\"az\"}"),
         new("add_category", ["name"], [], "{\"action\":\"add_category\",\"name\":\"Priority\"}"),
         new("rename_category", ["category", "name"], [], "{\"action\":\"rename_category\",\"category\":\"Priority\",\"name\":\"VIP\"}"),
         new("add_style_preset", ["name", "fill_color", "font_color"], [], "{\"action\":\"add_style_preset\",\"name\":\"Blue\",\"fill_color\":\"#1565C0\",\"font_color\":\"#FFFFFF\"}"),
@@ -167,6 +168,8 @@ public sealed class SetupCommandsService
         builder.AppendLine("## " + AppStrings.ToolbarSettingsHeading);
         foreach (var item in state.Toolbar.OrderBy(i => i.SortOrder))
             builder.AppendLine($"- {item.Id}: {item.DestinationCode}, toolbar={(item.IsVisible ? "visible" : "hidden")} order={item.SortOrder + 1}, home={(item.IsVisibleOnHome ? "visible" : "hidden")} order={item.HomeSortOrder + 1}");
+        builder.AppendLine("- home_sort: " + (state.Toolbar.FirstOrDefault(x =>
+            x.DestinationCode == AppToolbarConfiguration.HomeCode)?.HomeSortMode ?? HomeSortModes.Manual));
         builder.AppendLine("## " + AppStrings.CategoriesSettingsHeading);
         foreach (var category in state.Categories) builder.AppendLine($"- {category.Id}: {category.Name}");
         builder.AppendLine("## " + AppStrings.StylePresetsHeading);
@@ -379,6 +382,20 @@ public sealed class SetupCommandsService
                 if (db == null && code == "add_reward_rule") rule.Id = state.NextPreviewId--;
                 if (db != null) { if (code == "add_reward_rule") db.Insert(rule); else db.Update(rule); }
                 if (code == "add_reward_rule") state.Rules.Add(rule);
+                break;
+            }
+            case "set_home_sort":
+            {
+                EnsureToolbar(state, db);
+                string mode = RequiredString(element, "sort");
+                if (!HomeSortModes.All.Contains(mode))
+                    throw new FormatException(AppStrings.CommandInvalidValue(mode));
+                var home = state.Toolbar.Single(x => x.DestinationCode == AppToolbarConfiguration.HomeCode);
+                string before = home.HomeSortMode;
+                home.HomeSortMode = mode;
+                db?.Update(home);
+                changes.Add(AppStrings.CommandValueChange(AppStrings.HomeSortLabel,
+                    AppStrings.HomeSortName(before), AppStrings.HomeSortName(mode)));
                 break;
             }
             case "show_toolbar_item":
