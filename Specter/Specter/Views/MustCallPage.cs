@@ -9,6 +9,9 @@ public sealed class MustCallPage : LocalizedContentPage
     private readonly string _username;
     private readonly VerticalStackLayout _list = new() { Spacing = 8 };
     private readonly LeadSelectionBar _selection;
+    private readonly Picker _sort = new() { TextColor = Colors.White };
+    private Dictionary<int, SalesGamePriority> _priorities = new();
+    private bool _sortByLlm;
     private readonly Label _expiredWarning = new() { TextColor = Color.FromArgb("#FF7043") };
     private List<Client> _clients = new();
     private int _expiredCount;
@@ -21,12 +24,14 @@ public sealed class MustCallPage : LocalizedContentPage
         _selection = new LeadSelectionBar(Render,
             clients => BulkArchivePage.RunAsync(Navigation, _db, clients),
             clients => BulkPostponePage.RunAsync(Navigation, _db, clients), LoadAsync);
+        _sort.SelectedIndexChanged += (_, _) =>
+        { _sortByLlm = _sort.SelectedIndex == 1; Render(); };
         Content = new ScrollView
         {
             Content = new VerticalStackLayout
             {
                 Padding = new Thickness(16), Spacing = 10,
-                Children = { _expiredWarning, _selection, _list }
+                Children = { _expiredWarning, _sort, _selection, _list }
             }
         };
         ApplyLocalizedStrings();
@@ -42,6 +47,10 @@ public sealed class MustCallPage : LocalizedContentPage
     protected override void ApplyLocalizedStrings()
     {
         Title = AppStrings.MustCallTitle;
+        _sort.Items.Clear();
+        _sort.Items.Add(AppStrings.SalesGameSortCurrent);
+        _sort.Items.Add(AppStrings.SalesGameSortPriority);
+        _sort.SelectedIndex = _sortByLlm ? 1 : 0;
         _selection.ApplyLocalizedStrings();
         Render();
     }
@@ -61,6 +70,8 @@ public sealed class MustCallPage : LocalizedContentPage
     private async Task LoadAsync()
     {
         _clients = await _db.GetMustCallClientsAsync(_username);
+        _priorities = (await new SalesGameService(_db, _username).GetPrioritiesAsync())
+            .ToDictionary(x => x.LeadId);
         _expiredCount = await _db.GetExpiredMustCallCountAsync(_username);
         _selection.ClearSelection(false);
         Render();
@@ -77,7 +88,9 @@ public sealed class MustCallPage : LocalizedContentPage
             _list.Children.Add(new Label { Text = AppStrings.MustCallEmpty, TextColor = Colors.White });
             return;
         }
-        foreach (var client in _clients)
+        foreach (var client in _sortByLlm
+            ? _clients.OrderByDescending(x => _priorities.GetValueOrDefault(x.Id)?.Score ?? -1)
+                .ThenBy(x => x.ScheduledDate).ToList() : _clients)
         {
             var log = ActionButton(AppStrings.LogCall);
             log.Clicked += async (_, _) =>
@@ -95,7 +108,8 @@ public sealed class MustCallPage : LocalizedContentPage
             {
                 if (await ArchiveFlow.RunAsync(this, _db, client)) await LoadAsync();
             };
-            var card = new LeadBoardCard(client, [log, postpone, archive], LoadAsync);
+            var card = new LeadBoardCard(client, [log, postpone, archive], LoadAsync,
+                _priorities.GetValueOrDefault(client.Id));
             _selection.ConfigureCard(card, client);
             _list.Children.Add(card);
         }

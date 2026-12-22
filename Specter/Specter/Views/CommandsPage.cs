@@ -14,7 +14,7 @@ public sealed class CommandsPage : LocalizedContentPage
     private SetupCommandPreview? _preview;
     private bool _busy;
 
-    public CommandsPage(ClientDatabaseService database, PointsService points, string username)
+    public CommandsPage(ClientDatabaseService database, PointsService points, string username, string? initialText = null)
     {
         _commands = new SetupCommandsService(database, points, username);
         BackgroundColor = Color.FromArgb("#1A1A2E");
@@ -27,6 +27,7 @@ public sealed class CommandsPage : LocalizedContentPage
             PlaceholderColor = Color.FromArgb("#AAAAAA")
         };
         _input.TextChanged += (_, _) => { _preview = null; _applyButton.IsEnabled = false; };
+        _input.Text = initialText;
         _previewButton = Button(AppStrings.CommandPreview);
         _applyButton = Button(AppStrings.CommandApply);
         _referenceButton = Button(AppStrings.CommandReferenceOpen);

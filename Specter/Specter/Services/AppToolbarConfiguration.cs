@@ -21,6 +21,7 @@ public enum AppToolbarDestination
     Lookouts,
     Stats,
     Sales,
+    SalesGame,
     Settings,
     Sync,
     Privacy,
@@ -69,6 +70,7 @@ public static class AppToolbarConfiguration
     public const string LookoutsCode = "lookouts";
     public const string StatsCode = "stats";
     public const string SalesCode = "sales";
+    public const string SalesGameCode = "sales_game";
     public const string SettingsCode = "settings";
     public const string SyncCode = "sync";
     public const string PrivacyCode = "privacy";
@@ -97,6 +99,7 @@ public static class AppToolbarConfiguration
         new(LookoutsCode, AppToolbarDestination.Lookouts, AppDestinationAction.Navigate, false, true, 4),
         new(StatsCode, AppToolbarDestination.Stats, AppDestinationAction.Navigate, false, true, 5),
         new(SalesCode, AppToolbarDestination.Sales, AppDestinationAction.Navigate, true, true, 14),
+        new(SalesGameCode, AppToolbarDestination.SalesGame, AppDestinationAction.Navigate, false, true, 15),
         new(SettingsCode, AppToolbarDestination.Settings, AppDestinationAction.Navigate, false, true, 9, "#424242"),
         new(SyncCode, AppToolbarDestination.Sync, AppDestinationAction.Navigate, false, false, 33),
         new(PrivacyCode, AppToolbarDestination.Privacy, AppDestinationAction.Privacy, true, true, 12, "#424242", 40, false, 4, 0),

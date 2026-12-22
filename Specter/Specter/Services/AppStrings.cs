@@ -107,6 +107,8 @@ public static class AppStrings
             "add_sale_type" or "add_conduct" => Language == AppLanguage.English ? "name: user text" : "name: טקסט משתמש",
             "rename_sale_type" or "delete_sale_type" => $"sale_type: {reference}",
             "rename_conduct" or "delete_conduct" => $"conduct: {reference}",
+            "add_sales_game_point" or "set_sales_game_priority" => "priority: 1|2|3|4|5",
+            "edit_sales_game_point" or "archive_sales_game_point" => $"point: {reference}",
             "set_setting" => $"name: {string.Join("|", LeadSetupSettingsService.SettingNames)}; value: true|false|integer",
             _ => action
         };
@@ -938,6 +940,7 @@ public static class AppStrings
         AppToolbarConfiguration.LookoutsCode => LookoutsButton,
         AppToolbarConfiguration.StatsCode => StatsTitle,
         AppToolbarConfiguration.SalesCode => SalesTitle,
+        AppToolbarConfiguration.SalesGameCode => SalesGameTitle,
         AppToolbarConfiguration.SettingsCode => SettingsButton,
         AppToolbarConfiguration.SyncCode => SyncTitle,
         AppToolbarConfiguration.UploadCode => SyncUpload,
@@ -1364,4 +1367,80 @@ public static class AppStrings
         "manual" => Language == AppLanguage.English ? "Manual" : "ידני",
         _ => Language == AppLanguage.English ? "Unknown" : "לא ידוע"
     };
+    public static string SalesGameTitle => Language == AppLanguage.English ? "Describe my sales game" : "תיאור משחק המכירות שלי";
+    public static string SalesGameStart => Language == AppLanguage.English ? "Start interview" : "התחלת ראיון";
+    public static string SalesGameQuestions => Language == AppLanguage.English ? "Number of questions (1–50)" : "מספר שאלות (1–50)";
+    public static string SalesGameQuestionError => Language == AppLanguage.English ? "Enter a whole number from 1 to 50." : "יש להזין מספר שלם מ־1 עד 50.";
+    public static string SalesGameFocusOptional => Language == AppLanguage.English ? "Optional focus" : "נושא להתמקדות (רשות)";
+    public static string SalesGameCopyInterview => Language == AppLanguage.English ? "Copy interview prompt" : "העתקת הנחיות הראיון";
+    public static string SalesGamePasteConversation => Language == AppLanguage.English ? "Paste conversation" : "הדבקת השיחה";
+    public static string SalesGameReplaceConversation => Language == AppLanguage.English ? "Replace conversation" : "החלפת השיחה";
+    public static string SalesGameCopyExtraction => Language == AppLanguage.English ? "Copy extraction prompt" : "העתקת הנחיות החילוץ";
+    public static string SalesGamePasteExtraction => Language == AppLanguage.English ? "Paste extraction result" : "הדבקת תוצאת החילוץ";
+    public static string SalesGameHistory => Language == AppLanguage.English ? "Interview history" : "היסטוריית ראיונות";
+    public static string SalesGamePoints => Language == AppLanguage.English ? "Sales-game points" : "נקודות משחק המכירות";
+    public static string SalesGameNewPoint => Language == AppLanguage.English ? "Add point" : "הוספת נקודה";
+    public static string SalesGameEditPoint => Language == AppLanguage.English ? "Edit point" : "עריכת נקודה";
+    public static string SalesGamePointText => Language == AppLanguage.English ? "Point text" : "טקסט הנקודה";
+    public static string SalesGameCategory => Language == AppLanguage.English ? "Category" : "קטגוריה";
+    public static string SalesGamePriority => Language == AppLanguage.English ? "Priority (1–5)" : "עדיפות (1–5)";
+    public static string SalesGameArchivePoint => Language == AppLanguage.English ? "Archive point" : "ארכוב נקודה";
+    public static string SalesGameRestorePoint => Language == AppLanguage.English ? "Restore point" : "שחזור נקודה";
+    public static string SalesGameShowArchived => Language == AppLanguage.English ? "Show archived points" : "הצגת נקודות בארכיון";
+    public static string SalesGameDeleteInterview => Language == AppLanguage.English ? "Delete interview" : "מחיקת ראיון";
+    public static string SalesGameDeleteOnly => Language == AppLanguage.English ? "Delete interview only" : "מחיקת הראיון בלבד";
+    public static string SalesGameDeleteWithPoints => Language == AppLanguage.English ? "Delete interview and its points" : "מחיקת הראיון והנקודות שלו";
+    public static string SalesGameReview => Language == AppLanguage.English ? "Review extraction" : "בדיקת החילוץ";
+    public static string SalesGameApplySelected => Language == AppLanguage.English ? "Apply selected" : "החלת הנבחרים";
+    public static string SalesGameNoChanges => Language == AppLanguage.English ? "No recognized changes." : "לא נמצאו שינויים מזוהים.";
+    public static string SalesGameAdded => Language == AppLanguage.English ? "Add points" : "הוספת נקודות";
+    public static string SalesGameReprioritized => Language == AppLanguage.English ? "Priority changes" : "שינויי עדיפות";
+    public static string SalesGameArchived => Language == AppLanguage.English ? "Archive points" : "ארכוב נקודות";
+    public static string SalesGameUpdated => Language == AppLanguage.English ? "Replace points" : "החלפת נקודות";
+    public static string SalesGameExport => Language == AppLanguage.English ? "Copy recommendation package" : "העתקת חבילת המלצות";
+    public static string SalesGameIncludePersonal => Language == AppLanguage.English ? "Include personal lead details" : "לכלול פרטים אישיים של לידים";
+    public static string SalesGameExportPreview => Language == AppLanguage.English ? "Review exact package before copying" : "בדיקת החבילה המדויקת לפני ההעתקה";
+    public static string SalesGameImport => Language == AppLanguage.English ? "Import recommendations" : "ייבוא המלצות";
+    public static string SalesGameImportPreview => Language == AppLanguage.English ? "Review recommendations" : "בדיקת המלצות";
+    public static string SalesGameAccept => Language == AppLanguage.English ? "Accept recommendations" : "קבלת ההמלצות";
+    public static string SalesGameCommands => Language == AppLanguage.English ? "Preview setup commands" : "תצוגה מקדימה של פקודות הגדרה";
+    public static string SalesGameCurrent(string date) => Language == AppLanguage.English ? $"Current recommendations: {date}" : $"המלצות נוכחיות: {date}";
+    public static string SalesGameLeadScore(int score, string reason) => Language == AppLanguage.English ? $"LLM suggestion: {score}/100 · {reason}" : $"הצעת מודל השפה: {score}/100 · {reason}";
+    public static string SalesGameSortPriority => Language == AppLanguage.English ? "LLM priority" : "עדיפות מודל השפה";
+    public static string SalesGameSortCurrent => Language == AppLanguage.English ? "Current order" : "הסדר הנוכחי";
+    public static string SalesGameFocusHeading => Language == AppLanguage.English ? "Focus" : "מיקוד";
+    public static string SalesGameDismiss => Language == AppLanguage.English ? "Dismiss" : "הסרה";
+    public static string SalesGameInvalidSchema => Language == AppLanguage.English ? "Expected specter_sales_game_v1 JSON." : "נדרש JSON מסוג specter_sales_game_v1.";
+    public static string SalesGameUnknownExport => Language == AppLanguage.English ? "Export ID was not found on this account." : "מזהה הייצוא לא נמצא בחשבון זה.";
+    public static string SalesGameOlderExport => Language == AppLanguage.English ? "These recommendations are older than the current set." : "המלצות אלה ישנות מההמלצות הנוכחיות.";
+    public static string SalesGameInvalidPriority => Language == AppLanguage.English ? "A lead ID, score or reason is invalid or duplicated." : "מזהה ליד, ציון או סיבה אינם תקינים או כפולים.";
+    public static string SalesGameInvalidFocus => Language == AppLanguage.English ? "A focus title or reason is missing or too long." : "כותרת או סיבה של פריט מיקוד חסרה או ארוכה מדי.";
+    public static string SalesGameInvalidCommands => Language == AppLanguage.English ? "Setup commands must be a JSON array." : "פקודות ההגדרה חייבות להיות מערך JSON.";
+    public static string SalesGameInvalidJsonShape => Language == AppLanguage.English ? "The JSON is missing a required field or has the wrong field type." : "חסר שדה נדרש ב־JSON או שסוג השדה שגוי.";
+    public static string SalesGameSaveFailed => Language == AppLanguage.English ? "The recommendations could not be saved." : "לא ניתן היה לשמור את ההמלצות.";
+    public static string SalesGameDuplicate(string name, int index) => Language == AppLanguage.English
+        ? $"Duplicate {name}[{index}]; using the first value" : $"{name}[{index}] מופיע פעמיים; הערך הראשון נבחר";
+    public static string SalesGameMissingPriority(int index) => Language == AppLanguage.English
+        ? $"Point {index} has no addPriority[{index}]; using priority 3" : $"לנקודה {index} אין addPriority[{index}]; העדיפות היא 3";
+    public static string SalesGameUnmatched(string name, int index) => Language == AppLanguage.English
+        ? $"{name}[{index}] has no matching addPoint[{index}]" : $"אין addPoint[{index}] תואם ל־{name}[{index}]";
+    public static string SalesGameSkippedUnknownPoints(int count) => Language == AppLanguage.English
+        ? $"Skipped {count} changes to unavailable points." : $"דולגו {count} שינויים בנקודות שאינן זמינות.";
+    public static string SalesGameImportError(string reason) => Language == AppLanguage.English ? $"The recommendation import was rejected: {reason}" : $"ייבוא ההמלצות נדחה: {reason}";
+    public static string SalesGameCopied => Language == AppLanguage.English ? "Copied to clipboard" : "הועתק ללוח";
+    public static string SalesGameNoInterview => Language == AppLanguage.English ? "Start an interview or open one from history." : "התחל ראיון או פתח ראיון מההיסטוריה.";
+    public static string SalesGameNoTranscript => Language == AppLanguage.English ? "Paste the conversation first." : "יש להדביק תחילה את השיחה.";
+    public static string SalesGameNoPoints => Language == AppLanguage.English ? "No points yet." : "אין עדיין נקודות.";
+    public static string SalesGameWarnings => Language == AppLanguage.English ? "Warnings and skipped lines" : "אזהרות ושורות שדולגו";
+    public static string SalesGameNoSuggestions => Language == AppLanguage.English ? "No lead priorities or focus items were proposed." : "לא הוצעו עדיפויות ללידים או פריטי מיקוד.";
+    public static string SalesGameInterviewRow(DateTime date, int count) => Language == AppLanguage.English
+        ? $"{date:dd/MM/yyyy HH:mm} · {count} questions" : $"{date:dd/MM/yyyy HH:mm} · {count} שאלות";
+    public static string SalesGamePointRow(int priority, string category, string text) => Language == AppLanguage.English
+        ? $"P{priority} · {category} · {text}" : $"עדיפות {priority} · {category} · {text}";
+    public static string SalesGameLeadId(int id) => Language == AppLanguage.English ? $"Lead #{id}" : $"ליד מס׳ {id}";
+    public static string SalesGamePointId(int id) => Language == AppLanguage.English ? $"Point #{id}" : $"נקודה מס׳ {id}";
+    public static string SalesGamePointSetup(int id, int priority, string category, bool archived, string text) =>
+        Language == AppLanguage.English
+            ? $"- {id}: priority {priority}, {category}, {(archived ? "archived" : "active")}, {text}"
+            : $"- {id}: עדיפות {priority}, {category}, {(archived ? "בארכיון" : "פעילה")}, {text}";
 }

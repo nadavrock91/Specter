@@ -7,7 +7,8 @@ namespace Specter.Views;
 
 public sealed class LeadBoardCard : Frame
 {
-    public LeadBoardCard(Client client, IEnumerable<View> actionButtons, Func<Task>? afterMustCallChange = null)
+    public LeadBoardCard(Client client, IEnumerable<View> actionButtons, Func<Task>? afterMustCallChange = null,
+        SalesGamePriority? salesGamePriority = null)
     {
         var actions = new FlexLayout
         {
@@ -71,6 +72,8 @@ public sealed class LeadBoardCard : Frame
                 actions
             }
         };
+        if (salesGamePriority != null && Content is VerticalStackLayout content)
+            content.Children.Insert(4, new SalesGamePriorityView(salesGamePriority));
         Padding = new Thickness(10, 8);
         BackgroundColor = Color.FromArgb("#2A2A3E");
         BorderColor = Color.FromArgb("#424242");

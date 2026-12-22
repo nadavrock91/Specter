@@ -14,7 +14,8 @@ public sealed class TodayQueueRow : ContentView
         Func<Task> logCall,
         Func<Task> postpone,
         Func<Task> archive,
-        Func<Task>? afterMustCallChange = null)
+        Func<Task>? afterMustCallChange = null,
+        SalesGamePriority? salesGamePriority = null)
     {
         DateTime scheduledDate = client.ScheduledDate!.Value.Date;
         int daysOverdue = Math.Max(0, (DateTime.Today - scheduledDate).Days);
@@ -48,6 +49,8 @@ public sealed class TodayQueueRow : ContentView
                 new LeadLabelControl(client, afterMustCallChange)
             }
         }, 0, 0);
+        if (salesGamePriority != null && grid.Children.FirstOrDefault() is VerticalStackLayout leadInfo)
+            leadInfo.Children.Add(new SalesGamePriorityView(salesGamePriority));
         grid.Add(CreateTextLabel(
             client.Title,
             Color.FromArgb("#CCCCCC"),

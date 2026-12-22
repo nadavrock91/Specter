@@ -65,6 +65,10 @@ public sealed class SetupCommandsService
         new("rename_conduct", ["conduct", "name"], [], "{\"action\":\"rename_conduct\",\"conduct\":\"Persuasion\",\"name\":\"Advice\"}"),
         new("move_conduct", ["conduct", "position"], [], "{\"action\":\"move_conduct\",\"conduct\":\"Persuasion\",\"position\":1}"),
         new("delete_conduct", ["conduct"], [], "{\"action\":\"delete_conduct\",\"conduct\":\"Persuasion\"}"),
+        new("add_sales_game_point", ["text", "priority"], ["category"], "{\"action\":\"add_sales_game_point\",\"text\":\"I follow up consistently\",\"priority\":4,\"category\":\"habits\"}"),
+        new("edit_sales_game_point", ["point"], ["text", "category"], "{\"action\":\"edit_sales_game_point\",\"point\":1,\"text\":\"I follow up every morning\"}"),
+        new("set_sales_game_priority", ["point", "priority"], [], "{\"action\":\"set_sales_game_priority\",\"point\":1,\"priority\":5}"),
+        new("archive_sales_game_point", ["point"], [], "{\"action\":\"archive_sales_game_point\",\"point\":1}"),
         new("set_setting", ["name", "value"], [], "{\"action\":\"set_setting\",\"name\":\"auto_archive_default_days\",\"value\":30}")
     ];
 
@@ -184,6 +188,10 @@ public sealed class SetupCommandsService
         builder.AppendLine("## " + AppStrings.ConductsHeading);
         foreach (var item in state.Conducts.OrderBy(x => x.SortOrder))
             builder.AppendLine($"- {item.Id}: {item.Name}");
+        builder.AppendLine("## " + AppStrings.SalesGamePoints);
+        foreach (var item in state.SalesGamePoints.OrderByDescending(x => x.Priority))
+            builder.AppendLine(AppStrings.SalesGamePointSetup(item.Id, item.Priority,
+                item.Category, item.IsArchived, item.Text));
         builder.AppendLine("## " + AppStrings.LeadsSettingsHeading);
         var settings = state.Settings;
         builder.AppendLine($"- expiry_enabled: {settings.ExpiryEnabled.ToString().ToLowerInvariant()}");
@@ -205,6 +213,7 @@ public sealed class SetupCommandsService
         public List<LeadColorLabel> Labels = [];
         public List<SaleType> SaleTypes = [];
         public List<SaleConduct> Conducts = [];
+        public List<SalesGamePoint> SalesGamePoints = [];
         public LeadSetupSettings Settings = new();
         public HashSet<string> TouchedChecklists = [];
         public int NextPreviewId = int.MaxValue;
@@ -224,6 +233,7 @@ public sealed class SetupCommandsService
             Labels = source.Labels.Select(Copy).ToList(),
             SaleTypes = source.SaleTypes.Select(Copy).ToList(),
             Conducts = source.Conducts.Select(Copy).ToList(),
+            SalesGamePoints = source.SalesGamePoints.Select(Copy).ToList(),
             Settings = Copy(source.Settings),
             TouchedChecklists = new HashSet<string>(source.TouchedChecklists),
             NextPreviewId = source.NextPreviewId
@@ -241,6 +251,7 @@ public sealed class SetupCommandsService
         Labels = (await connection.Table<LeadColorLabel>().Where(x => x.Username == _username).ToListAsync()),
         SaleTypes = (await connection.Table<SaleType>().Where(x => x.Username == _username).ToListAsync()),
         Conducts = (await connection.Table<SaleConduct>().Where(x => x.Username == _username).ToListAsync()),
+        SalesGamePoints = (await connection.Table<SalesGamePoint>().Where(x => x.Username == _username).ToListAsync()),
         Settings = (await connection.FindAsync<LeadSetupSettings>(_username)) ?? new LeadSetupSettings { Username = _username }
     };
 
@@ -255,6 +266,7 @@ public sealed class SetupCommandsService
         Labels = db.Table<LeadColorLabel>().Where(x => x.Username == _username).ToList(),
         SaleTypes = db.Table<SaleType>().Where(x => x.Username == _username).ToList(),
         Conducts = db.Table<SaleConduct>().Where(x => x.Username == _username).ToList(),
+        SalesGamePoints = db.Table<SalesGamePoint>().Where(x => x.Username == _username).ToList(),
         Settings = db.Find<LeadSetupSettings>(_username) ?? new LeadSetupSettings { Username = _username }
     };
 
@@ -291,6 +303,37 @@ public sealed class SetupCommandsService
             if (!element.TryGetProperty(name, out _)) throw new FormatException(AppStrings.CommandMissingField(name));
         switch (code)
         {
+            case "add_sales_game_point":
+            case "edit_sales_game_point":
+            case "set_sales_game_priority":
+            case "archive_sales_game_point":
+            {
+                bool add = code == "add_sales_game_point";
+                var point = add ? new SalesGamePoint { Username = _username }
+                    : Resolve(state.SalesGamePoints, Required(element, "point"), x => x.Id, x => x.Text);
+                if (!add && point.IsArchived) throw new FormatException(AppStrings.CommandNoMatch);
+                string before = point.Text;
+                if (add || code == "edit_sales_game_point")
+                {
+                    if (element.TryGetProperty("text", out var text)) point.Text = NonBlank(text);
+                    if (element.TryGetProperty("category", out var category))
+                        point.Category = category.ValueKind == JsonValueKind.String ? category.GetString() ?? "" : throw new FormatException(AppStrings.CommandTextRequired);
+                }
+                if (add || code == "set_sales_game_priority")
+                {
+                    int priority = RequiredInt(element, "priority");
+                    if (priority is < 1 or > 5) throw new FormatException(AppStrings.SalesGamePriority);
+                    point.Priority = priority;
+                }
+                if (code == "archive_sales_game_point") point.IsArchived = true;
+                point.UpdatedAt = DateTime.UtcNow;
+                if (db == null && add) point.Id = state.NextPreviewId--;
+                if (db != null) { if (add) db.Insert(point); else db.Update(point); }
+                if (add) state.SalesGamePoints.Add(point);
+                changes.Add(add ? AppStrings.CommandAdded(point.Text) :
+                    AppStrings.CommandChanged(point.Text));
+                break;
+            }
             case "add_checklist_item":
             {
                 string section = Section(RequiredString(element, "checklist"));

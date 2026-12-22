@@ -171,6 +171,8 @@ public sealed class AppToolbarNavigationService
                 new StatsPage(_clientDb, username),
             AppToolbarDestination.Sales =>
                 new SalesPage(_clientDb, username),
+            AppToolbarDestination.SalesGame =>
+                new SalesGamePage(_clientDb, _points, username),
             AppToolbarDestination.Settings =>
                 new SettingsPage(_stylePresets, _clientDb, username),
             AppToolbarDestination.Sync =>
@@ -199,6 +201,7 @@ public sealed class AppToolbarNavigationService
             AppToolbarDestination.Lookouts => page is LookoutsPage,
             AppToolbarDestination.Stats => page is StatsPage,
             AppToolbarDestination.Sales => page is SalesPage,
+            AppToolbarDestination.SalesGame => page is SalesGamePage,
             AppToolbarDestination.Settings => page is SettingsPage,
             AppToolbarDestination.Sync => page is SyncSettingsPage,
             AppToolbarDestination.Commands => page is CommandsPage or CommandReferencePage,

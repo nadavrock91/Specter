@@ -9,6 +9,9 @@ public sealed class TodayQueuePage : LocalizedContentPage
     private readonly string _username;
     private readonly VerticalStackLayout _queueList;
     private readonly LeadSelectionBar _selection;
+    private readonly Picker _sort = new() { TextColor = Colors.White };
+    private Dictionary<int, SalesGamePriority> _priorities = new();
+    private bool _sortByLlm;
     private List<Client> _clients = new();
     private bool _isActionRunning;
 
@@ -21,13 +24,15 @@ public sealed class TodayQueuePage : LocalizedContentPage
         _selection = new LeadSelectionBar(RenderQueue,
             clients => BulkArchivePage.RunAsync(Navigation, _clientDb, clients),
             clients => BulkPostponePage.RunAsync(Navigation, _clientDb, clients), LoadQueueAsync);
+        _sort.SelectedIndexChanged += (_, _) =>
+        { _sortByLlm = _sort.SelectedIndex == 1; RenderQueue(); };
 
         Content = new ScrollView
         {
             Content = new VerticalStackLayout
             {
                 Padding = new Thickness(16),
-                Children = { _selection, _queueList }
+                Children = { _sort, _selection, _queueList }
             }
         };
         ApplyLocalizedStrings();
@@ -43,6 +48,10 @@ public sealed class TodayQueuePage : LocalizedContentPage
     protected override void ApplyLocalizedStrings()
     {
         Title = AppStrings.TodaysQueue;
+        _sort.Items.Clear();
+        _sort.Items.Add(AppStrings.SalesGameSortCurrent);
+        _sort.Items.Add(AppStrings.SalesGameSortPriority);
+        _sort.SelectedIndex = _sortByLlm ? 1 : 0;
         _selection.ApplyLocalizedStrings();
         RenderQueue();
     }
@@ -62,6 +71,8 @@ public sealed class TodayQueuePage : LocalizedContentPage
     private async Task LoadQueueAsync()
     {
         _clients = await _clientDb.GetDueClientsAsync(_username);
+        _priorities = (await new SalesGameService(_clientDb, _username).GetPrioritiesAsync())
+            .ToDictionary(x => x.LeadId);
         _selection.ClearSelection(false);
         RenderQueue();
     }
@@ -80,7 +91,9 @@ public sealed class TodayQueuePage : LocalizedContentPage
             return;
         }
 
-        foreach (var client in _clients)
+        foreach (var client in _sortByLlm
+            ? _clients.OrderByDescending(x => _priorities.GetValueOrDefault(x.Id)?.Score ?? -1)
+                .ThenBy(x => x.ScheduledDate).ToList() : _clients)
         {
             var row = new TodayQueueRow(
                 client,
@@ -91,7 +104,7 @@ public sealed class TodayQueuePage : LocalizedContentPage
                 }),
                 () => RunActionAsync(() => PostponeFlow.RunAsync(this, _clientDb, client)),
                 () => RunActionAsync(() => ArchiveFlow.RunAsync(this, _clientDb, client)),
-                LoadQueueAsync);
+                LoadQueueAsync, _priorities.GetValueOrDefault(client.Id));
             _selection.ConfigureCard(row.Card, client);
             _queueList.Children.Add(row);
         }

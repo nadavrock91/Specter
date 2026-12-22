@@ -13,6 +13,8 @@ public class HomePage : LocalizedContentPage
     private readonly AppToolbarNavigationService _navigation;
     private readonly VerticalStackLayout _homeButtons;
     private readonly VerticalStackLayout _mustCallPanel;
+    private readonly VerticalStackLayout _focusPanel = new() { Spacing = 6 };
+    private List<SalesGameFocus> _focusItems = [];
     private readonly Label _mustCallHeading;
     private readonly VerticalStackLayout _mustCallList;
     private readonly Button _openMustCallButton;
@@ -232,6 +234,7 @@ public class HomePage : LocalizedContentPage
                 VerticalOptions = LayoutOptions.Center,
                 Children =
                 {
+                    _focusPanel,
                     _mustCallPanel,
                     pointsSection,
                     _welcomeLabel,
@@ -288,6 +291,8 @@ public class HomePage : LocalizedContentPage
         var username = _authService.CurrentUsername ?? "";
         var clients = await _clientDb.GetActiveClientsAsync(username);
         _mustCallClients = await _clientDb.GetMustCallClientsAsync(username);
+        _focusItems = await new SalesGameService(_clientDb, username).GetFocusAsync();
+        RenderFocusPanel();
         RenderMustCallPanel();
         _dueClients = await _clientDb.GetDueClientsAsync(username);
         _autoArchiveDueCount = (await _clientDb.GetAutoArchiveDueLeadsAsync(username)).Count;
@@ -410,6 +415,29 @@ public class HomePage : LocalizedContentPage
         }
     }
 
+    private void RenderFocusPanel()
+    {
+        _focusPanel.Children.Clear();
+        _focusPanel.IsVisible = _focusItems.Count > 0;
+        if (_focusItems.Count == 0) return;
+        _focusPanel.Children.Add(new Label { Text = AppStrings.SalesGameFocusHeading,
+            FontSize = 20, FontAttributes = FontAttributes.Bold, TextColor = Colors.White });
+        foreach (var item in _focusItems)
+        {
+            _focusPanel.Children.Add(new Label { Text = item.Title + " · " + item.Reason,
+                TextColor = Colors.White, LineBreakMode = LineBreakMode.WordWrap });
+            var dismiss = new Button { Text = AppStrings.SalesGameDismiss,
+                HorizontalOptions = LayoutOptions.Start };
+            dismiss.Clicked += async (_, _) =>
+            {
+                await new SalesGameService(_clientDb, _authService.CurrentUsername ?? "")
+                    .DismissFocusAsync(item.Id);
+                await RefreshHomeDataAsync();
+            };
+            _focusPanel.Children.Add(dismiss);
+        }
+    }
+
     private async Task OpenQueueAsync()
     {
         if (_isOpeningQueue) return;
@@ -476,6 +504,7 @@ public class HomePage : LocalizedContentPage
         RenderPoints();
         RenderTodayQueue();
         RenderMustCallPanel();
+        RenderFocusPanel();
     }
 
     protected override async Task RefreshPrivacyContentAsync()

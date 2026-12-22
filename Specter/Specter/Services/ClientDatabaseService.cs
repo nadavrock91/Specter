@@ -297,6 +297,12 @@ public class ClientDatabaseService
                 conn.Execute("CREATE UNIQUE INDEX IF NOT EXISTS IX_scoring_rules_version_action ON scoring_rules (VersionId, ActionCode)");
                 conn.Execute("CREATE INDEX IF NOT EXISTS IX_point_events_user_date ON point_events (Username, LocalDate)");
                 conn.CreateTable<Client>();
+                conn.CreateTable<SalesGameInterview>();
+                conn.CreateTable<SalesGamePoint>();
+                conn.CreateTable<SalesGameExport>();
+                conn.CreateTable<SalesGamePriority>();
+                conn.CreateTable<SalesGameFocus>();
+                conn.CreateTable<SalesGameRecommendationState>();
                 bool migratedSales = SalesService.MigrateLegacy(conn);
                 conn.Execute(
                     "UPDATE clients SET LastCalledDate = CreatedAt WHERE LastCalledDate IS NULL AND CreatedAt IS NOT NULL");
@@ -435,7 +441,9 @@ public class ClientDatabaseService
             typeof(ObjectionCall), typeof(ObjectionResponse), typeof(ObjectionEvent),
             typeof(ScoringVersion), typeof(ScoringRule), typeof(PointEvent),
             typeof(RewardRule), typeof(StatOccurrence),
-            typeof(ToolbarItemSetting)
+            typeof(ToolbarItemSetting), typeof(SalesGameInterview), typeof(SalesGamePoint),
+            typeof(SalesGameExport), typeof(SalesGamePriority), typeof(SalesGameFocus),
+            typeof(SalesGameRecommendationState)
         ];
         foreach (Type model in models)
         {
