@@ -1,5 +1,6 @@
 using Specter.Models;
 using Specter.Services;
+using Microsoft.Maui.Layouts;
 
 namespace Specter.Views;
 
@@ -54,14 +55,17 @@ public sealed class SalesGamePage : LocalizedContentPage
         _interviews = await _service.GetInterviewsAsync();
         _pointsList = await _service.GetPointsAsync(true);
         _recommendations = await _service.GetStateAsync();
-        _current = _interviews.FirstOrDefault(x => x.Id == _current?.Id);
+        _current = _interviews.FirstOrDefault(x => x.Id == _current?.Id) ?? _interviews.FirstOrDefault();
         Render();
     }
 
-    private static Button Button(string text, Func<Task> click)
+    private static Button Button(string text, Func<Task> click, bool highlighted = false)
     {
-        var button = new Button { Text = text, BackgroundColor = Color.FromArgb("#1565C0"),
-            TextColor = Colors.White, HorizontalOptions = LayoutOptions.Start };
+        var button = new Button { Text = text,
+            BackgroundColor = Color.FromArgb(highlighted ? "#2E7D32" : "#1565C0"),
+            TextColor = Colors.White, HorizontalOptions = LayoutOptions.Start,
+            FontSize = 13, HeightRequest = 38, MinimumHeightRequest = 0,
+            Padding = new Thickness(10, 4), Margin = new Thickness(0, 0, 6, 6) };
         button.Clicked += async (_, _) => await click();
         return button;
     }
@@ -69,22 +73,54 @@ public sealed class SalesGamePage : LocalizedContentPage
     private static Label Label(string text, int size = 14) =>
         new() { Text = text, TextColor = Colors.White, FontSize = size, LineBreakMode = LineBreakMode.WordWrap };
 
+    private static FlexLayout Actions(params Button[] buttons)
+    {
+        var row = new FlexLayout { Direction = FlexDirection.Row, Wrap = FlexWrap.Wrap,
+            AlignItems = FlexAlignItems.Center };
+        foreach (var button in buttons) row.Children.Add(button);
+        return row;
+    }
+
+    private static Frame Card(View content) => new()
+    {
+        BackgroundColor = Color.FromArgb("#24243A"), BorderColor = Color.FromArgb("#424242"),
+        CornerRadius = 10, Padding = new Thickness(12), HasShadow = false, Content = content
+    };
+
     private void Render()
     {
         _body.Children.Clear();
-        _body.Children.Add(Label(AppStrings.SalesGameTitle, 22));
-        if (_recommendations != null)
-            _body.Children.Add(Label(AppStrings.SalesGameCurrent(_recommendations.AcceptedAt.ToLocalTime().ToString("dd/MM/yyyy HH:mm"))));
-        _body.Children.Add(Button(AppStrings.SalesGameStart, StartAsync));
-        _body.Children.Add(Button(AppStrings.SalesGameHistory, () =>
-        { _showHistory = !_showHistory; Render(); return Task.CompletedTask; }));
+        var interviewCard = new VerticalStackLayout { Spacing = 8 };
+        interviewCard.Children.Add(Label(AppStrings.SalesGameInterviewHeading, 18));
+        interviewCard.Children.Add(Label(_current == null ? AppStrings.SalesGameNoInterview :
+            AppStrings.SalesGameInterviewStatus(_current.StartedAt.ToLocalTime(),
+                _current.QuestionCount, !string.IsNullOrWhiteSpace(_current.Transcript),
+                _current.ExtractionApplied, _current.Id == _interviews.FirstOrDefault()?.Id)));
+        bool hasInterview = _current != null;
+        bool hasTranscript = hasInterview && !string.IsNullOrWhiteSpace(_current!.Transcript);
+        var start = Button(AppStrings.SalesGameNewInterview, StartAsync, !hasInterview || _current!.ExtractionApplied);
+        var copyInterview = Button(AppStrings.SalesGameCopyInterview, CopyInterviewAsync);
+        copyInterview.IsEnabled = hasInterview;
+        var pasteConversation = Button(AppStrings.SalesGamePasteConversation, PasteConversationAsync,
+            hasInterview && !hasTranscript);
+        pasteConversation.IsEnabled = hasInterview;
+        var copyExtraction = Button(AppStrings.SalesGameCopyExtraction, CopyExtractionAsync);
+        copyExtraction.IsEnabled = hasTranscript;
+        var pasteExtraction = Button(AppStrings.SalesGamePasteExtraction, PasteExtractionAsync,
+            hasTranscript && !_current!.ExtractionApplied);
+        pasteExtraction.IsEnabled = hasTranscript;
+        var history = Button(AppStrings.SalesGameHistory, () =>
+        { _showHistory = !_showHistory; Render(); return Task.CompletedTask; });
+        history.IsEnabled = _interviews.Count > 0;
+        interviewCard.Children.Add(Actions(start, copyInterview, pasteConversation,
+            copyExtraction, pasteExtraction, history));
         if (_showHistory)
         {
             foreach (var interview in _interviews)
             {
-                _body.Children.Add(Button(AppStrings.SalesGameInterviewRow(interview.StartedAt.ToLocalTime(), interview.QuestionCount), () =>
-                { _current = interview; _showHistory = false; Render(); return Task.CompletedTask; }));
-                _body.Children.Add(Button(AppStrings.SalesGameDeleteInterview, async () =>
+                var open = Button(AppStrings.SalesGameInterviewRow(interview.StartedAt.ToLocalTime(), interview.QuestionCount), () =>
+                { _current = interview; _showHistory = false; Render(); return Task.CompletedTask; });
+                var delete = Button(AppStrings.SalesGameDeleteInterview, async () =>
                 {
                     string? choice = await DisplayActionSheet(AppStrings.SalesGameDeleteInterview, AppStrings.Cancel,
                         null, AppStrings.SalesGameDeleteOnly, AppStrings.SalesGameDeleteWithPoints);
@@ -93,40 +129,69 @@ public sealed class SalesGamePage : LocalizedContentPage
                         await _service.DeleteInterviewAsync(interview, choice == AppStrings.SalesGameDeleteWithPoints);
                         await LoadAsync();
                     }
-                }));
+                });
+                interviewCard.Children.Add(Actions(open, delete));
             }
         }
-        if (_current == null) _body.Children.Add(Label(AppStrings.SalesGameNoInterview));
-        else
-        {
-            _body.Children.Add(Label(AppStrings.SalesGameInterviewRow(_current.StartedAt.ToLocalTime(), _current.QuestionCount), 18));
-            _body.Children.Add(Button(AppStrings.SalesGameCopyInterview, CopyInterviewAsync));
-            _body.Children.Add(Button(string.IsNullOrWhiteSpace(_current.Transcript)
-                ? AppStrings.SalesGamePasteConversation : AppStrings.SalesGameReplaceConversation, PasteConversationAsync));
-            _body.Children.Add(Button(AppStrings.SalesGameCopyExtraction, CopyExtractionAsync));
-            _body.Children.Add(Button(AppStrings.SalesGamePasteExtraction, PasteExtractionAsync));
-        }
-        _body.Children.Add(Label(AppStrings.SalesGamePoints, 18));
-        _body.Children.Add(Button(AppStrings.SalesGameNewPoint, () => EditPointAsync(null)));
-        _body.Children.Add(Button(AppStrings.SalesGameShowArchived, () =>
-        { _showArchived = !_showArchived; Render(); return Task.CompletedTask; }));
-        var points = _pointsList.Where(x => _showArchived || !x.IsArchived).ToList();
-        if (points.Count == 0) _body.Children.Add(Label(AppStrings.SalesGameNoPoints));
+        _body.Children.Add(Card(interviewCard));
+
+        var pointsCard = new VerticalStackLayout { Spacing = 8 };
+        var showArchived = Button(AppStrings.SalesGameShowArchived, () =>
+        { _showArchived = !_showArchived; Render(); return Task.CompletedTask; });
+        showArchived.BackgroundColor = Color.FromArgb(_showArchived ? "#2E7D32" : "#1565C0");
+        var pointsHeader = new FlexLayout { Direction = FlexDirection.Row, Wrap = FlexWrap.Wrap,
+            AlignItems = FlexAlignItems.Center };
+        pointsHeader.Children.Add(Label(AppStrings.SalesGamePoints, 18));
+        pointsHeader.Children.Add(Button(AppStrings.SalesGameNewPoint, () => EditPointAsync(null)));
+        pointsHeader.Children.Add(showArchived);
+        pointsCard.Children.Add(pointsHeader);
+        var points = _pointsList.Where(x => _showArchived || !x.IsArchived)
+            .OrderByDescending(x => x.Priority).ThenBy(x => x.Category, StringComparer.CurrentCultureIgnoreCase)
+            .ThenBy(x => x.Text, StringComparer.CurrentCultureIgnoreCase).ToList();
+        if (points.Count == 0) pointsCard.Children.Add(Label(AppStrings.SalesGameNoPoints));
         foreach (var point in points)
         {
-            _body.Children.Add(Label(AppStrings.SalesGamePointRow(point.Priority, point.Category, point.Text)));
-            _body.Children.Add(Button(AppStrings.SalesGameEditPoint, () => EditPointAsync(point)));
-            _body.Children.Add(Button(point.IsArchived ? AppStrings.SalesGameRestorePoint : AppStrings.SalesGameArchivePoint,
-                async () => { point.IsArchived = !point.IsArchived; await _service.SavePointAsync(point); await LoadAsync(); }));
+            var text = Label(AppStrings.SalesGameCategoryText(point.Category, point.Text));
+            var badge = Label(AppStrings.SalesGamePriorityBadge(point.Priority), 12);
+            badge.FontAttributes = FontAttributes.Bold;
+            badge.BackgroundColor = Color.FromArgb("#1565C0");
+            badge.Padding = new Thickness(6, 3);
+            badge.VerticalOptions = LayoutOptions.Start;
+            var main = new Grid { ColumnSpacing = 8, ColumnDefinitions =
+                { new ColumnDefinition(GridLength.Auto), new ColumnDefinition(GridLength.Star) } };
+            main.Add(badge, 0, 0);
+            main.Add(text, 1, 0);
+            var tap = new TapGestureRecognizer();
+            tap.Tapped += async (_, _) => await EditPointAsync(point);
+            main.GestureRecognizers.Add(tap);
+            var archive = Button(point.IsArchived ? AppStrings.SalesGameRestorePoint : AppStrings.SalesGameArchivePoint,
+                async () => { point.IsArchived = !point.IsArchived; await _service.SavePointAsync(point); await LoadAsync(); });
+            archive.FontSize = 11;
+            archive.BackgroundColor = Color.FromArgb("#424252");
+            var row = new Grid { ColumnSpacing = 6, ColumnDefinitions =
+                { new ColumnDefinition(GridLength.Star), new ColumnDefinition(GridLength.Auto) } };
+            row.Add(main, 0, 0);
+            row.Add(archive, 1, 0);
+            pointsCard.Children.Add(row);
         }
-        _body.Children.Add(Label(AppStrings.SalesGameExport, 18));
+        _body.Children.Add(Card(pointsCard));
+
+        var recommendationCard = new VerticalStackLayout { Spacing = 8 };
+        recommendationCard.Children.Add(Label(AppStrings.SalesGameRecommendationsHeading, 18));
         var personal = new CheckBox { IsChecked = _includePersonal };
         _personalCheck = personal;
         personal.CheckedChanged += (_, args) => _includePersonal = args.Value;
-        _body.Children.Add(new HorizontalStackLayout { Children = { personal,
-            Label(AppStrings.SalesGameIncludePersonal) } });
-        _body.Children.Add(Button(AppStrings.SalesGameExport, ExportAsync));
-        _body.Children.Add(Button(AppStrings.SalesGameImport, ImportAsync));
+        var personalRow = new Grid { ColumnSpacing = 8, ColumnDefinitions =
+            { new ColumnDefinition(GridLength.Auto), new ColumnDefinition(GridLength.Star) } };
+        personalRow.Add(personal, 0, 0);
+        personalRow.Add(Label(AppStrings.SalesGameIncludePersonal), 1, 0);
+        recommendationCard.Children.Add(personalRow);
+        recommendationCard.Children.Add(Actions(Button(AppStrings.SalesGameExport, ExportAsync),
+            Button(AppStrings.SalesGameImport, ImportAsync)));
+        recommendationCard.Children.Add(Label(_recommendations == null
+            ? AppStrings.SalesGameNoRecommendations
+            : AppStrings.SalesGameCurrent(_recommendations.AcceptedAt.ToLocalTime().ToString("dd/MM/yyyy HH:mm"))));
+        _body.Children.Add(Card(recommendationCard));
     }
 
     private async Task StartAsync()

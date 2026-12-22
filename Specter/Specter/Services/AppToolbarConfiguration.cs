@@ -42,7 +42,7 @@ public sealed record AppDestinationDefinition(string Code, AppToolbarDestination
 
 public sealed record AppToolbarItem(string Code, AppToolbarDestination Destination, bool IsVisible,
     bool IsVisibleOnHome = false, int ToolbarOrder = 0, int HomeOrder = 0,
-    string HomeSortMode = HomeSortModes.Manual);
+    string HomeSortMode = HomeSortModes.Az);
 
 public static class HomeSortModes
 {
@@ -102,11 +102,11 @@ public static class AppToolbarConfiguration
         new(SalesGameCode, AppToolbarDestination.SalesGame, AppDestinationAction.Navigate, false, true, 15),
         new(SettingsCode, AppToolbarDestination.Settings, AppDestinationAction.Navigate, false, true, 9, "#424242"),
         new(SyncCode, AppToolbarDestination.Sync, AppDestinationAction.Navigate, false, false, 33),
-        new(PrivacyCode, AppToolbarDestination.Privacy, AppDestinationAction.Privacy, true, true, 12, "#424242", 40, false, 4, 0),
+        new(PrivacyCode, AppToolbarDestination.Privacy, AppDestinationAction.Privacy, true, true, 12, "#424242", 40),
         new(UploadCode, AppToolbarDestination.Upload, AppDestinationAction.Upload, true, false, 34),
         new(DownloadCode, AppToolbarDestination.Download, AppDestinationAction.Download, true, false, 35),
         new(CommandsCode, AppToolbarDestination.Commands, AppDestinationAction.Navigate, true, false, 36),
-        new(LanguageCode, AppToolbarDestination.Language, AppDestinationAction.Language, false, true, 11, "#424242", 40, false, 8, 0),
+        new(LanguageCode, AppToolbarDestination.Language, AppDestinationAction.Language, false, true, 11, "#424242", 40),
         new(LogoutCode, AppToolbarDestination.Logout, AppDestinationAction.Logout, false, true, 10, "", 48),
         new(AutoArchiveReviewCode, AppToolbarDestination.AutoArchiveReview, AppDestinationAction.AutoArchiveReview, false, false, 37, "#6D4C41")
     ];
@@ -124,7 +124,7 @@ public static class AppToolbarConfiguration
             IsVisibleOnHome = item.DefaultHomeVisible,
             HomeSortOrder = item.DefaultHomeOrder,
             HomeConfigured = true,
-            HomeSortMode = HomeSortModes.Manual
+            HomeSortMode = item.Code == HomeCode ? HomeSortModes.Az : HomeSortModes.Manual
         }).ToList();
 
     public static event Action? Changed;
@@ -153,7 +153,7 @@ public static class AppToolbarConfiguration
     public static string HomeSortMode(IReadOnlyList<AppToolbarItem> items)
     {
         string? mode = items.FirstOrDefault(item => item.Code == HomeCode)?.HomeSortMode;
-        return mode != null && HomeSortModes.All.Contains(mode) ? mode : HomeSortModes.Manual;
+        return mode != null && HomeSortModes.All.Contains(mode) ? mode : HomeSortModes.Az;
     }
 
     public static List<AppToolbarItem> OrderHomeItems(IEnumerable<AppToolbarItem> items, string mode)
@@ -267,7 +267,8 @@ public static class AppToolbarConfiguration
             IsVisibleOnHome = item.IsVisibleOnHome,
             HomeSortOrder = item.HomeOrder,
             HomeConfigured = true,
-            HomeSortMode = item.Code == HomeCode ? item.HomeSortMode : HomeSortModes.Manual
+            HomeSortMode = item.Code == HomeCode ? item.HomeSortMode : HomeSortModes.Manual,
+            HomeSortAzMigrationApplied = true
         }).ToList();
 
     public static void ValidateReachability(IReadOnlyList<AppToolbarItem> items)
@@ -283,6 +284,7 @@ public static class AppToolbarConfiguration
 
     private static IReadOnlyList<AppToolbarItem> CreateDefaults() => Registry
         .Select((item, index) => new AppToolbarItem(item.Code, item.Destination,
-            item.DefaultToolbarVisible, item.DefaultHomeVisible, index - 1, item.DefaultHomeOrder))
+            item.DefaultToolbarVisible, item.DefaultHomeVisible, index - 1, item.DefaultHomeOrder,
+            item.Code == HomeCode ? HomeSortModes.Az : HomeSortModes.Manual))
         .ToList();
 }

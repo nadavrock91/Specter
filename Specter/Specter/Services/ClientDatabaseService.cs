@@ -289,6 +289,8 @@ public class ClientDatabaseService
                         conn.Execute("ALTER TABLE toolbar_items ADD COLUMN HomeSortMode TEXT NOT NULL DEFAULT 'manual'");
                         addedHomeSortMode = true;
                     }
+                    if (!toolbarColumns.Any(c => c.Name == nameof(ToolbarItemSetting.HomeSortAzMigrationApplied)))
+                        conn.Execute("ALTER TABLE toolbar_items ADD COLUMN HomeSortAzMigrationApplied INTEGER NOT NULL DEFAULT 0");
                 }
                 conn.CreateTable<ToolbarItemSetting>();
                 conn.CreateTable<LeadSetupSettings>();
@@ -512,6 +514,14 @@ public class ClientDatabaseService
                 }
                 row.HomeConfigured = true;
                 database.Update(row);
+            }
+            var home = rows.FirstOrDefault(row => row.DestinationCode == AppToolbarConfiguration.HomeCode);
+            if (home != null && !home.HomeSortAzMigrationApplied && !_uploadLock.IsLocked)
+            {
+                if (home.HomeSortMode == HomeSortModes.Manual)
+                    home.HomeSortMode = HomeSortModes.Az;
+                home.HomeSortAzMigrationApplied = true;
+                database.Update(home);
             }
             if (rows.Count == 0 && !_uploadLock.IsLocked)
             {

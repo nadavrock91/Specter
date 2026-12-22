@@ -173,7 +173,7 @@ public sealed class SetupCommandsService
         foreach (var item in state.Toolbar.OrderBy(i => i.SortOrder))
             builder.AppendLine($"- {item.Id}: {item.DestinationCode}, toolbar={(item.IsVisible ? "visible" : "hidden")} order={item.SortOrder + 1}, home={(item.IsVisibleOnHome ? "visible" : "hidden")} order={item.HomeSortOrder + 1}");
         builder.AppendLine("- home_sort: " + (state.Toolbar.FirstOrDefault(x =>
-            x.DestinationCode == AppToolbarConfiguration.HomeCode)?.HomeSortMode ?? HomeSortModes.Manual));
+            x.DestinationCode == AppToolbarConfiguration.HomeCode)?.HomeSortMode ?? HomeSortModes.Az));
         builder.AppendLine("## " + AppStrings.CategoriesSettingsHeading);
         foreach (var category in state.Categories) builder.AppendLine($"- {category.Id}: {category.Name}");
         builder.AppendLine("## " + AppStrings.StylePresetsHeading);

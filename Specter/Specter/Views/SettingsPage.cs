@@ -55,7 +55,7 @@ public class SettingsPage : LocalizedContentPage
     private List<StylePreset> _presets = new();
     private List<AppToolbarItem> _toolbarItems = new();
     private bool _showHomeButtons;
-    private string _homeSortMode = HomeSortModes.Manual;
+    private string _homeSortMode = HomeSortModes.Az;
     private bool _isUpdatingHomeSortPicker;
     private bool _isChangingButtons;
     private List<ClientCategory> _categories = new();

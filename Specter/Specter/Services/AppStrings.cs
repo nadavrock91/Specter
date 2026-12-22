@@ -1368,6 +1368,23 @@ public static class AppStrings
         _ => Language == AppLanguage.English ? "Unknown" : "לא ידוע"
     };
     public static string SalesGameTitle => Language == AppLanguage.English ? "Describe my sales game" : "תיאור משחק המכירות שלי";
+    public static string SalesGameInterviewHeading => Language == AppLanguage.English ? "Interview" : "ראיון";
+    public static string SalesGameNewInterview => Language == AppLanguage.English ? "New interview" : "ראיון חדש";
+    public static string SalesGameRecommendationsHeading => Language == AppLanguage.English ? "Recommendations" : "המלצות";
+    public static string SalesGameNoRecommendations => Language == AppLanguage.English ? "No recommendations yet" : "אין עדיין המלצות";
+    public static string SalesGameInterviewStatus(DateTime date, int count, bool hasTranscript,
+        bool extracted, bool latest)
+    {
+        string state = Language == AppLanguage.English
+            ? extracted ? "points extracted" : hasTranscript ? "conversation saved" : "waiting for conversation"
+            : extracted ? "הנקודות חולצו" : hasTranscript ? "השיחה נשמרה" : "ממתין לשיחה";
+        return Language == AppLanguage.English
+            ? $"{(latest ? "Last" : "Selected")} interview {date:dd/MM HH:mm} · {count} questions · {state}"
+            : $"ראיון {(latest ? "אחרון" : "נבחר")} {date:dd/MM HH:mm} · {count} שאלות · {state}";
+    }
+    public static string SalesGamePriorityBadge(int priority) => $"P{priority}";
+    public static string SalesGameCategoryText(string category, string text) =>
+        string.IsNullOrWhiteSpace(category) ? text : $"{category}: {text}";
     public static string SalesGameStart => Language == AppLanguage.English ? "Start interview" : "התחלת ראיון";
     public static string SalesGameQuestions => Language == AppLanguage.English ? "Number of questions (1–50)" : "מספר שאלות (1–50)";
     public static string SalesGameQuestionError => Language == AppLanguage.English ? "Enter a whole number from 1 to 50." : "יש להזין מספר שלם מ־1 עד 50.";
