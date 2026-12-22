@@ -9,6 +9,7 @@ public sealed class MustCallPage : LocalizedContentPage
     private readonly string _username;
     private readonly VerticalStackLayout _list = new() { Spacing = 8 };
     private readonly LeadSelectionBar _selection;
+    private readonly LeadLabelLegend _legend;
     private readonly Picker _sort = new() { TextColor = Colors.White };
     private Dictionary<int, SalesGamePriority> _priorities = new();
     private bool _sortByLlm;
@@ -20,6 +21,7 @@ public sealed class MustCallPage : LocalizedContentPage
     {
         _db = db;
         _username = username;
+        _legend = new LeadLabelLegend(username, () => _ = RefreshFilteredCountAsync());
         BackgroundColor = Color.FromArgb("#1A1A2E");
         _selection = new LeadSelectionBar(Render,
             clients => BulkArchivePage.RunAsync(Navigation, _db, clients),
@@ -31,7 +33,7 @@ public sealed class MustCallPage : LocalizedContentPage
             Content = new VerticalStackLayout
             {
                 Padding = new Thickness(16), Spacing = 10,
-                Children = { _expiredWarning, _sort, _selection, _list }
+                Children = { _expiredWarning, _sort, _legend, _selection, _list }
             }
         };
         ApplyLocalizedStrings();
@@ -72,25 +74,35 @@ public sealed class MustCallPage : LocalizedContentPage
         _clients = await _db.GetMustCallClientsAsync(_username);
         _priorities = (await new SalesGameService(_db, _username).GetPrioritiesAsync())
             .ToDictionary(x => x.LeadId);
-        _expiredCount = await _db.GetExpiredMustCallCountAsync(_username);
+        _expiredCount = await _db.GetExpiredMustCallCountAsync(_username, LeadLabelFilter.Selected(_username));
         _selection.ClearSelection(false);
+        Render();
+    }
+
+    private async Task RefreshFilteredCountAsync()
+    {
+        _expiredCount = await _db.GetExpiredMustCallCountAsync(_username, LeadLabelFilter.Selected(_username));
         Render();
     }
 
     private void Render()
     {
         _list.Children.Clear();
-        _selection.SetCandidates(_clients);
+        _legend.SetClients(_clients);
+        var visible = _clients.Where(LeadLabelFilter.Matches).ToList();
+        _selection.SetCandidates(visible);
+        Title = AppStrings.MustCallCount(visible.Count);
         _expiredWarning.IsVisible = _expiredCount > 0;
         _expiredWarning.Text = AppStrings.ExpiredMustCallWarning(_expiredCount);
-        if (_clients.Count == 0)
+        if (visible.Count == 0)
         {
-            _list.Children.Add(new Label { Text = AppStrings.MustCallEmpty, TextColor = Colors.White });
+            _list.Children.Add(new Label { Text = _clients.Count == 0
+                ? AppStrings.MustCallEmpty : AppStrings.NoLeadsMatchLabel, TextColor = Colors.White });
             return;
         }
         foreach (var client in _sortByLlm
-            ? _clients.OrderByDescending(x => _priorities.GetValueOrDefault(x.Id)?.Score ?? -1)
-                .ThenBy(x => x.ScheduledDate).ToList() : _clients)
+            ? visible.OrderByDescending(x => _priorities.GetValueOrDefault(x.Id)?.Score ?? -1)
+                .ThenBy(x => x.ScheduledDate).ToList() : visible)
         {
             var log = ActionButton(AppStrings.LogCall);
             log.Clicked += async (_, _) =>

@@ -9,6 +9,7 @@ public sealed class TodayQueuePage : LocalizedContentPage
     private readonly string _username;
     private readonly VerticalStackLayout _queueList;
     private readonly LeadSelectionBar _selection;
+    private readonly LeadLabelLegend _legend;
     private readonly Picker _sort = new() { TextColor = Colors.White };
     private Dictionary<int, SalesGamePriority> _priorities = new();
     private bool _sortByLlm;
@@ -19,6 +20,7 @@ public sealed class TodayQueuePage : LocalizedContentPage
     {
         _clientDb = clientDb;
         _username = username;
+        _legend = new LeadLabelLegend(username, RenderQueue);
         BackgroundColor = Color.FromArgb("#1A1A2E");
         _queueList = new VerticalStackLayout { Spacing = 6 };
         _selection = new LeadSelectionBar(RenderQueue,
@@ -32,7 +34,7 @@ public sealed class TodayQueuePage : LocalizedContentPage
             Content = new VerticalStackLayout
             {
                 Padding = new Thickness(16),
-                Children = { _sort, _selection, _queueList }
+                Children = { _sort, _legend, _selection, _queueList }
             }
         };
         ApplyLocalizedStrings();
@@ -80,20 +82,22 @@ public sealed class TodayQueuePage : LocalizedContentPage
     private void RenderQueue()
     {
         _queueList.Children.Clear();
-        _selection.SetCandidates(_clients);
-        if (_clients.Count == 0)
+        _legend.SetClients(_clients);
+        var visible = _clients.Where(LeadLabelFilter.Matches).ToList();
+        _selection.SetCandidates(visible);
+        if (visible.Count == 0)
         {
             _queueList.Children.Add(new Label
             {
-                Text = AppStrings.NothingDueToday,
+                Text = _clients.Count == 0 ? AppStrings.NothingDueToday : AppStrings.NoLeadsMatchLabel,
                 TextColor = Color.FromArgb("#AAAAAA")
             });
             return;
         }
 
         foreach (var client in _sortByLlm
-            ? _clients.OrderByDescending(x => _priorities.GetValueOrDefault(x.Id)?.Score ?? -1)
-                .ThenBy(x => x.ScheduledDate).ToList() : _clients)
+            ? visible.OrderByDescending(x => _priorities.GetValueOrDefault(x.Id)?.Score ?? -1)
+                .ThenBy(x => x.ScheduledDate).ToList() : visible)
         {
             var row = new TodayQueueRow(
                 client,

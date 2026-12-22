@@ -19,8 +19,9 @@ public class CalendarPage : LocalizedContentPage
     private Label _lblLead7dPlus = null!;
     private readonly Grid _calendarGrid;
     private readonly LeadSelectionBar _monthSelection;
-    private readonly LeadLabelLegend _monthLegend = new();
+    private readonly LeadLabelLegend _monthLegend;
     private List<Client> _monthClients = new();
+    private List<Client> _statsClients = new();
     private readonly List<Label> _dayHeaderLabels = new();
     private int _leadTotal;
     private int _leadToday;
@@ -36,10 +37,12 @@ public class CalendarPage : LocalizedContentPage
     {
         _clientDb = clientDb;
         _username = username;
+        _monthLegend = new LeadLabelLegend(username, RenderMonthCells);
         _monthSelection = new LeadSelectionBar(RenderMonthCells,
             clients => BulkArchivePage.RunAsync(Navigation, _clientDb, clients),
             clients => BulkPostponePage.RunAsync(Navigation, _clientDb, clients), LoadMonthAsync,
-            selectAllProvider: () => _monthClients.Where(c => c.ScheduledDate?.Month == _displayedMonth.Month &&
+            selectAllProvider: () => _monthClients.Where(c => LeadLabelFilter.Matches(c) &&
+                c.ScheduledDate?.Month == _displayedMonth.Month &&
                 c.ScheduledDate?.Year == _displayedMonth.Year),
             selectAllLabel: () => AppStrings.SelectMonth);
 
@@ -162,13 +165,13 @@ public class CalendarPage : LocalizedContentPage
         ApplyLocalizedStrings();
     }
 
-    private async Task RefreshLeadStatsAsync()
+    private void RefreshLeadStats(IEnumerable<Client> clients)
     {
-        var clients = await _clientDb.GetActiveClientsAsync(_username);
-        int total = clients.Count;
+        int total = 0;
         int today = 0, d1 = 0, d3 = 0, d4to6 = 0, d7plus = 0;
         foreach (var c in clients)
         {
+            total++;
             switch (ClientDatabaseService.GetLeadAging(c).Bucket)
             {
                 case LeadAgingBucket.Today: today++; break;
@@ -214,7 +217,7 @@ public class CalendarPage : LocalizedContentPage
         ClearMonthCells();
 
         await _clientDb.ExpireOverdueLeadsAsync(_username);
-        await RefreshLeadStatsAsync();
+        var statsClients = await _clientDb.GetActiveClientsAsync(_username);
         DateTime monthToLoad = _displayedMonth;
         _monthLabel.Text = FormatMonth(monthToLoad);
 
@@ -233,8 +236,7 @@ public class CalendarPage : LocalizedContentPage
         }
 
         _monthClients = clients;
-        _monthSelection.SetCandidates(clients);
-        _monthLegend.SetClients(clients);
+        _statsClients = statsClients;
         RenderMonthCells();
         await AutoArchiveReviewFlow.TryOpenAsync(this, _clientDb, _username);
         DiagnosticLog.Write("Calendar month reload finished " + DiagnosticLog.StackState(Navigation));
@@ -246,7 +248,10 @@ public class CalendarPage : LocalizedContentPage
         DateTime monthToLoad = _displayedMonth;
         DateTime firstOfMonth = new(monthToLoad.Year, monthToLoad.Month, 1);
         DateTime firstVisibleDate = firstOfMonth.AddDays(-(int)firstOfMonth.DayOfWeek);
-        var clients = _monthClients;
+        _monthLegend.SetClients(_monthClients);
+        var clients = _monthClients.Where(LeadLabelFilter.Matches).ToList();
+        _monthSelection.SetCandidates(clients);
+        RefreshLeadStats(_statsClients.Where(LeadLabelFilter.Matches));
         for (int index = 0; index < 42; index++)
         {
             DateTime date = firstVisibleDate.AddDays(index);
@@ -446,7 +451,7 @@ public class CalendarPage : LocalizedContentPage
         private readonly LeadBoard _board;
         private readonly LeadBoardViewControls _viewControls;
         private readonly LeadSelectionBar _selectionBar;
-        private readonly LeadLabelLegend _legend = new();
+        private readonly LeadLabelLegend _legend;
         private readonly Label _emptyLabel;
         private readonly SemaphoreSlim _reloadLock = new(1, 1);
         private List<Client> _clients = new();
@@ -462,6 +467,7 @@ public class CalendarPage : LocalizedContentPage
             _date = date.Date;
             _username = username;
             _clientDb = clientDb;
+            _legend = new LeadLabelLegend(username, RenderClients);
             _list = new VerticalStackLayout { Spacing = 10 };
             _selectionBar = new LeadSelectionBar(
                 RenderClients,
@@ -574,10 +580,13 @@ public class CalendarPage : LocalizedContentPage
 
         private void RenderClients()
         {
-            _selectionBar.SetCandidates(_clients);
             _legend.SetClients(_clients);
+            var visible = _clients.Where(LeadLabelFilter.Matches).ToList();
+            _selectionBar.SetCandidates(visible);
             bool boardView = _viewControls.ViewMode == LeadListViewMode.Board;
-            bool empty = _clients.Count == 0;
+            bool empty = visible.Count == 0;
+            _emptyLabel.Text = _clients.Count > 0 && empty
+                ? AppStrings.NoLeadsMatchLabel : AppStrings.NoLeadsOnCalendarDay;
             _emptyLabel.IsVisible = empty;
             _listScroll.IsVisible = !empty && !boardView;
             _board.IsVisible = !empty && boardView;
@@ -585,7 +594,7 @@ public class CalendarPage : LocalizedContentPage
             if (boardView)
             {
                 _board.Render(
-                    _clients,
+                    visible,
                     _categories,
                     _viewControls.GroupingMode,
                     CreateBoardCard);
@@ -593,7 +602,7 @@ public class CalendarPage : LocalizedContentPage
             }
 
             _list.Children.Clear();
-            foreach (var client in _clients)
+            foreach (var client in visible)
                 _list.Children.Add(CreateClientCard(client));
         }
 

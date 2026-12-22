@@ -17,7 +17,7 @@ public class ClientsPage : LocalizedContentPage
     private Entry _searchEntry = null!;
     private Button _addButton = null!;
     private LeadSelectionBar _selectionBar = null!;
-    private readonly LeadLabelLegend _legend = new();
+    private readonly LeadLabelLegend _legend;
     private List<Client> _clients = new();
     private List<ClientCategory> _categories = new();
     private int? _activeCategoryFilter = null; // null means "All"
@@ -33,6 +33,7 @@ public class ClientsPage : LocalizedContentPage
         _auth = auth;
         _clientDb = clientDb;
         _agingBucket = agingBucket;
+        _legend = new LeadLabelLegend(_auth.CurrentUsername, ApplyFilter);
         Title = GetPageTitle();
         BackgroundColor = Color.FromArgb("#1A1A2E");
         BuildUI();
@@ -215,13 +216,13 @@ public class ClientsPage : LocalizedContentPage
             filtered = filtered
                 .Where(client => client.CategoryId == _activeCategoryFilter)
                 .ToList();
-        RenderList(filtered);
+        _legend.SetClients(filtered);
+        RenderList(filtered.Where(LeadLabelFilter.Matches).ToList());
     }
 
     private void RenderList(List<Client> clients)
     {
         _selectionBar.SetCandidates(clients);
-        _legend.SetClients(clients);
         bool boardView = _viewControls.ViewMode == LeadListViewMode.Board;
         _listScroll.IsVisible = !boardView;
         _board.IsVisible = boardView;

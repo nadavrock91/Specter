@@ -1280,6 +1280,9 @@ public static class AppStrings
         ? $"Set label {name}" : $"הגדר תווית {name}";
     public static string ClearLabel => Language == AppLanguage.English ? "Clear label" : "נקה תווית";
     public static string NoLabel => Language == AppLanguage.English ? "No label" : "ללא תווית";
+    public static string LabelMeaningInfo => Language == AppLanguage.English ? "Info" : "מידע";
+    public static string NoLeadsMatchLabel => Language == AppLanguage.English
+        ? "No leads match this label filter" : "אין לידים שמתאימים לסינון התווית";
     public static string LabelName => Language == AppLanguage.English ? "Label name" : "שם התווית";
     public static string LabelMeaning => Language == AppLanguage.English ? "Meaning (optional)" : "משמעות (אופציונלי)";
     public static string LabelNotFound => Language == AppLanguage.English ? "Label no longer exists" : "התווית אינה קיימת עוד";

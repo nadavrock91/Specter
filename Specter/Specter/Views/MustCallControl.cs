@@ -123,35 +123,83 @@ public sealed class LeadLabelControl : ContentView
         ?? AppStrings.NoLabel;
 }
 
+public static class LeadLabelFilter
+{
+    // Label IDs are positive; zero identifies leads without a label.
+    public const int NoLabel = 0;
+    private static string _username = "";
+    private static int? _selectedId;
+
+    public static int? Selected(string username)
+    {
+        if (_username != username)
+        {
+            _username = username;
+            _selectedId = null;
+        }
+        return _selectedId;
+    }
+
+    public static void Select(string username, int? id) => _selectedId = Selected(username) == id ? null : id;
+    public static void Clear(string username) { Selected(username); _selectedId = null; }
+    public static bool Matches(Client client) => Selected(client.Username) switch
+    {
+        null => true,
+        NoLabel => !client.LabelId.HasValue,
+        int id => client.LabelId == id
+    };
+}
+
 public sealed class LeadLabelLegend : ContentView
 {
+    private readonly string _username;
+    private readonly Action _changed;
     private readonly FlexLayout _swatches = new() { Direction = FlexDirection.Row, Wrap = FlexWrap.Wrap };
 
-    public LeadLabelLegend() => Content = _swatches;
+    public LeadLabelLegend(string username, Action changed)
+    { _username = username; _changed = changed; Content = _swatches; }
 
     public void SetClients(IEnumerable<Client> clients)
     {
         _swatches.Children.Clear();
-        var labels = clients.Select(c => LeadLabelService.Resolve(c.LabelId))
+        var pageClients = clients.ToList();
+        var labels = pageClients.Select(c => LeadLabelService.Resolve(c.LabelId))
             .OfType<LeadColorLabel>().DistinctBy(label => label.Id)
             .OrderBy(label => label.SortOrder).ToList();
-        IsVisible = labels.Count > 0;
+        AddSwatch(AppStrings.AllLeadTypes, null, "#424242", "#FFFFFF");
+        AddSwatch(AppStrings.NoLabel, LeadLabelFilter.NoLabel, "#2A2A3E", "#FFFFFF");
         foreach (var label in labels)
         {
-            var swatch = new Button
+            var group = new HorizontalStackLayout { Spacing = 0 };
+            group.Children.Add(AddSwatch(label.Name, label.Id, label.FillColor, label.FontColor));
+            if (!string.IsNullOrWhiteSpace(label.Meaning))
             {
-                Text = label.Name, FontSize = 11, HeightRequest = 28,
-                BackgroundColor = Color.FromArgb(label.FillColor),
-                TextColor = Color.FromArgb(label.FontColor),
-                Margin = new Thickness(2), Padding = new Thickness(6, 0)
-            };
-            swatch.Clicked += async (_, _) =>
-            {
-                var page = Shell.Current?.CurrentPage;
-                if (page != null) await page.DisplayAlert(label.Name, label.Meaning, AppStrings.Ok);
-            };
-            _swatches.Children.Add(swatch);
+                var info = new Button { Text = AppStrings.LabelMeaningInfo, FontSize = 11,
+                    HeightRequest = 28, Padding = new Thickness(4, 0),
+                    BackgroundColor = Color.FromArgb("#424242"), TextColor = Colors.White };
+                info.Clicked += async (_, _) =>
+                { var page = Shell.Current?.CurrentPage;
+                    if (page != null) await page.DisplayAlert(label.Name, label.Meaning, AppStrings.Ok); };
+                group.Children.Add(info);
+            }
+            _swatches.Children.Add(group);
         }
+    }
+
+    private Button AddSwatch(string name, int? id, string fill, string font)
+    {
+        bool active = LeadLabelFilter.Selected(_username) == id;
+        var swatch = new Button { Text = name, FontSize = 11, HeightRequest = 28,
+            BackgroundColor = Color.FromArgb(fill), TextColor = Color.FromArgb(font),
+            BorderColor = active ? MustCallVisuals.HighlightBackground : Colors.Transparent,
+            BorderWidth = active ? 3 : 0, FontAttributes = active ? FontAttributes.Bold : FontAttributes.None,
+            Margin = new Thickness(2), Padding = new Thickness(6, 0) };
+        swatch.Clicked += (_, _) =>
+        { if (id == null) LeadLabelFilter.Clear(_username);
+            else LeadLabelFilter.Select(_username, id);
+            Dispatcher.Dispatch(_changed); };
+        if (id == null || id == LeadLabelFilter.NoLabel) _swatches.Children.Add(swatch);
+        return swatch;
     }
 }
 

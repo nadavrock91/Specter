@@ -676,12 +676,13 @@ public class ClientDatabaseService
             .ThenBy(c => c.ScheduledDate).ThenBy(c => c.Id).ToList();
     }
 
-    public async Task<int> GetExpiredMustCallCountAsync(string username)
+    public async Task<int> GetExpiredMustCallCountAsync(string username, int? labelFilter = null)
     {
         var conn = await GetConnectionAsync();
-        return await conn.Table<Client>()
-            .Where(c => c.Username == username && c.IsMustCall && c.IsExpired && !c.IsArchived)
-            .CountAsync();
+        return await conn.ExecuteScalarAsync<int>(
+            "SELECT COUNT(*) FROM clients WHERE Username = ? AND IsMustCall = 1 AND IsExpired = 1 " +
+            "AND IsArchived = 0 AND (? IS NULL OR (? = 0 AND LabelId IS NULL) OR LabelId = ?)",
+            username, labelFilter, labelFilter, labelFilter);
     }
 
     public async Task<int> SetMustCallAsync(string username, IEnumerable<int> ids, bool enabled)
