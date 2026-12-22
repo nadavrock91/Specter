@@ -1391,12 +1391,29 @@ public static class AppStrings
     public static string SalesGameDeleteOnly => Language == AppLanguage.English ? "Delete interview only" : "מחיקת הראיון בלבד";
     public static string SalesGameDeleteWithPoints => Language == AppLanguage.English ? "Delete interview and its points" : "מחיקת הראיון והנקודות שלו";
     public static string SalesGameReview => Language == AppLanguage.English ? "Review extraction" : "בדיקת החילוץ";
+    public static string SalesGameReviewTitle => Language == AppLanguage.English ? "Review extracted points" : "בדיקת נקודות שחולצו";
     public static string SalesGameApplySelected => Language == AppLanguage.English ? "Apply selected" : "החלת הנבחרים";
     public static string SalesGameNoChanges => Language == AppLanguage.English ? "No recognized changes." : "לא נמצאו שינויים מזוהים.";
+    public static string SalesGameNoSelectedChanges => Language == AppLanguage.English
+        ? "Select at least one change to apply." : "יש לבחור שינוי אחד לפחות להחלה.";
+    public static string SalesGameExtractionError(string reason) => Language == AppLanguage.English
+        ? $"Extraction failed: {reason}" : $"החילוץ נכשל: {reason}";
     public static string SalesGameAdded => Language == AppLanguage.English ? "Add points" : "הוספת נקודות";
     public static string SalesGameReprioritized => Language == AppLanguage.English ? "Priority changes" : "שינויי עדיפות";
     public static string SalesGameArchived => Language == AppLanguage.English ? "Archive points" : "ארכוב נקודות";
     public static string SalesGameUpdated => Language == AppLanguage.English ? "Replace points" : "החלפת נקודות";
+    public static string SalesGameAddReview(int priority, string category, string text) => Language == AppLanguage.English
+        ? $"Add · Priority {priority} · {category}: {text}"
+        : $"הוספה · עדיפות {priority} · {category}: {text}";
+    public static string SalesGamePriorityReview(string text, int oldPriority, int newPriority) => Language == AppLanguage.English
+        ? $"Priority · {text}: {oldPriority} → {newPriority}"
+        : $"עדיפות · {text}: {oldPriority} ← {newPriority}";
+    public static string SalesGameArchiveReview(string text, string reason) => Language == AppLanguage.English
+        ? $"Archive · {text} · Reason: {reason}"
+        : $"ארכוב · {text} · סיבה: {reason}";
+    public static string SalesGameUpdateReview(string text, string replacement) => Language == AppLanguage.English
+        ? $"Update · {text} → {replacement}"
+        : $"עדכון · {text} ← {replacement}";
     public static string SalesGameExport => Language == AppLanguage.English ? "Copy recommendation package" : "העתקת חבילת המלצות";
     public static string SalesGameIncludePersonal => Language == AppLanguage.English ? "Include personal lead details" : "לכלול פרטים אישיים של לידים";
     public static string SalesGameExportPreview => Language == AppLanguage.English ? "Review exact package before copying" : "בדיקת החבילה המדויקת לפני ההעתקה";

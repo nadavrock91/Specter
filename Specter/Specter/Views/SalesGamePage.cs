@@ -175,22 +175,71 @@ public sealed class SalesGamePage : LocalizedContentPage
 
     private async Task PasteExtractionAsync()
     {
-        if (_current == null || string.IsNullOrWhiteSpace(_current.Transcript)) return;
-        string? text = await SalesGameTextPage.ShowAsync(Navigation, () => AppStrings.SalesGamePasteExtraction,
-            "", false, () => AppStrings.SalesGameReview);
-        if (string.IsNullOrWhiteSpace(text)) return;
-        var extraction = SalesGameService.ParseExtraction(text);
-        var ids = _pointsList.Where(x => !x.IsArchived).Select(x => x.Id).ToHashSet();
-        int skipped = extraction.Priorities.RemoveAll(x => !ids.Contains(x.PointId)) +
-            extraction.Archives.RemoveAll(x => !ids.Contains(x.PointId)) +
-            extraction.Updates.RemoveAll(x => !ids.Contains(x.PointId));
-        if (skipped > 0) extraction.Warnings.Add(() => AppStrings.SalesGameSkippedUnknownPoints(skipped));
-        if (extraction.Adds.Count + extraction.Priorities.Count + extraction.Archives.Count + extraction.Updates.Count == 0)
-        { await DisplayAlert(AppStrings.SalesGameReview, AppStrings.SalesGameNoChanges, AppStrings.Ok); return; }
-        var reviewed = await SalesGameExtractionReviewPage.ShowAsync(Navigation, extraction, _pointsList);
-        if (reviewed == null) return;
-        await _service.ApplyExtractionAsync(_current, reviewed);
-        await LoadAsync();
+        try
+        {
+            if (_current == null)
+            {
+                await DisplayAlert(AppStrings.SalesGameReview, AppStrings.SalesGameNoInterview,
+                    AppStrings.Ok);
+                return;
+            }
+            if (string.IsNullOrWhiteSpace(_current.Transcript))
+            {
+                await DisplayAlert(AppStrings.SalesGameReview, AppStrings.SalesGameNoTranscript,
+                    AppStrings.Ok);
+                return;
+            }
+            string? text = await SalesGameTextPage.ShowAsync(Navigation,
+                () => AppStrings.SalesGamePasteExtraction, "", false,
+                () => AppStrings.SalesGameReview);
+            if (text == null)
+            {
+                DiagnosticLog.Write("SalesGame extraction paste canceled");
+                return;
+            }
+            var extraction = SalesGameService.ParseExtraction(text);
+            var ids = _pointsList.Where(x => !x.IsArchived).Select(x => x.Id).ToHashSet();
+            int outOfScope = extraction.Priorities.RemoveAll(x => !ids.Contains(x.PointId)) +
+                extraction.Archives.RemoveAll(x => !ids.Contains(x.PointId)) +
+                extraction.Updates.RemoveAll(x => !ids.Contains(x.PointId));
+            if (outOfScope > 0)
+                extraction.Warnings.Add(() => AppStrings.SalesGameSkippedUnknownPoints(outOfScope));
+            int recognized = extraction.Adds.Count + extraction.Priorities.Count +
+                extraction.Archives.Count + extraction.Updates.Count;
+            DiagnosticLog.Write($"SalesGame extraction parsed interview={_current.Id} recognized={recognized} " +
+                $"adds={extraction.Adds.Count} priorities={extraction.Priorities.Count} " +
+                $"archives={extraction.Archives.Count} updates={extraction.Updates.Count} " +
+                $"skipped={extraction.SkippedLines.Count} warnings={extraction.Warnings.Count} outOfScope={outOfScope}");
+            if (recognized == 0)
+            {
+                string details = string.Join("\n", extraction.Warnings.Select(warning => warning())
+                    .Concat(extraction.SkippedLines));
+                await DisplayAlert(AppStrings.SalesGameReview,
+                    AppStrings.SalesGameNoChanges + (details.Length == 0 ? "" :
+                        "\n\n" + AppStrings.SalesGameWarnings + "\n" + details), AppStrings.Ok);
+                return;
+            }
+            DiagnosticLog.Write($"SalesGame extraction review opening interview={_current.Id} " +
+                DiagnosticLog.StackState(Navigation));
+            var reviewed = await SalesGameExtractionReviewPage.ShowAsync(Navigation, extraction, _pointsList);
+            if (reviewed == null)
+            {
+                DiagnosticLog.Write($"SalesGame extraction review canceled interview={_current.Id}");
+                return;
+            }
+            DiagnosticLog.Write($"SalesGame extraction apply starting interview={_current.Id} " +
+                $"adds={reviewed.Adds.Count} priorities={reviewed.Priorities.Count} " +
+                $"archives={reviewed.Archives.Count} updates={reviewed.Updates.Count}");
+            await _service.ApplyExtractionAsync(_current, reviewed);
+            DiagnosticLog.Write($"SalesGame extraction apply completed interview={_current.Id}");
+            await LoadAsync();
+        }
+        catch (Exception exception)
+        {
+            DiagnosticLog.Fatal("SalesGame extraction failed", exception);
+            await DisplayAlert(AppStrings.SalesGameReview,
+                AppStrings.SalesGameExtractionError(exception.Message), AppStrings.Ok);
+        }
     }
 
     private async Task EditPointAsync(SalesGamePoint? point)
@@ -260,7 +309,68 @@ public sealed class SalesGamePage : LocalizedContentPage
     }
 }
 
-internal sealed class SalesGameTextPage : LocalizedContentPage
+internal abstract class SalesGameResultPage<T> : LocalizedContentPage
+{
+    private readonly TaskCompletionSource<T> _result =
+        new(TaskCreationOptions.RunContinuationsAsynchronously);
+    private bool _closing;
+    protected Task<T> Result => _result.Task;
+
+    protected SalesGameResultPage() => BackgroundColor = Color.FromArgb("#1A1A2E");
+
+    protected static Label ReviewHeading(string text, double size = 24) => new()
+    {
+        Text = text, TextColor = Colors.White, FontSize = size, FontAttributes = FontAttributes.Bold,
+        LineBreakMode = LineBreakMode.WordWrap
+    };
+
+    protected static Label ReviewText(string text) => new()
+    {
+        Text = text, TextColor = Colors.White, LineBreakMode = LineBreakMode.WordWrap
+    };
+
+    protected static Grid ReviewChoice(CheckBox check, string text)
+    {
+        var row = new Grid
+        {
+            ColumnDefinitions = { new ColumnDefinition { Width = GridLength.Auto },
+                new ColumnDefinition { Width = GridLength.Star } },
+            ColumnSpacing = 8, HorizontalOptions = LayoutOptions.Fill
+        };
+        row.Add(check, 0, 0);
+        row.Add(new Label
+        {
+            Text = text, TextColor = Colors.White, LineBreakMode = LineBreakMode.WordWrap,
+            VerticalOptions = LayoutOptions.Center, HorizontalOptions = LayoutOptions.Fill
+        }, 1, 0);
+        return row;
+    }
+
+    protected async Task CompleteAsync(T value)
+    {
+        if (_closing) return;
+        _closing = true;
+        try
+        {
+            await DiagnosticNavigation.PopModalAsync(Navigation);
+            _result.TrySetResult(value);
+        }
+        catch (Exception exception)
+        {
+            DiagnosticLog.Fatal("SalesGame modal close failed", exception,
+                DiagnosticLog.PageName(this));
+            _result.TrySetException(exception);
+        }
+    }
+
+    protected override void OnDisappearing()
+    {
+        base.OnDisappearing();
+        if (!_closing) _result.TrySetResult(default!);
+    }
+}
+
+internal sealed class SalesGameTextPage : SalesGameResultPage<string?>
 {
     protected override bool ShowSharedToolbar => false;
     private readonly Func<string> _title;
@@ -268,7 +378,6 @@ internal sealed class SalesGameTextPage : LocalizedContentPage
     private readonly Editor _editor;
     private readonly Button _save;
     private readonly Button _cancel;
-    private readonly TaskCompletionSource<string?> _result = new();
 
     private SalesGameTextPage(Func<string> title, string initial, bool readOnly, Func<string> action)
     {
@@ -276,55 +385,53 @@ internal sealed class SalesGameTextPage : LocalizedContentPage
         _editor = new Editor { Text = initial, IsReadOnly = readOnly, AutoSize = EditorAutoSizeOption.Disabled,
             HeightRequest = 420, TextColor = Colors.White, BackgroundColor = Color.FromArgb("#2A2A3E") };
         _save = new Button(); _cancel = new Button();
-        _save.Clicked += async (_, _) => { _result.TrySetResult(_editor.Text ?? ""); await Navigation.PopModalAsync(); };
-        _cancel.Clicked += async (_, _) => { _result.TrySetResult(null); await Navigation.PopModalAsync(); };
+        _save.Clicked += async (_, _) => await CompleteAsync(_editor.Text ?? "");
+        _cancel.Clicked += async (_, _) => await CompleteAsync(null);
         Content = new ScrollView { Content = new VerticalStackLayout { Padding = 16, Spacing = 10,
             Children = { _editor, _save, _cancel } } };
         ApplyLocalizedStrings();
     }
     protected override void ApplyLocalizedStrings()
     { Title = _title(); _save.Text = _action(); _cancel.Text = AppStrings.Cancel; }
-    protected override void OnDisappearing()
-    { base.OnDisappearing(); _result.TrySetResult(null); }
     public static async Task<string?> ShowAsync(INavigation navigation, Func<string> title, string initial,
         bool readOnly, Func<string> action)
     {
         var page = new SalesGameTextPage(title, initial, readOnly, action);
-        await navigation.PushModalAsync(page);
-        return await page._result.Task;
+        await DiagnosticNavigation.PushModalAsync(navigation, page);
+        return await page.Result;
     }
 }
 
-internal sealed class SalesGameExtractionReviewPage : LocalizedContentPage
+internal sealed class SalesGameExtractionReviewPage : SalesGameResultPage<SalesGameExtraction?>
 {
     private readonly SalesGameExtraction _source;
     private readonly IReadOnlyList<SalesGamePoint> _points;
-    private readonly TaskCompletionSource<SalesGameExtraction?> _result = new();
     private readonly VerticalStackLayout _body = new() { Padding = 16, Spacing = 10 };
     private readonly List<CheckBox> _adds = [], _priorities = [], _archives = [], _updates = [];
     private SalesGameExtractionReviewPage(SalesGameExtraction source, IReadOnlyList<SalesGamePoint> points)
     { _source = source; _points = points; Content = new ScrollView { Content = _body }; ApplyLocalizedStrings(); }
-    protected override void OnDisappearing()
-    { base.OnDisappearing(); _result.TrySetResult(null); }
     protected override void ApplyLocalizedStrings()
     {
-        Title = AppStrings.SalesGameReview; _body.Children.Clear();
+        Title = AppStrings.SalesGameReviewTitle; _body.Children.Clear();
         _adds.Clear(); _priorities.Clear(); _archives.Clear(); _updates.Clear();
-        AddRows(AppStrings.SalesGameAdded, _source.Adds, _adds, x => AppStrings.SalesGamePointRow(x.Priority, x.Category, x.Text));
-        AddRows(AppStrings.SalesGameReprioritized, _source.Priorities, _priorities,
-            x => AppStrings.SalesGamePointId(x.PointId) + " → " + x.Priority);
-        AddRows(AppStrings.SalesGameArchived, _source.Archives, _archives,
-            x => AppStrings.SalesGamePointId(x.PointId) + ": " + x.Text);
-        AddRows(AppStrings.SalesGameUpdated, _source.Updates, _updates,
-            x => (_points.FirstOrDefault(p => p.Id == x.PointId)?.Text ?? "") + " → " + x.Text);
+        _body.Children.Add(ReviewHeading(Title));
         if (_source.Warnings.Count + _source.SkippedLines.Count > 0)
         {
-            _body.Children.Add(new Label { Text = AppStrings.SalesGameWarnings, TextColor = Colors.White });
+            _body.Children.Add(ReviewHeading(AppStrings.SalesGameWarnings, 18));
             foreach (var warning in _source.Warnings)
-                _body.Children.Add(new Label { Text = warning(), TextColor = Colors.White });
+                _body.Children.Add(ReviewText(warning()));
             foreach (string line in _source.SkippedLines)
-                _body.Children.Add(new Label { Text = line, TextColor = Colors.White });
+                _body.Children.Add(ReviewText(line));
         }
+        AddRows(AppStrings.SalesGameAdded, _source.Adds, _adds,
+            x => AppStrings.SalesGameAddReview(x.Priority, x.Category, x.Text));
+        AddRows(AppStrings.SalesGameReprioritized, _source.Priorities, _priorities,
+            x => AppStrings.SalesGamePriorityReview(PointText(x.PointId),
+                _points.FirstOrDefault(point => point.Id == x.PointId)?.Priority ?? 0, x.Priority));
+        AddRows(AppStrings.SalesGameArchived, _source.Archives, _archives,
+            x => AppStrings.SalesGameArchiveReview(PointText(x.PointId), x.Text));
+        AddRows(AppStrings.SalesGameUpdated, _source.Updates, _updates,
+            x => AppStrings.SalesGameUpdateReview(PointText(x.PointId), x.Text));
         var apply = new Button { Text = AppStrings.SalesGameApplySelected };
         apply.Clicked += async (_, _) =>
         {
@@ -333,63 +440,75 @@ internal sealed class SalesGameExtractionReviewPage : LocalizedContentPage
             selected.Priorities.AddRange(_source.Priorities.Where((_, i) => _priorities[i].IsChecked));
             selected.Archives.AddRange(_source.Archives.Where((_, i) => _archives[i].IsChecked));
             selected.Updates.AddRange(_source.Updates.Where((_, i) => _updates[i].IsChecked));
-            _result.TrySetResult(selected); await Navigation.PopModalAsync();
+            if (selected.Adds.Count + selected.Priorities.Count + selected.Archives.Count +
+                selected.Updates.Count == 0)
+            {
+                await DisplayAlert(AppStrings.SalesGameReview, AppStrings.SalesGameNoSelectedChanges,
+                    AppStrings.Ok);
+                return;
+            }
+            await CompleteAsync(selected);
         };
         var cancel = new Button { Text = AppStrings.Cancel };
-        cancel.Clicked += async (_, _) => { _result.TrySetResult(null); await Navigation.PopModalAsync(); };
+        cancel.Clicked += async (_, _) => await CompleteAsync(null);
         _body.Children.Add(apply); _body.Children.Add(cancel);
     }
     private void AddRows<T>(string title, IReadOnlyList<T> rows, List<CheckBox> checks, Func<T, string> describe)
     {
         if (rows.Count == 0) return;
-        _body.Children.Add(new Label { Text = title, TextColor = Colors.White, FontSize = 18 });
+        _body.Children.Add(ReviewHeading(title, 18));
         foreach (var row in rows)
         {
             var check = new CheckBox { IsChecked = true }; checks.Add(check);
-            _body.Children.Add(new HorizontalStackLayout { Children = { check,
-                new Label { Text = describe(row), TextColor = Colors.White, VerticalOptions = LayoutOptions.Center } } });
+            _body.Children.Add(ReviewChoice(check, describe(row)));
         }
     }
+    private string PointText(int id) => _points.FirstOrDefault(point => point.Id == id)?.Text
+        ?? AppStrings.SalesGamePointId(id);
     public static async Task<SalesGameExtraction?> ShowAsync(INavigation navigation,
         SalesGameExtraction source, IReadOnlyList<SalesGamePoint> points)
-    { var page = new SalesGameExtractionReviewPage(source, points); await navigation.PushModalAsync(page); return await page._result.Task; }
+    {
+        var page = new SalesGameExtractionReviewPage(source, points);
+        await DiagnosticNavigation.PushModalAsync(navigation, page);
+        DiagnosticLog.Write($"SalesGame extraction review displayed adds={source.Adds.Count} " +
+            $"priorities={source.Priorities.Count} archives={source.Archives.Count} " +
+            $"updates={source.Updates.Count} " + DiagnosticLog.StackState(navigation));
+        return await page.Result;
+    }
 }
 
-internal sealed class SalesGameRecommendationsReviewPage : LocalizedContentPage
+internal sealed class SalesGameRecommendationsReviewPage : SalesGameResultPage<bool>
 {
     private readonly SalesGameRecommendations _recommendation;
-    private readonly TaskCompletionSource<bool> _result = new();
     private readonly VerticalStackLayout _body = new() { Padding = 16, Spacing = 10 };
     private SalesGameRecommendationsReviewPage(SalesGameRecommendations recommendation)
     { _recommendation = recommendation; Content = new ScrollView { Content = _body }; ApplyLocalizedStrings(); }
-    protected override void OnDisappearing()
-    { base.OnDisappearing(); _result.TrySetResult(false); }
     protected override void ApplyLocalizedStrings()
     {
         Title = AppStrings.SalesGameImportPreview; _body.Children.Clear();
+        _body.Children.Add(ReviewHeading(Title));
         foreach (var item in _recommendation.LeadPriorities)
-            _body.Children.Add(new Label { Text = AppStrings.SalesGameLeadId(item.LeadId) + ": " +
-                AppStrings.SalesGameLeadScore(item.Score, item.Reason), TextColor = Colors.White });
+            _body.Children.Add(ReviewText(AppStrings.SalesGameLeadId(item.LeadId) + ": " +
+                AppStrings.SalesGameLeadScore(item.Score, item.Reason)));
         foreach (var item in _recommendation.Focus)
-            _body.Children.Add(new Label { Text = AppStrings.SalesGameFocusHeading + ": " + item.Title + " · " + item.Reason,
-                TextColor = Colors.White });
+            _body.Children.Add(ReviewText(AppStrings.SalesGameFocusHeading + ": " + item.Title + " · " + item.Reason));
         if (_recommendation.SetupCommands.Length > 0)
         {
-            _body.Children.Add(new Label { Text = AppStrings.SalesGameCommands + "\n" + _recommendation.SetupCommands,
-                TextColor = Colors.White });
+            _body.Children.Add(ReviewText(AppStrings.SalesGameCommands + "\n" + _recommendation.SetupCommands));
             foreach (string change in _recommendation.SetupPreview?.Changes ?? [])
-                _body.Children.Add(new Label { Text = change, TextColor = Colors.White });
+                _body.Children.Add(ReviewText(change));
             foreach (string deletion in _recommendation.SetupPreview?.Deletions ?? [])
-                _body.Children.Add(new Label { Text = deletion, TextColor = Colors.White });
+                _body.Children.Add(ReviewText(deletion));
         }
-        if (_body.Children.Count == 0)
-            _body.Children.Add(new Label { Text = AppStrings.SalesGameNoSuggestions, TextColor = Colors.White });
+        if (_recommendation.LeadPriorities.Count == 0 && _recommendation.Focus.Count == 0 &&
+            _recommendation.SetupCommands.Length == 0)
+            _body.Children.Add(ReviewText(AppStrings.SalesGameNoSuggestions));
         var accept = new Button { Text = AppStrings.SalesGameAccept };
-        accept.Clicked += async (_, _) => { _result.TrySetResult(true); await Navigation.PopModalAsync(); };
+        accept.Clicked += async (_, _) => await CompleteAsync(true);
         var cancel = new Button { Text = AppStrings.Cancel };
-        cancel.Clicked += async (_, _) => { _result.TrySetResult(false); await Navigation.PopModalAsync(); };
+        cancel.Clicked += async (_, _) => await CompleteAsync(false);
         _body.Children.Add(accept); _body.Children.Add(cancel);
     }
     public static async Task<bool> ShowAsync(INavigation navigation, SalesGameRecommendations recommendation)
-    { var page = new SalesGameRecommendationsReviewPage(recommendation); await navigation.PushModalAsync(page); return await page._result.Task; }
+    { var page = new SalesGameRecommendationsReviewPage(recommendation); await DiagnosticNavigation.PushModalAsync(navigation, page); return await page.Result; }
 }
