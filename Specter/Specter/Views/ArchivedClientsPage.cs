@@ -9,12 +9,14 @@ public class ArchivedClientsPage : LocalizedContentPage
     private readonly string _username;
     private readonly Entry _searchEntry;
     private readonly VerticalStackLayout _listLayout;
+    private readonly LeadFormFlow _leadForm;
     private List<Client> _clients = new();
 
     public ArchivedClientsPage(ClientDatabaseService clientDb, string username)
     {
         _clientDb = clientDb;
         _username = username;
+        _leadForm = new LeadFormFlow(this, clientDb, username, LoadClientsAsync, LeadFormMode.Archived);
 
         Title = AppStrings.ArchivedClients;
         BackgroundColor = Color.FromArgb("#1A1A2E");
@@ -130,42 +132,60 @@ public class ArchivedClientsPage : LocalizedContentPage
                 }
             };
 
+            var editButton = new Button { Text = AppStrings.EditClientTitle, FontSize = 11,
+                HeightRequest = 30, BackgroundColor = Color.FromArgb("#1565C0"),
+                TextColor = Colors.White, CornerRadius = 6, HorizontalOptions = LayoutOptions.End };
+            editButton.Clicked += async (_, _) => await _leadForm.ShowAsync(client);
+            cardContent.Children.Add(editButton);
+
+            var outcomeButton = new Button { Text = AppStrings.ChangeArchiveOutcome,
+                FontSize = 11, HeightRequest = 30, BackgroundColor = Color.FromArgb("#424242"),
+                TextColor = Colors.White, CornerRadius = 6, HorizontalOptions = LayoutOptions.End };
+            outcomeButton.Clicked += async (_, _) =>
+            {
+                var choice = await ArchiveFlow.ChooseOutcomeAsync(this, _clientDb, client,
+                    AppStrings.ChangeArchiveOutcome);
+                if (choice == null || choice.Outcome == AppStrings.NormalizeArchiveOutcome(client.ArchiveOutcome)) return;
+                bool keepSale = false;
+                if (AppStrings.IsSoldArchiveOutcome(client.ArchiveOutcome))
+                {
+                    var linked = await new SalesService(_clientDb).GetArchivedAsync(_username, client.Id);
+                    if (linked != null)
+                    {
+                        string? action = await DisplayActionSheet(AppStrings.LinkedSaleQuestion,
+                            AppStrings.Cancel, null, AppStrings.DeleteLinkedSale, AppStrings.KeepUnlinkedSale);
+                        if (action == null || action == AppStrings.Cancel) return;
+                        keepSale = action == AppStrings.KeepUnlinkedSale;
+                    }
+                }
+                outcomeButton.IsEnabled = false;
+                try
+                {
+                    await _clientDb.ChangeArchivedOutcomeAsync(_username, client.Id, choice.Outcome,
+                        keepSale, choice.SaleSelection?.TypeIds, choice.SaleSelection?.ConductIds);
+                    await LoadClientsAsync();
+                }
+                catch (Exception ex)
+                {
+                    await DisplayAlert(AppStrings.Error, ex.Message, AppStrings.Ok);
+                }
+                finally { outcomeButton.IsEnabled = true; }
+            };
+            cardContent.Children.Add(outcomeButton);
+
             if (AppStrings.IsSoldArchiveOutcome(client.ArchiveOutcome))
             {
-                var conductsLabel = new Label
+                var saleButton = new Button { Text = AppStrings.ViewLinkedSale,
+                    FontSize = 11, HeightRequest = 30, BackgroundColor = Color.FromArgb("#424242"),
+                    TextColor = Colors.White, CornerRadius = 6, HorizontalOptions = LayoutOptions.End };
+                saleButton.Clicked += async (_, _) =>
                 {
-                    Text = string.IsNullOrWhiteSpace(client.SaleConducs)
-                        ? ""
-                        : $"{AppStrings.SaleConductsLabel} {client.SaleConducs}",
-                    TextColor = Color.FromArgb("#CCCCCC"),
-                    FontSize = 12
+                    var linked = await new SalesService(_clientDb).GetArchivedAsync(_username, client.Id);
+                    if (linked != null)
+                        await DiagnosticNavigation.PushAsync(Navigation,
+                            new SaleDetailPage(_clientDb, _username, linked.Sale.Id));
                 };
-                var editConductsBtn = new Button
-                {
-                    Text = AppStrings.SaleConductsEdit,
-                    FontSize = 11,
-                    HeightRequest = 30,
-                    BackgroundColor = Color.FromArgb("#424242"),
-                    TextColor = Color.FromArgb("#4CAF50"),
-                    CornerRadius = 6,
-                    HorizontalOptions = LayoutOptions.End
-                };
-                editConductsBtn.Clicked += async (_, _) =>
-                {
-                    var sales = new SalesService(_clientDb);
-                    var existing = await sales.GetArchivedAsync(client.Username, client.Id);
-                    var promptPage = new ConductsPromptPage(_clientDb, client.Username,
-                        conductIds: existing?.ConductIds, showTypes: false);
-                    await DiagnosticNavigation.PushAsync(Navigation, promptPage);
-                    var selection = await promptPage.WaitForResultAsync();
-                    if (selection == null) return;
-                    await sales.SetArchivedConductsAsync(client, selection.ConductIds);
-                    conductsLabel.Text = string.IsNullOrWhiteSpace(client.SaleConducs)
-                        ? ""
-                        : $"{AppStrings.SaleConductsLabel} {client.SaleConducs}";
-                };
-                cardContent.Children.Add(conductsLabel);
-                cardContent.Children.Add(editConductsBtn);
+                cardContent.Children.Add(saleButton);
             }
 
             var restoreButton = new Button
@@ -215,6 +235,6 @@ public class ArchivedClientsPage : LocalizedContentPage
     {
         Title = AppStrings.ArchivedClients;
         _searchEntry.Placeholder = AppStrings.SearchPlaceholder;
-        RenderList(_clients);
+        ApplySearchFilter();
     }
 }

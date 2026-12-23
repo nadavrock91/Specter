@@ -1692,6 +1692,59 @@ public class ClientDatabaseService
             client.AutoArchiveEnabled, client.AutoArchiveDays, client.UpdatedAt, client.Id, client.Username);
     }
 
+    public async Task<int> SaveArchivedClientDetailsAsync(Client client)
+    {
+        var conn = await GetConnectionAsync();
+        int updated = await conn.ExecuteAsync(
+            "UPDATE clients SET Title = ?, Name = ?, PhoneNumber = ?, ClientNumber = ?, Notes = ?, CategoryId = ?, LabelId = ?, UpdatedAt = ? WHERE Id = ? AND Username = ? AND IsArchived = 1",
+            client.Title, client.Name, client.PhoneNumber, client.ClientNumber, client.Notes,
+            client.CategoryId, client.LabelId, DateTime.UtcNow, client.Id, client.Username);
+        if (updated != 1) throw new InvalidOperationException(AppStrings.ArchivedLeadUnavailable);
+        return updated;
+    }
+
+    public async Task ChangeArchivedOutcomeAsync(string username, int clientId, string newOutcome,
+        bool keepLinkedSale, IReadOnlyList<int>? typeIds = null, IReadOnlyList<int>? conductIds = null)
+    {
+        var conn = await GetConnectionAsync();
+        await conn.RunInTransactionAsync(db =>
+        {
+            var client = db.Table<Client>().FirstOrDefault(x => x.Id == clientId && x.Username == username);
+            if (client == null || !client.IsArchived || client.ArchivedAt == null)
+                throw new InvalidOperationException(AppStrings.ArchivedLeadUnavailable);
+            string oldOutcome = AppStrings.NormalizeArchiveOutcome(client.ArchiveOutcome);
+            if (oldOutcome == newOutcome) return;
+            var linkedSale = db.Table<Sale>().Where(x => x.Username == username &&
+                x.ArchivedClientId == clientId).OrderByDescending(x => x.Date).FirstOrDefault();
+            if (oldOutcome == ArchiveOutcomeValues.Sold && newOutcome != ArchiveOutcomeValues.Sold &&
+                linkedSale != null)
+            {
+                if (keepLinkedSale)
+                    db.Execute("UPDATE sales SET ArchivedClientId = NULL WHERE Id = ? AND Username = ?",
+                        linkedSale.Id, username);
+                else
+                {
+                    db.Execute("DELETE FROM sale_type_links WHERE SaleId = ?", linkedSale.Id);
+                    db.Execute("DELETE FROM sale_conduct_links WHERE SaleId = ?", linkedSale.Id);
+                    db.Execute("DELETE FROM sales WHERE Id = ? AND Username = ?", linkedSale.Id, username);
+                }
+            }
+            string conducts = newOutcome == ArchiveOutcomeValues.Sold
+                ? string.Join(", ", db.Table<SaleConduct>().Where(x => x.Username == username)
+                    .ToList().Where(x => conductIds?.Contains(x.Id) == true).Select(x => x.Name))
+                : "";
+            int changed = db.Execute(
+                "UPDATE clients SET ArchiveOutcome = ?, SaleConducs = ?, UpdatedAt = ? WHERE Id = ? AND Username = ? AND IsArchived = 1",
+                newOutcome, conducts, DateTime.UtcNow, clientId, username);
+            if (changed != 1) throw new InvalidOperationException(AppStrings.ArchivedLeadUnavailable);
+            if (newOutcome == ArchiveOutcomeValues.Sold)
+                SalesService.AddArchivedSale(db, client, client.ArchivedAt.Value, typeIds, conductIds);
+            _points.ReplaceArchiveOutcomeStat(db, username, clientId, client.ArchivedAt.Value,
+                oldOutcome, newOutcome);
+        });
+        _points.NotifyPointsChanged(username);
+    }
+
     public async Task<int> LogCallAttemptAsync(int clientId, string username)
     {
         var conn = await GetConnectionAsync();

@@ -202,6 +202,67 @@ public sealed class PointsService
         return total;
     }
 
+    internal void ReplaceArchiveOutcomeStat(SQLiteConnection database, string username,
+        int clientId, DateTime archivedAt, string oldOutcome, string newOutcome)
+    {
+        string oldCode = RewardStatCodes.ForArchiveOutcome(oldOutcome);
+        string newCode = RewardStatCodes.ForArchiveOutcome(newOutcome);
+        string date = LocalDateCode(archivedAt);
+        var oldOccurrence = database.Table<StatOccurrence>().Where(item =>
+            item.Username == username && item.ClientId == clientId &&
+            item.LocalDate == date && item.StatCode == oldCode).ToList()
+            .OrderBy(item => Math.Abs(((item.OccurredAt ?? archivedAt) - archivedAt).Ticks))
+            .FirstOrDefault();
+        if (oldOccurrence != null)
+        {
+            oldOccurrence.StatCode = newCode;
+            database.Update(oldOccurrence);
+        }
+        else
+            database.Insert(new StatOccurrence { Username = username, ClientId = clientId,
+                StatCode = newCode, LocalDate = date, OccurredAt = archivedAt });
+
+        foreach (var old in database.Table<PointEvent>().Where(item =>
+            item.Username == username && item.ClientId == clientId &&
+            item.LocalDate == date && item.StatCode == oldCode &&
+            item.TriggerCode == RewardTriggerCodes.Live && item.RuleId != null &&
+            item.RuleType == RewardRuleTypes.PerUnit).ToList()
+            .GroupBy(item => item.RuleId)
+            .Select(group => group.OrderBy(item =>
+                Math.Abs((item.OccurredAt - archivedAt).Ticks)).First()))
+            database.Delete(old);
+
+        var rules = EnsureRewardRules(database, username);
+        foreach (var rule in rules.Where(rule => !rule.IsDeleted && rule.IsEnabled &&
+            rule.TriggerCode == RewardTriggerCodes.Live && rule.StatCode == newCode &&
+            rule.RuleType == RewardRuleTypes.PerUnit))
+            database.Insert(new PointEvent { Username = username, ClientId = clientId,
+                ActionCode = newCode, StatCode = newCode, OccurredAt = archivedAt,
+                LocalDate = date, RuleId = rule.Id, Units = 1,
+                PointsPerUnit = rule.PointsPerUnit, Points = rule.PointsPerUnit,
+                TriggerCode = RewardTriggerCodes.Live });
+
+        foreach (var rule in rules.Where(rule => !rule.IsDeleted && rule.IsEnabled &&
+            rule.TriggerCode == RewardTriggerCodes.Live && rule.RuleType != RewardRuleTypes.PerUnit &&
+            (rule.StatCode == oldCode || rule.StatCode == newCode ||
+             rule.DenominatorStatCode == oldCode || rule.DenominatorStatCode == newCode)))
+            ReconcileDailyAward(database, username, rule, date, archivedAt);
+
+        foreach (var completion in database.Table<ShiftChecklistCompletion>().Where(item =>
+            item.Username == username && item.LocalDate == date).ToList())
+            foreach (var rule in rules.Where(rule => !rule.IsDeleted && rule.IsEnabled &&
+                rule.TriggerCode == RewardTriggerCodes.Checklist &&
+                rule.ChecklistSection == completion.Section &&
+                (rule.StatCode == oldCode || rule.StatCode == newCode ||
+                 rule.DenominatorStatCode == oldCode || rule.DenominatorStatCode == newCode)))
+            {
+                int units = GetDailyStatCount(database, username, rule.StatCode, date);
+                int denominator = rule.RuleType == RewardRuleTypes.Ratio
+                    ? GetDailyStatCount(database, username, rule.DenominatorStatCode, date) : 0;
+                UpsertDailyAward(database, username, rule, date, archivedAt, units, denominator);
+            }
+    }
+
     internal void NotifyPointsChanged(string username) =>
         MainThread.BeginInvokeOnMainThread(() => PointsChanged?.Invoke(username));
 

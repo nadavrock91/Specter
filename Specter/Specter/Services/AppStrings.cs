@@ -1097,6 +1097,18 @@ public static class AppStrings
     public static string SaleConductsLabel =>
         Language == AppLanguage.English ? "Sale conducts:" : "תורמי מכירה:";
     public static string ArchivedClients => Language == AppLanguage.English ? "Archived Clients"  : "לקוחות בארכיון";
+    public static string ChangeArchiveOutcome => Language == AppLanguage.English
+        ? "Change outcome" : "שינוי תוצאה";
+    public static string LinkedSaleQuestion => Language == AppLanguage.English
+        ? "What should happen to the linked sale?" : "מה לעשות עם המכירה המקושרת?";
+    public static string DeleteLinkedSale => Language == AppLanguage.English
+        ? "Delete linked sale" : "מחיקת המכירה המקושרת";
+    public static string KeepUnlinkedSale => Language == AppLanguage.English
+        ? "Keep as sale without lead" : "שמירה כמכירה ללא ליד";
+    public static string ViewLinkedSale => Language == AppLanguage.English
+        ? "View sale" : "הצגת מכירה";
+    public static string ArchivedLeadUnavailable => Language == AppLanguage.English
+        ? "This archived lead is no longer available." : "הליד בארכיון כבר אינו זמין.";
     public static string ArchivedOn      => Language == AppLanguage.English ? "Archived:"         : "בוארכב:";
     public static string Restore         => Language == AppLanguage.English ? "Restore"           : "שחזר";
     public static string RestoreFollowUpDate => Language == AppLanguage.English
