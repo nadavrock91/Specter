@@ -1107,6 +1107,13 @@ public static class AppStrings
         ? "Keep as sale without lead" : "שמירה כמכירה ללא ליד";
     public static string ViewLinkedSale => Language == AppLanguage.English
         ? "View sale" : "הצגת מכירה";
+    public static string ArchivedCardEdit => Language == AppLanguage.English ? "Edit" : "עריכה";
+    public static string ArchivedCardOutcome => Language == AppLanguage.English ? "Outcome" : "תוצאה";
+    public static string ArchivedCardSale => Language == AppLanguage.English ? "Sale" : "מכירה";
+    public static string ArchivedCardRestore => Language == AppLanguage.English ? "Restore" : "שחזור";
+    public static string ArchivedCardDetails(string? phone, string? clientNumber, string? notes) =>
+        string.Join(" · ", new[] { phone, clientNumber, notes }
+            .Where(value => !string.IsNullOrWhiteSpace(value)));
     public static string ArchivedLeadUnavailable => Language == AppLanguage.English
         ? "This archived lead is no longer available." : "הליד בארכיון כבר אינו זמין.";
     public static string ArchivedOn      => Language == AppLanguage.English ? "Archived:"         : "בוארכב:";

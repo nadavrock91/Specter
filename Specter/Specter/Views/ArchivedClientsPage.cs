@@ -1,3 +1,4 @@
+using Microsoft.Maui.Layouts;
 using Specter.Models;
 using Specter.Services;
 
@@ -30,12 +31,12 @@ public class ArchivedClientsPage : LocalizedContentPage
         };
         _searchEntry.TextChanged += OnSearchChanged;
 
-        _listLayout = new VerticalStackLayout { Spacing = 10 };
+        _listLayout = new VerticalStackLayout { Spacing = 5 };
 
         var contentGrid = new Grid
         {
-            Padding = new Thickness(16),
-            RowSpacing = 12,
+            Padding = new Thickness(12, 8),
+            RowSpacing = 8,
             RowDefinitions =
             {
                 new RowDefinition(GridLength.Auto),
@@ -93,54 +94,74 @@ public class ArchivedClientsPage : LocalizedContentPage
 
         foreach (var client in clients)
         {
+            string title = string.IsNullOrWhiteSpace(client.Title)
+                ? (AppStrings.PrivacyMode ? AppStrings.Mask(client.Name) : client.Name)
+                : client.Title;
+            string notes = string.Equals(client.Notes?.Trim(), client.Title?.Trim(),
+                StringComparison.OrdinalIgnoreCase) ? "" : client.Notes ?? "";
+            string phone = AppStrings.PrivacyMode ? AppStrings.Mask(client.PhoneNumber) : client.PhoneNumber;
+            string number = AppStrings.PrivacyMode ? AppStrings.Mask(client.ClientNumber) : client.ClientNumber;
+            string details = AppStrings.ArchivedCardDetails(phone, number, notes);
+            var titleLabel = new Label { Text = title, TextColor = Colors.White,
+                FontSize = 14, FontAttributes = FontAttributes.Bold, MaxLines = 1,
+                LineBreakMode = LineBreakMode.TailTruncation,
+                VerticalTextAlignment = TextAlignment.Center };
+            var outcomeBadge = new Label
+            {
+                Text = AppStrings.GetArchiveOutcomeDisplay(client.ArchiveOutcome),
+                FontSize = 10, FontAttributes = FontAttributes.Bold, MaxLines = 1,
+                LineBreakMode = LineBreakMode.TailTruncation,
+                MaximumWidthRequest = 125,
+                Padding = new Thickness(5, 2),
+                BackgroundColor = Color.FromArgb(AppStrings.NormalizeArchiveOutcome(client.ArchiveOutcome) switch
+                {
+                    ArchiveOutcomeValues.Sold => "#C8E6C9",
+                    ArchiveOutcomeValues.SoldByAnother => "#B3E5FC",
+                    ArchiveOutcomeValues.AutoNoContact => "#BBDEFB",
+                    ArchiveOutcomeValues.NotSold => "#FFCDD2",
+                    ArchiveOutcomeValues.NotALead => "#FFE0B2",
+                    _ => "#E0E0E0"
+                }),
+                TextColor = Color.FromArgb("#192B18"),
+                VerticalTextAlignment = TextAlignment.Center
+            };
+            var dateLabel = AppLayout.KeepLeftToRight(new Label
+            {
+                Text = AppLayout.FixedText(client.ArchivedAt?.ToString("dd/MM")),
+                TextColor = Color.FromArgb("#AAAAAA"), FontSize = 11,
+                MaxLines = 1, IsVisible = client.ArchivedAt.HasValue,
+                VerticalTextAlignment = TextAlignment.Center
+            });
+            var heading = new Grid { ColumnSpacing = 5, ColumnDefinitions =
+            {
+                new ColumnDefinition(GridLength.Star),
+                new ColumnDefinition(GridLength.Auto),
+                new ColumnDefinition(GridLength.Auto)
+            } };
+            heading.Add(titleLabel, 0, 0);
+            heading.Add(outcomeBadge, 1, 0);
+            heading.Add(dateLabel, 2, 0);
+            var actionRow = new FlexLayout { Direction = FlexDirection.Row,
+                Wrap = FlexWrap.Wrap, JustifyContent = FlexJustify.Start,
+                AlignItems = FlexAlignItems.Center, HorizontalOptions = LayoutOptions.Fill };
             var cardContent = new VerticalStackLayout
             {
-                Spacing = 5,
+                Spacing = 3,
                 Children =
                 {
-                    new MustCallBadge(client),
-                    new LeadLabelControl(client, LoadClientsAsync),
-                    new Label
-                    {
-                        Text = $"{AppStrings.ArchivedOn} {AppLayout.FixedText(client.ArchivedAt?.ToString("dd/MM/yyyy"))}",
-                        TextColor = Color.FromArgb("#888"),
-                        FontSize = 12
-                    },
-                    new Label
-                    {
-                        Text = client.Title,
-                        TextColor = Colors.White,
-                        FontSize = 16,
-                        FontAttributes = FontAttributes.Bold
-                    },
-                    new Label { Text = AppStrings.PrivacyMode ? AppStrings.Mask(client.Name) : client.Name, TextColor = Colors.White },
-                    AppLayout.KeepLeftToRight(new Label { Text = AppStrings.PrivacyMode ? AppStrings.Mask(client.PhoneNumber) : client.PhoneNumber, TextColor = Color.FromArgb("#90CAF9") }),
-                    new Label { Text = client.Notes, TextColor = Color.FromArgb("#CCCCCC") },
-                    new Label
-                    {
-                        Text = AppStrings.GetArchiveOutcomeDisplay(client.ArchiveOutcome),
-                TextColor = client.ArchiveOutcome == ArchiveOutcomeValues.AutoNoContact
-                            ? Color.FromArgb("#90CAF9")
-                            : AppStrings.IsSoldArchiveOutcome(client.ArchiveOutcome)
-                            ? Color.FromArgb("#4CAF50")
-                    : AppStrings.IsSoldByAnotherArchiveOutcome(client.ArchiveOutcome)
-                                ? Color.FromArgb("#29B6F6")
-                                : Color.FromArgb("#EF5350"),
-                        FontSize = 13,
-                        FontAttributes = FontAttributes.Bold
-                    }
+                    heading,
+                    new Label { Text = details, IsVisible = details.Length > 0,
+                        TextColor = Color.FromArgb("#CCCCCC"), FontSize = 11,
+                        MaxLines = 1, LineBreakMode = LineBreakMode.TailTruncation },
+                    actionRow
                 }
             };
 
-            var editButton = new Button { Text = AppStrings.EditClientTitle, FontSize = 11,
-                HeightRequest = 30, BackgroundColor = Color.FromArgb("#1565C0"),
-                TextColor = Colors.White, CornerRadius = 6, HorizontalOptions = LayoutOptions.End };
+            var editButton = CompactAction(AppStrings.ArchivedCardEdit, "#1565C0");
             editButton.Clicked += async (_, _) => await _leadForm.ShowAsync(client);
-            cardContent.Children.Add(editButton);
+            actionRow.Children.Add(editButton);
 
-            var outcomeButton = new Button { Text = AppStrings.ChangeArchiveOutcome,
-                FontSize = 11, HeightRequest = 30, BackgroundColor = Color.FromArgb("#424242"),
-                TextColor = Colors.White, CornerRadius = 6, HorizontalOptions = LayoutOptions.End };
+            var outcomeButton = CompactAction(AppStrings.ArchivedCardOutcome, "#424242");
             outcomeButton.Clicked += async (_, _) =>
             {
                 var choice = await ArchiveFlow.ChooseOutcomeAsync(this, _clientDb, client,
@@ -171,13 +192,11 @@ public class ArchivedClientsPage : LocalizedContentPage
                 }
                 finally { outcomeButton.IsEnabled = true; }
             };
-            cardContent.Children.Add(outcomeButton);
+            actionRow.Children.Add(outcomeButton);
 
             if (AppStrings.IsSoldArchiveOutcome(client.ArchiveOutcome))
             {
-                var saleButton = new Button { Text = AppStrings.ViewLinkedSale,
-                    FontSize = 11, HeightRequest = 30, BackgroundColor = Color.FromArgb("#424242"),
-                    TextColor = Colors.White, CornerRadius = 6, HorizontalOptions = LayoutOptions.End };
+                var saleButton = CompactAction(AppStrings.ArchivedCardSale, "#424242");
                 saleButton.Clicked += async (_, _) =>
                 {
                     var linked = await new SalesService(_clientDb).GetArchivedAsync(_username, client.Id);
@@ -185,19 +204,10 @@ public class ArchivedClientsPage : LocalizedContentPage
                         await DiagnosticNavigation.PushAsync(Navigation,
                             new SaleDetailPage(_clientDb, _username, linked.Sale.Id));
                 };
-                cardContent.Children.Add(saleButton);
+                actionRow.Children.Add(saleButton);
             }
 
-            var restoreButton = new Button
-            {
-                Text = AppStrings.Restore,
-                FontSize = 11,
-                HeightRequest = 30,
-                BackgroundColor = Color.FromArgb("#1565C0"),
-                TextColor = Colors.White,
-                CornerRadius = 6,
-                HorizontalOptions = LayoutOptions.End
-            };
+            var restoreButton = CompactAction(AppStrings.ArchivedCardRestore, "#1565C0");
             restoreButton.Clicked += async (_, _) =>
             {
                 DateTime? followUpDate = await FollowUpDatePickerPage.PickAsync(
@@ -216,20 +226,35 @@ public class ArchivedClientsPage : LocalizedContentPage
                     restoreButton.IsEnabled = true;
                 }
             };
-            cardContent.Children.Add(restoreButton);
+            actionRow.Children.Add(restoreButton);
+            var labelChip = new LeadLabelControl(client, LoadClientsAsync)
+            {
+                Margin = new Thickness(2, 0), MaximumWidthRequest = 140
+            };
+            actionRow.Children.Add(labelChip);
 
             var card = new Frame
             {
                 BackgroundColor = Color.FromArgb("#2A2A3E"),
+                BorderColor = Color.FromArgb("#424242"),
                 CornerRadius = 8,
-                Padding = new Thickness(12),
+                Padding = new Thickness(8, 5),
                 HasShadow = false,
                 Content = cardContent
             };
             MustCallVisuals.ApplyCard(card, client);
+            outcomeBadge.TextColor = Color.FromArgb("#192B18");
             _listLayout.Children.Add(card);
         }
     }
+
+    private static Button CompactAction(string caption, string fill) => new()
+    {
+        Text = caption, FontSize = 10, HeightRequest = 27,
+        Padding = new Thickness(7, 0), Margin = new Thickness(2, 0),
+        BackgroundColor = Color.FromArgb(fill), TextColor = Colors.White,
+        CornerRadius = 5, HorizontalOptions = LayoutOptions.Start
+    };
 
     protected override void ApplyLocalizedStrings()
     {
