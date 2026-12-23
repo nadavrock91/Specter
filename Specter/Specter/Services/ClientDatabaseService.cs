@@ -297,6 +297,8 @@ public class ClientDatabaseService
                         conn.Execute("ALTER TABLE toolbar_items ADD COLUMN HomeSortAzMigrationApplied INTEGER NOT NULL DEFAULT 0");
                 }
                 conn.CreateTable<ToolbarItemSetting>();
+                conn.CreateTable<HomeQuickAccessSetting>();
+                conn.Execute("CREATE UNIQUE INDEX IF NOT EXISTS IX_home_quick_access_user_code ON home_quick_access_settings (Username, ButtonCode)");
                 conn.CreateTable<LeadSetupSettings>();
                 conn.Execute("CREATE UNIQUE INDEX IF NOT EXISTS IX_toolbar_items_user_code ON toolbar_items (Username, DestinationCode)");
                 conn.Execute("CREATE UNIQUE INDEX IF NOT EXISTS IX_scoring_versions_active_user ON scoring_versions (Username) WHERE IsActive = 1");
@@ -447,7 +449,8 @@ public class ClientDatabaseService
             typeof(ObjectionCall), typeof(ObjectionResponse), typeof(ObjectionEvent),
             typeof(ScoringVersion), typeof(ScoringRule), typeof(PointEvent),
             typeof(RewardRule), typeof(StatOccurrence),
-            typeof(ToolbarItemSetting), typeof(SalesGameInterview), typeof(SalesGamePoint),
+            typeof(ToolbarItemSetting), typeof(HomeQuickAccessSetting),
+            typeof(SalesGameInterview), typeof(SalesGamePoint),
             typeof(SalesGameExport), typeof(SalesGamePriority), typeof(SalesGameFocus),
             typeof(SalesGameRecommendationState)
         ];
@@ -575,6 +578,7 @@ public class ClientDatabaseService
                 }
                 else database.Insert(item);
             }
+            HomeQuickAccessService.RemoveHiddenPins(database, username);
         });
     }
 

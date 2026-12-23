@@ -12,6 +12,8 @@ public class HomePage : LocalizedContentPage
     private readonly StylePresetService _stylePresets;
     private readonly AppToolbarNavigationService _navigation;
     private readonly VerticalStackLayout _homeButtons;
+    private readonly VerticalStackLayout _quickAccessSection;
+    private readonly HomeQuickAccessService _quickAccess;
     private readonly VerticalStackLayout _mustCallPanel;
     private readonly VerticalStackLayout _focusPanel = new() { Spacing = 6 };
     private List<SalesGameFocus> _focusItems = [];
@@ -66,6 +68,8 @@ public class HomePage : LocalizedContentPage
         _points = points;
         _navigation = navigation;
         _homeButtons = new VerticalStackLayout { Spacing = 0 };
+        _quickAccessSection = new VerticalStackLayout { Spacing = 2, IsVisible = false };
+        _quickAccess = new HomeQuickAccessService(_clientDb);
         _mustCallHeading = new Label { TextColor = Colors.White, FontSize = 22,
             FontAttributes = FontAttributes.Bold };
         _mustCallList = new VerticalStackLayout { Spacing = 8 };
@@ -234,6 +238,7 @@ public class HomePage : LocalizedContentPage
                 VerticalOptions = LayoutOptions.Center,
                 Children =
                 {
+                    _quickAccessSection,
                     _focusPanel,
                     _mustCallPanel,
                     pointsSection,
@@ -253,34 +258,91 @@ public class HomePage : LocalizedContentPage
         int version = ++_homeButtonsReloadVersion;
         var items = await AppToolbarConfiguration.GetItemsAsync(
             _clientDb, _authService.CurrentUsername ?? "");
+        var pinned = await _quickAccess.GetPinnedAsync(_authService.CurrentUsername ?? "");
         if (version != _homeButtonsReloadVersion) return;
-        _homeButtons.Children.Clear();
-        foreach (var item in AppToolbarConfiguration.OrderHomeItems(
-                     items.Where(item => item.IsVisibleOnHome),
-                     AppToolbarConfiguration.HomeSortMode(items)))
+        var visible = items.Where(item => item.IsVisibleOnHome).ToList();
+        _quickAccessSection.Children.Clear();
+        var favorites = AppToolbarConfiguration.OrderHomeItems(
+            visible.Where(item => pinned.Contains(item.Code)), HomeSortModes.Az);
+        _quickAccessSection.IsVisible = favorites.Count > 0;
+        if (favorites.Count > 0)
         {
-            var definition = AppToolbarConfiguration.Definition(item.Code);
-            var button = new Button
-            {
-                Text = AppStrings.HomeDestination(item.Code),
-                TextColor = Colors.White,
-                CornerRadius = 8,
-                HeightRequest = definition.HomeHeight,
-                FontAttributes = definition.HomeBold ? FontAttributes.Bold : FontAttributes.None,
-                Margin = new Thickness(0, definition.HomeTopMargin, 0, definition.HomeBottomMargin)
-            };
-            if (!string.IsNullOrEmpty(definition.HomeColor))
-                button.BackgroundColor = Color.FromArgb(definition.HomeColor);
-            button.Clicked += async (_, _) =>
-            {
-                if (_isHomeActionRunning) return;
-                _isHomeActionRunning = true;
-                button.IsEnabled = false;
-                try { await _navigation.ExecuteAsync(this, definition); }
-                finally { button.IsEnabled = true; _isHomeActionRunning = false; }
-            };
-            _homeButtons.Children.Add(button);
+            _quickAccessSection.Children.Add(new Label { Text = AppStrings.QuickAccessTitle,
+                TextColor = Color.FromArgb("#90CAF9"), FontSize = 18,
+                FontAttributes = FontAttributes.Bold });
+            foreach (var item in favorites)
+                _quickAccessSection.Children.Add(CreateHomeButton(item, true));
         }
+        _homeButtons.Children.Clear();
+        string sortMode = AppToolbarConfiguration.HomeSortMode(items);
+        string? previousRange = null;
+        foreach (var item in AppToolbarConfiguration.OrderHomeItems(visible, sortMode))
+        {
+            if (sortMode != HomeSortModes.Manual)
+            {
+                string range = AppToolbarConfiguration.HomeRangeFor(AppStrings.HomeDestination(item.Code));
+                if (range != previousRange)
+                {
+                    _homeButtons.Children.Add(new Label { Text = range,
+                        TextColor = Color.FromArgb("#90CAF9"), FontSize = 13,
+                        FontAttributes = FontAttributes.Bold,
+                        Margin = new Thickness(2, 8, 0, 2) });
+                    previousRange = range;
+                }
+            }
+            _homeButtons.Children.Add(CreateHomeButton(item, pinned.Contains(item.Code)));
+        }
+    }
+
+    private View CreateHomeButton(AppToolbarItem item, bool pinned)
+    {
+        var definition = AppToolbarConfiguration.Definition(item.Code);
+        var button = new Button
+        {
+            Text = AppStrings.HomeDestination(item.Code), TextColor = Colors.White,
+            CornerRadius = 8, HeightRequest = definition.HomeHeight,
+            FontAttributes = definition.HomeBold ? FontAttributes.Bold : FontAttributes.None,
+            Padding = AppLayout.IsRightToLeft ? new Thickness(38, 0, 10, 0)
+                : new Thickness(10, 0, 38, 0)
+        };
+        if (!string.IsNullOrEmpty(definition.HomeColor))
+            button.BackgroundColor = Color.FromArgb(definition.HomeColor);
+        button.Clicked += async (_, _) =>
+        {
+            if (_isHomeActionRunning) return;
+            _isHomeActionRunning = true;
+            button.IsEnabled = false;
+            try { await _navigation.ExecuteAsync(this, definition); }
+            finally { button.IsEnabled = true; _isHomeActionRunning = false; }
+        };
+        var menu = new Button { Text = AppStrings.HomeQuickAccessMenu,
+            WidthRequest = 32, HeightRequest = 32, MinimumWidthRequest = 0,
+            FontSize = 18, Padding = new Thickness(0), CornerRadius = 16,
+            BackgroundColor = Color.FromArgb("#2A2A3E"), TextColor = Colors.White,
+            HorizontalOptions = LayoutOptions.End, VerticalOptions = LayoutOptions.Center,
+            Margin = new Thickness(5, 0) };
+        SemanticProperties.SetDescription(menu, pinned
+            ? AppStrings.UnpinFromQuickAccess : AppStrings.PinToQuickAccess);
+        menu.Clicked += async (_, _) =>
+        {
+            string option = pinned ? AppStrings.UnpinFromQuickAccess : AppStrings.PinToQuickAccess;
+            string? selected = await DisplayActionSheet(AppStrings.HomeDestination(item.Code),
+                AppStrings.Cancel, null, option);
+            if (selected != option) return;
+            try
+            {
+                await _quickAccess.SetPinnedAsync(_authService.CurrentUsername ?? "", item.Code, !pinned);
+            }
+            catch (Exception exception)
+            {
+                await DisplayAlert(AppStrings.Error, exception.Message, AppStrings.Ok);
+            }
+        };
+        var wrapper = new Grid { Margin = new Thickness(0, definition.HomeTopMargin,
+            0, definition.HomeBottomMargin) };
+        wrapper.Children.Add(button);
+        wrapper.Children.Add(menu);
+        return wrapper;
     }
 
     private void OnDestinationConfigurationChanged() =>

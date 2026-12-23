@@ -47,6 +47,8 @@ public sealed class SetupCommandsService
         new("hide_home_button", ["destination"], [], "{\"action\":\"hide_home_button\",\"destination\":\"points\"}"),
         new("move_home_button", ["destination", "position"], [], "{\"action\":\"move_home_button\",\"destination\":\"points\",\"position\":1}"),
         new("set_home_sort", ["sort"], [], "{\"action\":\"set_home_sort\",\"sort\":\"az\"}"),
+        new("pin_home_button", ["destination"], [], "{\"action\":\"pin_home_button\",\"destination\":\"calendar\"}"),
+        new("unpin_home_button", ["destination"], [], "{\"action\":\"unpin_home_button\",\"destination\":\"calendar\"}"),
         new("add_category", ["name"], [], "{\"action\":\"add_category\",\"name\":\"Priority\"}"),
         new("rename_category", ["category", "name"], [], "{\"action\":\"rename_category\",\"category\":\"Priority\",\"name\":\"VIP\"}"),
         new("add_style_preset", ["name", "fill_color", "font_color"], [], "{\"action\":\"add_style_preset\",\"name\":\"Blue\",\"fill_color\":\"#1565C0\",\"font_color\":\"#FFFFFF\"}"),
@@ -174,6 +176,9 @@ public sealed class SetupCommandsService
             builder.AppendLine($"- {item.Id}: {item.DestinationCode}, toolbar={(item.IsVisible ? "visible" : "hidden")} order={item.SortOrder + 1}, home={(item.IsVisibleOnHome ? "visible" : "hidden")} order={item.HomeSortOrder + 1}");
         builder.AppendLine("- home_sort: " + (state.Toolbar.FirstOrDefault(x =>
             x.DestinationCode == AppToolbarConfiguration.HomeCode)?.HomeSortMode ?? HomeSortModes.Az));
+        builder.AppendLine("## " + AppStrings.QuickAccessTitle);
+        foreach (var pin in state.Pins.OrderBy(x => x.ButtonCode, StringComparer.OrdinalIgnoreCase))
+            builder.AppendLine($"- {pin.ButtonCode}, {pin.CreatedAt.ToString("O", Invariant)}");
         builder.AppendLine("## " + AppStrings.CategoriesSettingsHeading);
         foreach (var category in state.Categories) builder.AppendLine($"- {category.Id}: {category.Name}");
         builder.AppendLine("## " + AppStrings.StylePresetsHeading);
@@ -208,6 +213,7 @@ public sealed class SetupCommandsService
         public List<ShiftChecklistSectionStyle> SectionStyles = [];
         public List<RewardRule> Rules = [];
         public List<ToolbarItemSetting> Toolbar = [];
+        public List<HomeQuickAccessSetting> Pins = [];
         public List<ClientCategory> Categories = [];
         public List<StylePreset> Presets = [];
         public List<LeadColorLabel> Labels = [];
@@ -228,6 +234,7 @@ public sealed class SetupCommandsService
             SectionStyles = source.SectionStyles.Select(Copy).ToList(),
             Rules = source.Rules.Select(Copy).ToList(),
             Toolbar = source.Toolbar.Select(Copy).ToList(),
+            Pins = source.Pins.Select(Copy).ToList(),
             Categories = source.Categories.Select(Copy).ToList(),
             Presets = source.Presets.Select(Copy).ToList(),
             Labels = source.Labels.Select(Copy).ToList(),
@@ -246,6 +253,7 @@ public sealed class SetupCommandsService
         SectionStyles = (await connection.Table<ShiftChecklistSectionStyle>().Where(x => x.Username == _username).ToListAsync()),
         Rules = (await connection.Table<RewardRule>().Where(x => x.Username == _username && !x.IsDeleted).ToListAsync()),
         Toolbar = (await connection.Table<ToolbarItemSetting>().Where(x => x.Username == _username).ToListAsync()),
+        Pins = (await connection.Table<HomeQuickAccessSetting>().Where(x => x.Username == _username).ToListAsync()),
         Categories = (await connection.Table<ClientCategory>().Where(x => x.Username == _username).ToListAsync()),
         Presets = (await connection.Table<StylePreset>().Where(x => x.Username == _username).ToListAsync()),
         Labels = (await connection.Table<LeadColorLabel>().Where(x => x.Username == _username).ToListAsync()),
@@ -261,6 +269,7 @@ public sealed class SetupCommandsService
         SectionStyles = db.Table<ShiftChecklistSectionStyle>().Where(x => x.Username == _username).ToList(),
         Rules = db.Table<RewardRule>().Where(x => x.Username == _username && !x.IsDeleted).ToList(),
         Toolbar = db.Table<ToolbarItemSetting>().Where(x => x.Username == _username).ToList(),
+        Pins = db.Table<HomeQuickAccessSetting>().Where(x => x.Username == _username).ToList(),
         Categories = db.Table<ClientCategory>().Where(x => x.Username == _username).ToList(),
         Presets = db.Table<StylePreset>().Where(x => x.Username == _username).ToList(),
         Labels = db.Table<LeadColorLabel>().Where(x => x.Username == _username).ToList(),
@@ -449,13 +458,7 @@ public sealed class SetupCommandsService
             case "move_home_button":
             {
                 EnsureToolbar(state, db);
-                var reference = Required(element, "destination");
-                ToolbarItemSetting item;
-                if (reference.ValueKind == JsonValueKind.String &&
-                    AppToolbarConfiguration.DestinationCodes.Contains(reference.GetString() ?? ""))
-                    item = state.Toolbar.Single(x => x.DestinationCode == reference.GetString());
-                else item = Resolve(state.Toolbar, reference, x => x.Id,
-                    x => AppStrings.ToolbarDestination(x.DestinationCode));
+                var item = ResolveDestination(state, Required(element, "destination"));
                 string destination = item.DestinationCode;
                 if ((code is "hide_toolbar_item" or "move_toolbar_item") &&
                     destination == AppToolbarConfiguration.HomeCode)
@@ -464,6 +467,11 @@ public sealed class SetupCommandsService
                 if (code == "hide_toolbar_item") item.IsVisible = false;
                 if (code == "show_home_button") item.IsVisibleOnHome = true;
                 if (code == "hide_home_button") item.IsVisibleOnHome = false;
+                if (code == "hide_home_button")
+                {
+                    state.Pins.RemoveAll(pin => pin.ButtonCode == destination);
+                    if (db != null) HomeQuickAccessService.SetPinned(db, _username, destination, false);
+                }
                 if (code == "move_toolbar_item") Reorder(state.Toolbar
                         .Where(x => x.DestinationCode != AppToolbarConfiguration.HomeCode).ToList(),
                     item, RequiredInt(element, "position"),
@@ -476,6 +484,27 @@ public sealed class SetupCommandsService
                     : code is "show_home_button" or "hide_home_button"
                         ? AppStrings.CommandHomeVisibility(destination, item.IsVisibleOnHome)
                         : AppStrings.CommandToolbarVisibility(destination, item.IsVisible)); break;
+            }
+            case "pin_home_button":
+            case "unpin_home_button":
+            {
+                EnsureToolbar(state, db);
+                var item = ResolveDestination(state, Required(element, "destination"));
+                bool pin = code == "pin_home_button";
+                if (pin && !item.IsVisibleOnHome)
+                    throw new FormatException(AppStrings.HomePinRequiresVisible);
+                bool alreadyPinned = state.Pins.Any(x => x.ButtonCode == item.DestinationCode);
+                if (pin != alreadyPinned)
+                {
+                    if (db != null)
+                        HomeQuickAccessService.SetPinned(db, _username, item.DestinationCode, pin);
+                    state.Pins.RemoveAll(x => x.ButtonCode == item.DestinationCode);
+                    if (pin) state.Pins.Add(new HomeQuickAccessSetting { Username = _username,
+                        ButtonCode = item.DestinationCode, CreatedAt = DateTime.UtcNow });
+                }
+                changes.Add(AppStrings.CommandHomePinChange(
+                    AppStrings.HomeDestination(item.DestinationCode), pin));
+                break;
             }
             case "add_category":
             case "rename_category":
@@ -714,6 +743,15 @@ public sealed class SetupCommandsService
             rule.IsEnabled = false; db?.Update(rule);
             changes.Add(AppStrings.CommandRuleDisabled(RuleName(rule, state)));
         }
+    }
+
+    private static ToolbarItemSetting ResolveDestination(State state, JsonElement reference)
+    {
+        if (reference.ValueKind == JsonValueKind.String &&
+            AppToolbarConfiguration.DestinationCodes.Contains(reference.GetString() ?? ""))
+            return state.Toolbar.Single(x => x.DestinationCode == reference.GetString());
+        return Resolve(state.Toolbar, reference, x => x.Id,
+            x => AppStrings.ToolbarDestination(x.DestinationCode));
     }
 
     private void EnsureToolbar(State state, SQLiteConnection? db)

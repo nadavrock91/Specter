@@ -54,6 +54,7 @@ public class SettingsPage : LocalizedContentPage
     private readonly VerticalStackLayout _categoryList;
     private List<StylePreset> _presets = new();
     private List<AppToolbarItem> _toolbarItems = new();
+    private HashSet<string> _pinnedHomeCodes = new(StringComparer.Ordinal);
     private bool _showHomeButtons;
     private string _homeSortMode = HomeSortModes.Az;
     private bool _isUpdatingHomeSortPicker;
@@ -534,6 +535,14 @@ public class SettingsPage : LocalizedContentPage
         up.Clicked += async (_, _) => await MoveDestinationAsync(item.Code, -1);
         down.Clicked += async (_, _) => await MoveDestinationAsync(item.Code, 1);
 
+        var pin = CreateDestinationArrowButton(_pinnedHomeCodes.Contains(item.Code)
+            ? AppStrings.HomePinnedStar : AppStrings.HomeUnpinnedStar);
+        pin.IsVisible = _showHomeButtons;
+        pin.IsEnabled = _showHomeButtons && !hidden && !_isChangingButtons;
+        SemanticProperties.SetDescription(pin, _pinnedHomeCodes.Contains(item.Code)
+            ? AppStrings.UnpinFromQuickAccess : AppStrings.PinToQuickAccess);
+        pin.Clicked += async (_, _) => await ChangeHomePinAsync(item.Code);
+
         var row = new Grid
         {
             ColumnSpacing = 4,
@@ -542,6 +551,7 @@ public class SettingsPage : LocalizedContentPage
             {
                 new ColumnDefinition(GridLength.Auto),
                 new ColumnDefinition(GridLength.Star),
+                new ColumnDefinition(GridLength.Auto),
                 new ColumnDefinition(GridLength.Auto),
                 new ColumnDefinition(GridLength.Auto)
             }
@@ -556,8 +566,9 @@ public class SettingsPage : LocalizedContentPage
             MaxLines = 1,
             VerticalTextAlignment = TextAlignment.Center
         }, 1, 0);
-        row.Add(up, 2, 0);
-        row.Add(down, 3, 0);
+        row.Add(pin, 2, 0);
+        row.Add(up, 3, 0);
+        row.Add(down, 4, 0);
         return row;
     }
 
@@ -585,8 +596,26 @@ public class SettingsPage : LocalizedContentPage
     private async Task LoadToolbarItemsAsync()
     {
         _toolbarItems = (await AppToolbarConfiguration.GetItemsAsync(_clientDb, _username)).ToList();
+        _pinnedHomeCodes = await new HomeQuickAccessService(_clientDb).GetPinnedAsync(_username);
         _homeSortMode = AppToolbarConfiguration.HomeSortMode(_toolbarItems);
         RenderToolbarOptions();
+    }
+
+    private async Task ChangeHomePinAsync(string code)
+    {
+        if (_isChangingButtons || !_showHomeButtons) return;
+        _isChangingButtons = true;
+        try
+        {
+            await new HomeQuickAccessService(_clientDb).SetPinnedAsync(_username, code,
+                !_pinnedHomeCodes.Contains(code));
+            await LoadToolbarItemsAsync();
+        }
+        catch (Exception exception)
+        {
+            await DisplayAlert(AppStrings.ButtonsSettingsHeading, exception.Message, AppStrings.Ok);
+        }
+        finally { _isChangingButtons = false; RenderToolbarOptions(); }
     }
 
     private async Task ChangeHomeSortAsync()
@@ -636,7 +665,11 @@ public class SettingsPage : LocalizedContentPage
         if (onHome && _homeSortMode != HomeSortModes.Manual)
         {
             _toolbarItems[index] = updated;
-            try { await AppToolbarConfiguration.SaveAsync(_clientDb, _username, _toolbarItems); }
+            try
+            {
+                await AppToolbarConfiguration.SaveAsync(_clientDb, _username, _toolbarItems);
+                if (!visible) _pinnedHomeCodes.Remove(code);
+            }
             catch (InvalidOperationException exception)
             {
                 _toolbarItems = previous;
@@ -662,6 +695,7 @@ public class SettingsPage : LocalizedContentPage
             return;
         }
         finally { _isChangingButtons = false; }
+        if (onHome && !visible) _pinnedHomeCodes.Remove(code);
         RenderToolbarOptions();
     }
 

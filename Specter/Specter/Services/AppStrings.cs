@@ -95,7 +95,9 @@ public static class AppStrings
             "edit_reward_rule" => $"rule: {reference}; {CommandAllowedValuesFor("add_reward_rule")}",
             "enable_reward_rule" or "disable_reward_rule" => $"rule: {reference}",
             "delete_reward_rule" => $"rule|match: {reference}",
-            "show_toolbar_item" or "hide_toolbar_item" or "show_home_button" or "hide_home_button" => $"destination: {reference} | {string.Join("|", AppToolbarConfiguration.DestinationCodes)}",
+            "show_toolbar_item" or "hide_toolbar_item" or "show_home_button" or "hide_home_button" or
+                "pin_home_button" or "unpin_home_button" =>
+                $"destination: {reference} | {string.Join("|", AppToolbarConfiguration.DestinationCodes)}",
             "move_toolbar_item" or "move_home_button" => $"destination: {reference} | {string.Join("|", AppToolbarConfiguration.DestinationCodes)}; position: {position}",
             "set_home_sort" => "sort: manual|az|za",
             "add_category" => Language == AppLanguage.English ? "name: user text" : "name: טקסט שהמשתמש מזין",
@@ -975,6 +977,25 @@ public static class AppStrings
         HomeSortModes.Za => HomeSortZa,
         _ => HomeSortManual
     };
+    public static string QuickAccessTitle => Language == AppLanguage.English
+        ? "Quick Access" : "גישה מהירה";
+    public static string PinToQuickAccess => Language == AppLanguage.English
+        ? "Pin to Quick Access" : "הצמדה לגישה מהירה";
+    public static string UnpinFromQuickAccess => Language == AppLanguage.English
+        ? "Unpin from Quick Access" : "הסרה מגישה מהירה";
+    public static string HomeQuickAccessMenu => "⋮";
+    public static string HomePinnedStar => "★";
+    public static string HomeUnpinnedStar => "☆";
+    public static string HomePinRequiresVisible => Language == AppLanguage.English
+        ? "Show this button on Home before pinning it." : "יש להציג את הכפתור בדף הבית לפני שמצמידים אותו.";
+    public static string CommandHomePinChange(string name, bool pinned) => Language == AppLanguage.English
+        ? $"{(pinned ? "Pin" : "Unpin")} Home button {name}"
+        : $"{(pinned ? "הצמדת" : "הסרת")} כפתור דף הבית {name}";
+    public static string HomeEnglishRange(int index) => new[]
+        { "A–E", "F–J", "K–O", "P–T", "U–Z" }[index];
+    public static string HomeHebrewRange(int index) => new[]
+        { "א–ה", "ו–י", "כ–ס", "ע–ת" }[index];
+    public static string HomeOtherRange => "#";
     public static string KeepSettingsReachable => Language == AppLanguage.English ? "Settings must remain visible on Home or in the toolbar." : "ההגדרות חייבות להישאר גלויות בדף הבית או בסרגל הכלים.";
     public static string KeepLogoutReachable => Language == AppLanguage.English ? "Logout must remain visible on Home or in the toolbar." : "ההתנתקות חייבת להישאר גלויה בדף הבית או בסרגל הכלים.";
     public static string StatsTitle      => Language == AppLanguage.English ? "Stats"             : "סטטיסטיקות";

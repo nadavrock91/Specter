@@ -49,10 +49,12 @@
     <Compile Include="..\Specter\Models\ShiftChecklistSectionStyle.cs" Link="Models\ShiftChecklistSectionStyle.cs" />
     <Compile Include="..\Specter\Models\StylePreset.cs" Link="Models\StylePreset.cs" />
     <Compile Include="..\Specter\Models\ToolbarItemSetting.cs" Link="Models\ToolbarItemSetting.cs" />
+    <Compile Include="..\Specter\Models\HomeQuickAccessSetting.cs" Link="Models\HomeQuickAccessSetting.cs" />
     <Compile Include="..\Specter\Helpers\PasswordHasher.cs" Link="Helpers\PasswordHasher.cs" />
     <Compile Include="..\Specter\Services\AppLayout.cs" Link="Services\AppLayout.cs" />
     <Compile Include="..\Specter\Services\AppStrings.cs" Link="Services\AppStrings.cs" />
     <Compile Include="..\Specter\Services\AppToolbarConfiguration.cs" Link="Services\AppToolbarConfiguration.cs" />
+    <Compile Include="..\Specter\Services\HomeQuickAccessService.cs" Link="Services\HomeQuickAccessService.cs" />
     <Compile Include="..\Specter\Services\AuthService.cs" Link="Services\AuthService.cs" />
     <Compile Include="..\Specter\Services\CalendarLeadExpiryService.cs" Link="Services\CalendarLeadExpiryService.cs" />
     <Compile Include="..\Specter\Services\ClientDatabaseService.cs" Link="Services\ClientDatabaseService.cs" />

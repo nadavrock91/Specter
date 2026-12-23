@@ -171,6 +171,22 @@ public static class AppToolbarConfiguration
         return sorted.ThenBy(item => item.HomeOrder).ToList();
     }
 
+    public static string HomeRangeFor(string visibleLabel)
+    {
+        char first = visibleLabel.FirstOrDefault(char.IsLetter);
+        if (AppStrings.Language == AppLanguage.Hebrew)
+        {
+            first = first switch { 'ך' => 'כ', 'ם' => 'מ', 'ן' => 'נ', 'ף' => 'פ', 'ץ' => 'צ', _ => first };
+            const string letters = "אבגדהוזחטיכלמנסעפצקרשת";
+            int index = letters.IndexOf(first);
+            if (index >= 0) return AppStrings.HomeHebrewRange(index < 5 ? 0 : index < 10 ? 1 : index < 15 ? 2 : 3);
+        }
+        char upper = char.ToUpperInvariant(first);
+        if (upper is >= 'A' and <= 'Z')
+            return AppStrings.HomeEnglishRange(Math.Min((upper - 'A') / 5, 4));
+        return AppStrings.HomeOtherRange;
+    }
+
     public static async Task SaveHomeSortAsync(ClientDatabaseService database, string username, string mode)
     {
         if (!HomeSortModes.All.Contains(mode)) throw new ArgumentOutOfRangeException(nameof(mode));
