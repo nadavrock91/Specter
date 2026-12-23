@@ -172,10 +172,25 @@ public sealed class PointsService
         DateTime utc = occurredAtUtc.Kind == DateTimeKind.Utc
             ? occurredAtUtc : occurredAtUtc.ToUniversalTime();
         string date = utc.ToLocalTime().ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+        int? callCategoryId = null;
+        string? callCategoryName = null;
+        if (statCode == RewardStatCodes.CallAttempt && clientId.HasValue)
+        {
+            var client = database.Table<Client>().FirstOrDefault(item =>
+                item.Id == clientId.Value && item.Username == username);
+            if (client != null)
+            {
+                callCategoryId = client.CategoryId ?? 0;
+                if (client.CategoryId.HasValue)
+                    callCategoryName = database.Table<ClientCategory>().FirstOrDefault(item =>
+                        item.Id == client.CategoryId.Value && item.Username == username)?.Name;
+            }
+        }
         database.Insert(new StatOccurrence
         {
             Username = username, StatCode = statCode, ClientId = clientId,
-            OccurredAt = utc, LocalDate = date
+            OccurredAt = utc, LocalDate = date,
+            CallCategoryId = callCategoryId, CallCategoryName = callCategoryName
         });
         int total = 0;
         foreach (var rule in rules.Where(rule => !rule.IsDeleted && rule.IsEnabled &&

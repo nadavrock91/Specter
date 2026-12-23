@@ -939,6 +939,7 @@ public static class AppStrings
         AppToolbarConfiguration.ArchivedCode => ArchivedClients,
         AppToolbarConfiguration.LookoutsCode => LookoutsButton,
         AppToolbarConfiguration.StatsCode => StatsTitle,
+        AppToolbarConfiguration.CallsCode => CallsTitle,
         AppToolbarConfiguration.SalesCode => SalesTitle,
         AppToolbarConfiguration.SalesGameCode => SalesGameTitle,
         AppToolbarConfiguration.SettingsCode => SettingsButton,
@@ -977,6 +978,44 @@ public static class AppStrings
     public static string KeepSettingsReachable => Language == AppLanguage.English ? "Settings must remain visible on Home or in the toolbar." : "ההגדרות חייבות להישאר גלויות בדף הבית או בסרגל הכלים.";
     public static string KeepLogoutReachable => Language == AppLanguage.English ? "Logout must remain visible on Home or in the toolbar." : "ההתנתקות חייבת להישאר גלויה בדף הבית או בסרגל הכלים.";
     public static string StatsTitle      => Language == AppLanguage.English ? "Stats"             : "סטטיסטיקות";
+    public static string CallsTitle => Language == AppLanguage.English ? "Calls" : "שיחות";
+    public static string CallsSelectedDay(bool today) => Language == AppLanguage.English
+        ? today ? "Calls today" : "Calls on selected day"
+        : today ? "שיחות היום" : "שיחות ביום שנבחר";
+    public static string CallsPreviousDay => AppLayout.PreviousSymbol;
+    public static string CallsNextDay => AppLayout.NextSymbol;
+    public static string CallsDayBreakdown => Language == AppLanguage.English
+        ? "Calls by category" : "שיחות לפי קטגוריה";
+    public static string CallsRecentDays => Language == AppLanguage.English
+        ? "Last 14 days" : "14 הימים האחרונים";
+    public static string CallsCategoryBreakdown => Language == AppLanguage.English
+        ? "Category breakdown" : "פירוט לפי קטגוריה";
+    public static string CallsThisWeek => Language == AppLanguage.English ? "This week" : "השבוע";
+    public static string CallsThisMonth => Language == AppLanguage.English ? "This month" : "החודש";
+    public static string CallsLastThirtyDays => Language == AppLanguage.English
+        ? "Last 30 days" : "30 הימים האחרונים";
+    public static string CallsAllTime => Language == AppLanguage.English ? "All time" : "כל הזמן";
+    public static string CallsUnassigned => Language == AppLanguage.English ? "Unassigned" : "לא משויך";
+    public static string CallsNoDayCalls => Language == AppLanguage.English
+        ? "No calls on this day" : "אין שיחות ביום הזה";
+    public static string CallsNoPeriodData => Language == AppLanguage.English
+        ? "No calls or decided outcomes in this period" : "אין שיחות או תוצאות שהוכרעו בתקופה הזאת";
+    public static string CallsNoRate => "—";
+    public static string CallsPercent(double value) => AppLayout.FixedText($"{value:0}%");
+    public static string CallsDecimal(double value) => AppLayout.FixedText($"{value:0.#}");
+    public static string CallsDayCategory(string category, int count, int percent) =>
+        $"{category} · {AppLayout.FixedText(count)} · {AppLayout.FixedText($"{percent}%")}";
+    public static string CallsTrendDay(DateTime day, int count) =>
+        Language == AppLanguage.English
+            ? $"{AppLayout.FixedText(day.ToString("dd/MM"))} · {AppLayout.FixedText(count)} calls"
+            : $"{AppLayout.FixedText(day.ToString("dd/MM"))} · {AppLayout.FixedText(count)} שיחות";
+    public static string CallsPeriodMetrics(int calls, int sold, string closing,
+        int decided, string perHundred) => Language == AppLanguage.English
+            ? $"Calls {AppLayout.FixedText(calls)} · Sold {AppLayout.FixedText(sold)} · Closing {closing} ({AppLayout.FixedText(sold)}/{AppLayout.FixedText(decided)}) · Sales per 100 calls {perHundred}"
+            : $"שיחות {AppLayout.FixedText(calls)} · נמכרו {AppLayout.FixedText(sold)} · אחוז סגירה {closing} ({AppLayout.FixedText(sold)}/{AppLayout.FixedText(decided)}) · מכירות ל־100 שיחות {perHundred}";
+    public static string CallsAttributionNote => Language == AppLanguage.English
+        ? "New linked calls use the lead's category at call time; older calls use its current category when available. Calls without a lead are Unassigned. Archive outcomes use the lead's current category."
+        : "שיחות חדשות שמקושרות לליד משתמשות בקטגוריה בזמן השיחה; שיחות ישנות משתמשות בקטגוריה הנוכחית. שיחות ללא ליד אינן משויכות. תוצאות ארכיון משתמשות בקטגוריה הנוכחית של הליד.";
     public static string Today           => Language == AppLanguage.English ? "Today"             : "היום";
     public static string OneDay          => AppLayout.FixedText(Language == AppLanguage.English ? "1d" : "1י");
     public static string TwoToThreeDays  => AppLayout.FixedText(Language == AppLanguage.English ? "2-3d" : "2-3י");

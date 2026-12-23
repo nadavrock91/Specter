@@ -20,6 +20,7 @@ public enum AppToolbarDestination
     Archived,
     Lookouts,
     Stats,
+    Calls,
     Sales,
     SalesGame,
     Settings,
@@ -69,6 +70,7 @@ public static class AppToolbarConfiguration
     public const string ArchivedCode = "archived";
     public const string LookoutsCode = "lookouts";
     public const string StatsCode = "stats";
+    public const string CallsCode = "calls";
     public const string SalesCode = "sales";
     public const string SalesGameCode = "sales_game";
     public const string SettingsCode = "settings";
@@ -98,6 +100,7 @@ public static class AppToolbarConfiguration
         new(ArchivedCode, AppToolbarDestination.Archived, AppDestinationAction.Navigate, false, true, 2, "#424242"),
         new(LookoutsCode, AppToolbarDestination.Lookouts, AppDestinationAction.Navigate, false, true, 4),
         new(StatsCode, AppToolbarDestination.Stats, AppDestinationAction.Navigate, false, true, 5),
+        new(CallsCode, AppToolbarDestination.Calls, AppDestinationAction.Navigate, false, true, 16),
         new(SalesCode, AppToolbarDestination.Sales, AppDestinationAction.Navigate, true, true, 14),
         new(SalesGameCode, AppToolbarDestination.SalesGame, AppDestinationAction.Navigate, false, true, 15),
         new(SettingsCode, AppToolbarDestination.Settings, AppDestinationAction.Navigate, false, true, 9, "#424242"),

@@ -262,6 +262,10 @@ public class ClientDatabaseService
                         conn.Execute("ALTER TABLE stat_occurrences ADD COLUMN SourceKind TEXT NOT NULL DEFAULT ''");
                     if (!occurrenceColumns.Any(c => c.Name == nameof(StatOccurrence.SourceId)))
                         conn.Execute("ALTER TABLE stat_occurrences ADD COLUMN SourceId INTEGER");
+                    if (!occurrenceColumns.Any(c => c.Name == nameof(StatOccurrence.CallCategoryId)))
+                        conn.Execute("ALTER TABLE stat_occurrences ADD COLUMN CallCategoryId INTEGER");
+                    if (!occurrenceColumns.Any(c => c.Name == nameof(StatOccurrence.CallCategoryName)))
+                        conn.Execute("ALTER TABLE stat_occurrences ADD COLUMN CallCategoryName TEXT");
                 }
                 conn.CreateTable<StatOccurrence>();
                 conn.Execute("CREATE TABLE IF NOT EXISTS reward_stat_backfill_state (Id INTEGER PRIMARY KEY, CompletedAt TEXT NOT NULL)");

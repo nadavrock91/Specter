@@ -95,6 +95,9 @@ public class StatOccurrence
     public string Username { get; set; } = "";
     public string StatCode { get; set; } = "";
     public int? ClientId { get; set; }
+    // Null means a call recorded before category snapshots existed; zero means no category.
+    public int? CallCategoryId { get; set; }
+    public string? CallCategoryName { get; set; }
     public DateTime? OccurredAt { get; set; }
     public string LocalDate { get; set; } = "";
     public int? LegacyPointEventId { get; set; }
