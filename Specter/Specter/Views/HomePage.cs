@@ -228,6 +228,12 @@ public class HomePage : LocalizedContentPage
             }
         };
 
+        var buttonSections = new VerticalStackLayout
+        {
+            Spacing = 0,
+            Children = { _quickAccessSection, _homeButtons }
+        };
+
         Content = new ScrollView
         {
             Orientation = ScrollOrientation.Vertical,
@@ -238,14 +244,13 @@ public class HomePage : LocalizedContentPage
                 VerticalOptions = LayoutOptions.Center,
                 Children =
                 {
-                    _quickAccessSection,
-                    _focusPanel,
                     _mustCallPanel,
+                    _focusPanel,
                     pointsSection,
                     _welcomeLabel,
                     _reviewAutoArchiveButton,
-                    _homeButtons,
-                    queueSection
+                    queueSection,
+                    buttonSections
                 }
             }
         };
@@ -286,7 +291,8 @@ public class HomePage : LocalizedContentPage
                     _homeButtons.Children.Add(new Label { Text = range,
                         TextColor = Color.FromArgb("#90CAF9"), FontSize = 13,
                         FontAttributes = FontAttributes.Bold,
-                        Margin = new Thickness(2, 8, 0, 2) });
+                        Margin = new Thickness(2,
+                            previousRange == null && favorites.Count > 0 ? 0 : 8, 0, 2) });
                     previousRange = range;
                 }
             }
