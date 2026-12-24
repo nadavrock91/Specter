@@ -45,15 +45,9 @@ public class HomePage : LocalizedContentPage
         LeadAgingBucket.FourToSixDays,
         LeadAgingBucket.SevenOrMoreDays
     ];
-    private readonly Label _queueHeading;
-    private readonly VerticalStackLayout _queueList;
-    private readonly Button _openQueueButton;
     private readonly Button _reviewAutoArchiveButton;
     private int _autoArchiveDueCount;
     private bool _isOpeningAutoArchiveReview;
-    private List<Client> _dueClients = new();
-    private bool _isQueueActionRunning;
-    private bool _isOpeningQueue;
     private bool _isPointsActionRunning;
     private bool _isListeningForPoints;
     private PointsDashboard? _pointsDashboard;
@@ -145,22 +139,6 @@ public class HomePage : LocalizedContentPage
         _openPointsButton.Clicked += async (_, _) => await DiagnosticNavigation.PushAsync(Navigation,
             new PointsPage(_clientDb, _points, _authService.CurrentUsername ?? ""));
 
-        _queueHeading = new Label
-        {
-            FontSize = 22,
-            FontAttributes = FontAttributes.Bold,
-            TextColor = Colors.White
-        };
-        _queueList = new VerticalStackLayout { Spacing = 8 };
-        _openQueueButton = new Button
-        {
-            BackgroundColor = Color.FromArgb("#1565C0"),
-            TextColor = Colors.White,
-            CornerRadius = 6,
-            HeightRequest = 36,
-            HorizontalOptions = LayoutOptions.Start
-        };
-        _openQueueButton.Clicked += async (_, _) => await OpenQueueAsync();
         _reviewAutoArchiveButton = new Button
         {
             BackgroundColor = Color.FromArgb("#6D4C41"),
@@ -215,17 +193,6 @@ public class HomePage : LocalizedContentPage
             compactAgingRow.Add(tile, index, 0);
         }
 
-        var queueSection = new VerticalStackLayout
-        {
-            Spacing = 10,
-            Children =
-            {
-                _queueHeading,
-                _queueList,
-                _openQueueButton
-            }
-        };
-
         var pointsSection = new Frame
         {
             BackgroundColor = Color.FromArgb("#24243A"),
@@ -278,7 +245,6 @@ public class HomePage : LocalizedContentPage
                     pointsSection,
                     _welcomeLabel,
                     _reviewAutoArchiveButton,
-                    queueSection,
                     buttonSections
                 }
             }
@@ -391,7 +357,6 @@ public class HomePage : LocalizedContentPage
         _focusItems = await new SalesGameService(_clientDb, username).GetFocusAsync();
         RenderFocusPanel();
         RenderMustCallPanel();
-        _dueClients = await _clientDb.GetDueClientsAsync(username);
         _autoArchiveDueCount = (await _clientDb.GetAutoArchiveDueLeadsAsync(username)).Count;
         UpdateAutoArchiveReviewButton();
         var counts = Enum.GetValues<LeadAgingBucket>()
@@ -400,7 +365,6 @@ public class HomePage : LocalizedContentPage
             counts[ClientDatabaseService.GetLeadAging(c).Bucket]++;
         for (int index = 0; index < AgingBuckets.Length; index++)
             _compactLeadCounts[index].Text = counts[AgingBuckets[index]].ToString();
-        RenderTodayQueue();
         await RefreshPointsAsync();
     }
 
@@ -445,42 +409,6 @@ public class HomePage : LocalizedContentPage
         {
             _quickCallButton.IsEnabled = true;
             _isPointsActionRunning = false;
-        }
-    }
-
-    private void RenderTodayQueue()
-    {
-        _queueList.Children.Clear();
-        if (_dueClients.Count == 0)
-        {
-            _queueHeading.IsVisible = false;
-            _openQueueButton.IsVisible = false;
-            _queueList.Children.Add(new Label
-            {
-                Text = AppStrings.NothingDueToday,
-                TextColor = Color.FromArgb("#AAAAAA")
-            });
-            return;
-        }
-
-        _queueHeading.IsVisible = true;
-        _queueHeading.Text = AppStrings.TodaysQueueCount(_dueClients.Count);
-        _openQueueButton.IsVisible = true;
-        _openQueueButton.Text = AppStrings.OpenQueue(_dueClients.Count);
-        foreach (var client in _dueClients.Take(3))
-        {
-            _queueList.Children.Add(new TodayQueueRow(
-                client,
-                () => RunQueueActionAsync(async () =>
-                {
-                    await _clientDb.LogCallAttemptAsync(client.Id, client.Username);
-                    return true;
-                }),
-                () => RunQueueActionAsync(
-                    () => PostponeFlow.RunAsync(this, _clientDb, client)),
-                () => RunQueueActionAsync(
-                    () => ArchiveFlow.RunAsync(this, _clientDb, client)),
-                RefreshHomeDataAsync));
         }
     }
 
@@ -547,23 +475,6 @@ public class HomePage : LocalizedContentPage
         }
     }
 
-    private async Task OpenQueueAsync()
-    {
-        if (_isOpeningQueue) return;
-        _isOpeningQueue = true;
-        _openQueueButton.IsEnabled = false;
-        try
-        {
-            await DiagnosticNavigation.PushAsync(Navigation, new TodayQueuePage(
-                _clientDb, _authService.CurrentUsername ?? ""));
-        }
-        finally
-        {
-            _openQueueButton.IsEnabled = true;
-            _isOpeningQueue = false;
-        }
-    }
-
     private async Task OpenAutoArchiveReviewAsync()
     {
         if (_isOpeningAutoArchiveReview) return;
@@ -587,21 +498,6 @@ public class HomePage : LocalizedContentPage
         _reviewAutoArchiveButton.Text = AppStrings.ReviewAutoArchiveCount(_autoArchiveDueCount);
     }
 
-    private async Task RunQueueActionAsync(Func<Task<bool>> action)
-    {
-        if (_isQueueActionRunning) return;
-        _isQueueActionRunning = true;
-        try
-        {
-            if (await action())
-                await RefreshHomeDataAsync();
-        }
-        finally
-        {
-            _isQueueActionRunning = false;
-        }
-    }
-
     protected override void ApplyLocalizedStrings()
     {
         Title = AppStrings.HomeTitle;
@@ -611,14 +507,12 @@ public class HomePage : LocalizedContentPage
         for (int index = 0; index < AgingBuckets.Length; index++)
             _compactLeadCaptions[index].Text = AppStrings.LeadAgingBucketTitle(AgingBuckets[index]);
         RenderPoints();
-        RenderTodayQueue();
         RenderMustCallPanel();
         RenderFocusPanel();
     }
 
     protected override async Task RefreshPrivacyContentAsync()
     {
-        RenderTodayQueue();
         RenderMustCallPanel();
         await ReloadHomeButtonsAsync();
     }

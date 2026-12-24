@@ -862,12 +862,6 @@ public static class AppStrings
         : $"לחשב מחדש את כל האירועים לפי גרסה {AppLayout.FixedText(version)}? הסך ישתנה מ-{AppLayout.FixedText(before)} ל-{AppLayout.FixedText(after)}.";
     public static string TodaysQueue => Language == AppLanguage.English ? "Today's queue" : "התור של היום";
     public static string QueueToolbarLabel => Language == AppLanguage.English ? "Queue" : "תור";
-    public static string TodaysQueueCount(int count) => Language == AppLanguage.English
-        ? $"Today's queue: {count} leads"
-        : $"התור של היום: {count} לידים";
-    public static string OpenQueue(int count) => Language == AppLanguage.English
-        ? $"Open queue ({count})"
-        : $"פתח תור ({count})";
     public static string NothingDueToday => Language == AppLanguage.English ? "Nothing due today." : "אין משימות להיום.";
     public static string LogCall => Language == AppLanguage.English ? "Log call" : "רישום שיחה";
     public static string ClosingChancePercent(int chance) => Language == AppLanguage.English
