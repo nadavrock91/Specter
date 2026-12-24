@@ -16,6 +16,8 @@ public sealed class SalesPage : LocalizedContentPage
     private readonly Button _previous = Button("#424242");
     private readonly Button _next = Button("#424242");
     private readonly Button _today = Button("#424242");
+    private readonly Entry _search = new();
+    private readonly Button _clearSearch = new();
     private readonly Button _connectedTab = Button("#1565C0");
     private readonly Button _pendingTab = Button("#424242");
     private readonly Button _add = Button("#1565C0");
@@ -28,6 +30,7 @@ public sealed class SalesPage : LocalizedContentPage
     private bool _pending;
     private int _selectedTypeId;
     private bool _loaded;
+    private int _reloadVersion;
 
     public SalesPage(ClientDatabaseService db, string username)
     {
@@ -39,6 +42,28 @@ public sealed class SalesPage : LocalizedContentPage
             Orientation = ScrollOrientation.Horizontal,
             HeightRequest = 44,
             Content = _typeTabs
+        };
+        _search.Style = (Style)Application.Current!.Resources["DarkSearchEntryStyle"];
+        _search.HorizontalOptions = LayoutOptions.Fill;
+        _search.TextChanged += async (_, _) =>
+        {
+            _clearSearch.IsVisible = !string.IsNullOrEmpty(_search.Text);
+            await ReloadAsync();
+        };
+        _clearSearch.Style = (Style)Application.Current.Resources["DarkSearchClearStyle"];
+        _clearSearch.IsVisible = false;
+        _clearSearch.Clicked += (_, _) => _search.Text = string.Empty;
+        var searchRow = new Grid { ColumnDefinitions =
+        {
+            new ColumnDefinition(GridLength.Star),
+            new ColumnDefinition(GridLength.Auto)
+        } };
+        searchRow.Add(_search, 0, 0);
+        searchRow.Add(_clearSearch, 1, 0);
+        var searchFrame = new Frame
+        {
+            Style = (Style)Application.Current.Resources["DarkSearchFrameStyle"],
+            Content = searchRow
         };
         BackgroundColor = Color.FromArgb("#1A1A2E");
         _previous.Clicked += async (_, _) => { _month = _month.AddMonths(-1); await ReloadAsync(); };
@@ -76,7 +101,7 @@ public sealed class SalesPage : LocalizedContentPage
                         _today
                     } }
                 } },
-                tabs,
+                searchFrame, tabs,
                 _add, _typeTabScroll, _rows, _breakdownHeading, _breakdown
             }
         } };
@@ -109,15 +134,26 @@ public sealed class SalesPage : LocalizedContentPage
 
     private async Task ReloadAsync()
     {
+        int version = ++_reloadVersion;
+        string query = _search.Text?.Trim() ?? "";
+        bool searching = query.Length > 0;
         var all = await _sales.GetMonthAsync(_username, null);
-        var connected = all.Where(x => x.Sale.StatusCode == SaleStatusValues.Connected &&
-            x.Sale.ConnectedDate.HasValue && x.Sale.ConnectedDate.Value.Year == _month.Year &&
+        var saleTypes = await _sales.GetTypesAsync(_username);
+        var saleConducts = await _sales.GetConductsAsync(_username);
+        if (version != _reloadVersion) return;
+        var typeNames = saleTypes.ToDictionary(x => x.Id, x => x.Name);
+        var conductNames = saleConducts.ToDictionary(x => x.Id, x => x.Name);
+        var matched = searching
+            ? all.Where(x => MatchesSearch(x, query, typeNames, conductNames)).ToList()
+            : all;
+        var monthlyConnected = all.Where(x => IsConnected(x.Sale) &&
+            x.Sale.ConnectedDate!.Value.Year == _month.Year &&
             x.Sale.ConnectedDate.Value.Month == _month.Month)
             .OrderByDescending(x => x.Sale.ConnectedDate).ThenByDescending(x => x.Sale.Id).ToList();
-        var pending = all.Where(x => x.Sale.StatusCode != SaleStatusValues.Connected ||
-            !x.Sale.ConnectedDate.HasValue)
+        var connected = (searching ? matched : monthlyConnected).Where(x => IsConnected(x.Sale))
+            .OrderByDescending(x => x.Sale.ConnectedDate).ThenByDescending(x => x.Sale.Id).ToList();
+        var pending = matched.Where(x => !IsConnected(x.Sale))
             .OrderBy(x => x.Sale.Date).ThenBy(x => x.Sale.Id).ToList();
-        var saleTypes = await _sales.GetTypesAsync(_username);
         bool hasNoType = all.Any(x => x.TypeIds.Count == 0);
         if ((_selectedTypeId > 0 && saleTypes.All(x => x.Id != _selectedTypeId)) ||
             (_selectedTypeId == -1 && !hasNoType)) _selectedTypeId = 0;
@@ -140,8 +176,14 @@ public sealed class SalesPage : LocalizedContentPage
             await ReloadAsync();
         };
         _typeTabs.Children.Add(addType);
-        _count.Text = AppLayout.FixedText(connected.Count);
-        _monthLabel.Text = AppLayout.FixedText(_month.ToString("MM/yyyy"));
+        _count.Text = AppLayout.FixedText(monthlyConnected.Count);
+        _monthLabel.Text = searching ? AppStrings.SalesAllMonths
+            : AppLayout.FixedText(_month.ToString("MM/yyyy"));
+        _previous.IsEnabled = !searching;
+        _next.IsEnabled = !searching;
+        _today.IsEnabled = !searching;
+        _connectedTab.Text = searching
+            ? AppStrings.ConnectedSalesTabCount(connected.Count) : AppStrings.Connected;
         _pendingTab.Text = AppStrings.NotConnectedYetCount(pending.Count);
         _connectedTab.BackgroundColor = Color.FromArgb(_pending ? "#424242" : "#1565C0");
         _pendingTab.BackgroundColor = Color.FromArgb(_pending ? "#1565C0" : "#424242");
@@ -157,11 +199,15 @@ public sealed class SalesPage : LocalizedContentPage
             var sale = record.Sale;
             string rowText = string.IsNullOrWhiteSpace(sale.Name)
                 ? sale.ClientNumber : sale.Name + "  " + sale.ClientNumber;
+            if (searching)
+                rowText += Environment.NewLine + AppStrings.SaleSearchDates(
+                    sale.Date, _pending ? null : sale.ConnectedDate);
             var open = Button("#2A2A3E");
             open.Text = rowText;
-            open.FontSize = 14;
+            open.FontSize = searching ? 12 : 14;
             open.HorizontalOptions = LayoutOptions.FillAndExpand;
-            open.LineBreakMode = LineBreakMode.TailTruncation;
+            open.LineBreakMode = searching ? LineBreakMode.WordWrap : LineBreakMode.TailTruncation;
+            if (searching) open.MinimumHeightRequest = 58;
             open.Clicked += async (_, _) =>
                 await DiagnosticNavigation.PushAsync(Navigation,
                     new SaleDetailPage(_db, _username, sale.Id));
@@ -174,7 +220,8 @@ public sealed class SalesPage : LocalizedContentPage
                 mark.Clicked += async (_, _) =>
                 {
                     await _sales.SetConnectedAsync(_username, sale.Id, DateTime.Today);
-                    _month = new(DateTime.Today.Year, DateTime.Today.Month, 1);
+                    if (!searching)
+                        _month = new(DateTime.Today.Year, DateTime.Today.Month, 1);
                     _pending = false;
                     await ReloadAsync();
                 };
@@ -182,20 +229,30 @@ public sealed class SalesPage : LocalizedContentPage
             }
             _rows.Children.Add(row);
         }
-        _breakdownHeading.IsVisible = !_pending;
-        _breakdown.IsVisible = !_pending;
-        if (!_pending)
+        _breakdownHeading.IsVisible = !_pending && !searching;
+        _breakdown.IsVisible = !_pending && !searching;
+        if (!_pending && !searching)
         {
-            var types = saleTypes.ToDictionary(x => x.Id, x => x.Name);
-            var conducts = (await _sales.GetConductsAsync(_username)).ToDictionary(x => x.Id, x => x.Name);
-            var typeCounts = connected.SelectMany(x => x.TypeIds).GroupBy(x => x)
-                .Where(x => types.ContainsKey(x.Key)).Select(x => types[x.Key] + ": " + x.Count());
-            var conductCounts = connected.SelectMany(x => x.ConductIds).GroupBy(x => x)
-                .Where(x => conducts.ContainsKey(x.Key)).Select(x => conducts[x.Key] + ": " + x.Count());
+            var typeCounts = monthlyConnected.SelectMany(x => x.TypeIds).GroupBy(x => x)
+                .Where(x => typeNames.ContainsKey(x.Key)).Select(x => typeNames[x.Key] + ": " + x.Count());
+            var conductCounts = monthlyConnected.SelectMany(x => x.ConductIds).GroupBy(x => x)
+                .Where(x => conductNames.ContainsKey(x.Key)).Select(x => conductNames[x.Key] + ": " + x.Count());
             _breakdown.Text = AppStrings.SaleTypesHeading + ": " + string.Join(", ", typeCounts) +
                 Environment.NewLine + AppStrings.ConductsHeading + ": " + string.Join(", ", conductCounts);
         }
     }
+
+    private static bool IsConnected(Sale sale) =>
+        sale.StatusCode == SaleStatusValues.Connected && sale.ConnectedDate.HasValue;
+
+    private static bool MatchesSearch(SaleRecord record, string query,
+        IReadOnlyDictionary<int, string> typeNames, IReadOnlyDictionary<int, string> conductNames) =>
+        record.Sale.Name.Contains(query, StringComparison.OrdinalIgnoreCase) ||
+        record.Sale.ClientNumber.Contains(query, StringComparison.OrdinalIgnoreCase) ||
+        record.TypeIds.Any(id => typeNames.TryGetValue(id, out var name) &&
+            name.Contains(query, StringComparison.OrdinalIgnoreCase)) ||
+        record.ConductIds.Any(id => conductNames.TryGetValue(id, out var name) &&
+            name.Contains(query, StringComparison.OrdinalIgnoreCase));
 
     private void AddTypeTab(int id, string text)
     {
@@ -215,6 +272,9 @@ public sealed class SalesPage : LocalizedContentPage
         _today.Text = AppStrings.CurrentMonth;
         _connectedTab.Text = AppStrings.Connected;
         _add.Text = AppStrings.AddSale;
+        _search.Placeholder = AppStrings.SalesSearchPlaceholder;
+        _clearSearch.Text = AppStrings.SalesSearchClearGlyph;
+        SemanticProperties.SetDescription(_clearSearch, AppStrings.SalesSearchClear);
         _breakdownHeading.Text = AppStrings.MonthBreakdown;
         if (_loaded) _ = ReloadAsync();
     }

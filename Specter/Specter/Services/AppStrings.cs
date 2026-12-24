@@ -1437,8 +1437,26 @@ public static class AppStrings
     public static string ConnectedQuick => Language == AppLanguage.English ? "Connected ✓" : "נוצר קשר ✓";
     public static string ConnectedSales => Language == AppLanguage.English
         ? "Sales connected" : "מכירות שנוצר איתן קשר";
+    public static string ConnectedSalesTabCount(int count) => Language == AppLanguage.English
+        ? $"Connected ({AppLayout.FixedText(count)})"
+        : $"נוצר קשר ({AppLayout.FixedText(count)})";
     public static string NotConnectedYetCount(int count) => Language == AppLanguage.English
         ? $"Not connected yet ({count})" : $"עדיין לא נוצר קשר ({count})";
+    public static string SalesSearchPlaceholder => Language == AppLanguage.English
+        ? "Search name, client number, sale type or conduct"
+        : "חיפוש שם, מספר לקוח, סוג מכירה או פעולה";
+    public static string SalesSearchClear => Language == AppLanguage.English
+        ? "Clear sales search" : "נקה חיפוש מכירות";
+    public static string SalesSearchClearGlyph => "✕";
+    public static string SalesAllMonths => Language == AppLanguage.English
+        ? "All months" : "כל החודשים";
+    public static string SaleSearchDates(DateTime saleDate, DateTime? connectedDate)
+    {
+        string date = AppLayout.FixedText(saleDate.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture));
+        if (!connectedDate.HasValue) return $"{SaleDate}: {date}";
+        string connected = AppLayout.FixedText(connectedDate.Value.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture));
+        return $"{SaleDate}: {date} · {ConnectedDate}: {connected}";
+    }
     public static string MonthBreakdown => Language == AppLanguage.English
         ? "Month breakdown" : "פירוט החודש";
     public static string NoSaleType => Language == AppLanguage.English ? "No type" : "ללא סוג";
