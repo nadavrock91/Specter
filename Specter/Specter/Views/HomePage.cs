@@ -17,10 +17,13 @@ public class HomePage : LocalizedContentPage
     private readonly VerticalStackLayout _mustCallPanel;
     private readonly VerticalStackLayout _focusPanel = new() { Spacing = 6 };
     private List<SalesGameFocus> _focusItems = [];
-    private readonly Label _mustCallHeading;
+    private readonly Button _mustCallHeading;
     private readonly VerticalStackLayout _mustCallList;
     private readonly Button _openMustCallButton;
     private List<Client> _mustCallClients = new();
+    private bool _mustCallExpanded;
+    private string MustCallExpandedPreferenceKey =>
+        $"home_must_call_expanded_{_authService.CurrentUsername ?? ""}";
     private bool _isListeningForDestinations;
     private bool _isHomeActionRunning;
     private int _homeButtonsReloadVersion;
@@ -70,15 +73,42 @@ public class HomePage : LocalizedContentPage
         _homeButtons = new VerticalStackLayout { Spacing = 0 };
         _quickAccessSection = new VerticalStackLayout { Spacing = 2, IsVisible = false };
         _quickAccess = new HomeQuickAccessService(_clientDb);
-        _mustCallHeading = new Label { TextColor = Colors.White, FontSize = 22,
-            FontAttributes = FontAttributes.Bold };
-        _mustCallList = new VerticalStackLayout { Spacing = 8 };
-        _openMustCallButton = new Button { BackgroundColor = Color.FromArgb("#8A6D00"),
-            TextColor = Colors.White, HorizontalOptions = LayoutOptions.Start };
+        _mustCallHeading = new Button
+        {
+            BackgroundColor = Colors.Transparent, TextColor = Colors.White,
+            FontSize = 13, FontAttributes = FontAttributes.Bold,
+            Padding = new Thickness(0), HeightRequest = 34,
+            MinimumHeightRequest = 0, MinimumWidthRequest = 0,
+            HorizontalOptions = LayoutOptions.Fill
+        };
+        _mustCallHeading.Clicked += (_, _) =>
+        {
+            _mustCallExpanded = !_mustCallExpanded;
+            Preferences.Set(MustCallExpandedPreferenceKey, _mustCallExpanded);
+            RenderMustCallPanel();
+        };
+        _mustCallList = new VerticalStackLayout { Spacing = 4, IsVisible = false };
+        _openMustCallButton = new Button
+        {
+            BackgroundColor = Colors.Transparent, TextColor = Color.FromArgb("#90CAF9"),
+            FontSize = 11, FontAttributes = FontAttributes.Bold,
+            Padding = new Thickness(4, 0), HeightRequest = 32,
+            MinimumHeightRequest = 0, MinimumWidthRequest = 0,
+            HorizontalOptions = LayoutOptions.End
+        };
+        SemanticProperties.SetDescription(_openMustCallButton, AppStrings.OpenMustCall);
         _openMustCallButton.Clicked += async (_, _) => await _navigation.NavigateAsync(
             this, AppToolbarDestination.MustCall);
-        _mustCallPanel = new VerticalStackLayout { Spacing = 8,
-            Children = { _mustCallHeading, _mustCallList, _openMustCallButton } };
+        var mustCallHeader = new Grid { ColumnSpacing = 4,
+            ColumnDefinitions =
+            {
+                new ColumnDefinition(GridLength.Star),
+                new ColumnDefinition(GridLength.Auto)
+            } };
+        mustCallHeader.Add(_mustCallHeading, 0, 0);
+        mustCallHeader.Add(_openMustCallButton, 1, 0);
+        _mustCallPanel = new VerticalStackLayout { Spacing = 4, IsVisible = false,
+            Children = { mustCallHeader, _mustCallList } };
 
         _todayPointsLabel = new Label
         {
@@ -239,9 +269,9 @@ public class HomePage : LocalizedContentPage
             Orientation = ScrollOrientation.Vertical,
             Content = new VerticalStackLayout
             {
-                Padding = new Thickness(30),
+                Padding = new Thickness(30, 0, 30, 30),
                 Spacing = 20,
-                VerticalOptions = LayoutOptions.Center,
+                VerticalOptions = LayoutOptions.Start,
                 Children =
                 {
                     _mustCallPanel,
@@ -457,11 +487,19 @@ public class HomePage : LocalizedContentPage
 
     private void RenderMustCallPanel()
     {
-        _mustCallPanel.IsVisible = _mustCallClients.Count > 0;
-        _mustCallHeading.Text = AppStrings.MustCallCount(_mustCallClients.Count);
-        _openMustCallButton.Text = AppStrings.OpenMustCall;
+        var today = DateTime.Today;
+        var due = _mustCallClients.Where(c => c.ScheduledDate?.Date <= today).ToList();
+        int overdue = due.Count(c => c.ScheduledDate?.Date < today);
+        _mustCallPanel.IsVisible = due.Count > 0;
+        _mustCallHeading.Text = (_mustCallExpanded
+            ? AppStrings.MustCallCollapseArrow : AppStrings.MustCallExpandArrow) + " " +
+            AppStrings.MustCallHomeSummary(due.Count, overdue, due.Count - overdue);
+        _mustCallList.IsVisible = _mustCallExpanded && due.Count > 0;
+        _openMustCallButton.Text = AppStrings.OpenMustCallShort;
+        SemanticProperties.SetDescription(_openMustCallButton, AppStrings.OpenMustCall);
         _mustCallList.Children.Clear();
-        foreach (var client in _mustCallClients.Where(c => c.ScheduledDate?.Date <= DateTime.Today))
+        if (!_mustCallExpanded) return;
+        foreach (var client in due)
         {
             var log = new Button { Text = AppStrings.LogCall };
             log.Clicked += async (_, _) =>
@@ -479,7 +517,8 @@ public class HomePage : LocalizedContentPage
             {
                 if (await ArchiveFlow.RunAsync(this, _clientDb, client)) await RefreshHomeDataAsync();
             };
-            _mustCallList.Children.Add(new LeadBoardCard(client, [log, postpone, archive], RefreshHomeDataAsync));
+            _mustCallList.Children.Add(new LeadBoardCard(client, [log, postpone, archive],
+                RefreshHomeDataAsync, compact: true));
         }
     }
 
@@ -578,6 +617,7 @@ public class HomePage : LocalizedContentPage
     protected override async Task RefreshPrivacyContentAsync()
     {
         RenderTodayQueue();
+        RenderMustCallPanel();
         await ReloadHomeButtonsAsync();
     }
 
@@ -602,6 +642,7 @@ public class HomePage : LocalizedContentPage
             _points.PointsChanged += HandlePointsChanged;
             _isListeningForPoints = true;
         }
+        _mustCallExpanded = Preferences.Get(MustCallExpandedPreferenceKey, false);
         await _clientDb.ExpireOverdueLeadsAsync(
             _authService.CurrentUsername ?? "");
         await _backup.AutoBackupAsync("login");

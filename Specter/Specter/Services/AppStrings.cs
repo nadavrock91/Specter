@@ -1382,7 +1382,14 @@ public static class AppStrings
     public static string MustCallEmpty => Language == AppLanguage.English ? "No must-call leads" : "אין לידים שחובה להתקשר אליהם";
     public static string MustCallCount(int count) => Language == AppLanguage.English
         ? $"Must call ({count})" : $"חובה להתקשר ({count})";
+    public static string MustCallExpandArrow => "▸";
+    public static string MustCallCollapseArrow => "▾";
+    public static string MustCallHomeSummary(int count, int overdue, int dueToday) =>
+        Language == AppLanguage.English
+            ? $"Must call ({count}) · {overdue} overdue · {dueToday} today"
+            : $"חובה להתקשר ({count}) · {overdue} באיחור · {dueToday} היום";
     public static string OpenMustCall => Language == AppLanguage.English ? "Open Must call" : "פתח חובה להתקשר";
+    public static string OpenMustCallShort => Language == AppLanguage.English ? "Open" : "פתח";
     public static string AutoArchivePausedMustCall => Language == AppLanguage.English
         ? "Auto-archive paused: must call" : "הארכוב האוטומטי מושהה: חובה להתקשר";
     public static string ExpiredMustCallWarning(int count) => Language == AppLanguage.English
