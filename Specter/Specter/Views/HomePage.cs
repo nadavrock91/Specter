@@ -14,12 +14,13 @@ public class HomePage : LocalizedContentPage
     private readonly VerticalStackLayout _homeButtons;
     private readonly VerticalStackLayout _quickAccessSection;
     private readonly HomeQuickAccessService _quickAccess;
-    private readonly VerticalStackLayout _mustCallPanel;
+    private readonly Frame _mustCallPanel;
     private readonly VerticalStackLayout _focusPanel = new() { Spacing = 6 };
     private List<SalesGameFocus> _focusItems = [];
-    private readonly Button _mustCallHeading;
+    private readonly Label _mustCallHeading;
     private readonly VerticalStackLayout _mustCallList;
-    private readonly Button _openMustCallButton;
+    private readonly VerticalStackLayout _mustCallRemaining;
+    private readonly Button _showAllMustCallButton;
     private List<Client> _mustCallClients = new();
     private bool _mustCallExpanded;
     private string MustCallExpandedPreferenceKey =>
@@ -73,42 +74,40 @@ public class HomePage : LocalizedContentPage
         _homeButtons = new VerticalStackLayout { Spacing = 0 };
         _quickAccessSection = new VerticalStackLayout { Spacing = 2, IsVisible = false };
         _quickAccess = new HomeQuickAccessService(_clientDb);
-        _mustCallHeading = new Button
+        _mustCallHeading = new Label
         {
-            BackgroundColor = Colors.Transparent, TextColor = Colors.White,
-            FontSize = 13, FontAttributes = FontAttributes.Bold,
-            Padding = new Thickness(0), HeightRequest = 34,
-            MinimumHeightRequest = 0, MinimumWidthRequest = 0,
-            HorizontalOptions = LayoutOptions.Fill
+            TextColor = Colors.White, FontSize = 20,
+            FontAttributes = FontAttributes.Bold
         };
-        _mustCallHeading.Clicked += (_, _) =>
+        _mustCallList = new VerticalStackLayout { Spacing = 8 };
+        _mustCallRemaining = new VerticalStackLayout { Spacing = 8, IsVisible = false };
+        _showAllMustCallButton = new Button
+        {
+            BackgroundColor = Colors.Transparent, TextColor = Color.FromArgb("#90CAF9"),
+            FontSize = 13, FontAttributes = FontAttributes.Bold,
+            Padding = new Thickness(0), HeightRequest = 32,
+            MinimumHeightRequest = 0, MinimumWidthRequest = 0,
+            HorizontalOptions = LayoutOptions.Start
+        };
+        _showAllMustCallButton.Clicked += (_, _) =>
         {
             _mustCallExpanded = !_mustCallExpanded;
             Preferences.Set(MustCallExpandedPreferenceKey, _mustCallExpanded);
             RenderMustCallPanel();
         };
-        _mustCallList = new VerticalStackLayout { Spacing = 4, IsVisible = false };
-        _openMustCallButton = new Button
+        _mustCallPanel = new Frame
         {
-            BackgroundColor = Colors.Transparent, TextColor = Color.FromArgb("#90CAF9"),
-            FontSize = 11, FontAttributes = FontAttributes.Bold,
-            Padding = new Thickness(4, 0), HeightRequest = 32,
-            MinimumHeightRequest = 0, MinimumWidthRequest = 0,
-            HorizontalOptions = LayoutOptions.End
-        };
-        SemanticProperties.SetDescription(_openMustCallButton, AppStrings.OpenMustCall);
-        _openMustCallButton.Clicked += async (_, _) => await _navigation.NavigateAsync(
-            this, AppToolbarDestination.MustCall);
-        var mustCallHeader = new Grid { ColumnSpacing = 4,
-            ColumnDefinitions =
+            BackgroundColor = Color.FromArgb("#24243A"),
+            BorderColor = Color.FromArgb("#424242"),
+            CornerRadius = 10, Padding = new Thickness(14),
+            HasShadow = false, IsVisible = false,
+            Content = new VerticalStackLayout
             {
-                new ColumnDefinition(GridLength.Star),
-                new ColumnDefinition(GridLength.Auto)
-            } };
-        mustCallHeader.Add(_mustCallHeading, 0, 0);
-        mustCallHeader.Add(_openMustCallButton, 1, 0);
-        _mustCallPanel = new VerticalStackLayout { Spacing = 4, IsVisible = false,
-            Children = { mustCallHeader, _mustCallList } };
+                Spacing = 8,
+                Children = { _mustCallHeading, _mustCallList,
+                    _showAllMustCallButton, _mustCallRemaining }
+            }
+        };
 
         _todayPointsLabel = new Label
         {
@@ -489,37 +488,40 @@ public class HomePage : LocalizedContentPage
     {
         var today = DateTime.Today;
         var due = _mustCallClients.Where(c => c.ScheduledDate?.Date <= today).ToList();
-        int overdue = due.Count(c => c.ScheduledDate?.Date < today);
         _mustCallPanel.IsVisible = due.Count > 0;
-        _mustCallHeading.Text = (_mustCallExpanded
-            ? AppStrings.MustCallCollapseArrow : AppStrings.MustCallExpandArrow) + " " +
-            AppStrings.MustCallHomeSummary(due.Count, overdue, due.Count - overdue);
-        _mustCallList.IsVisible = _mustCallExpanded && due.Count > 0;
-        _openMustCallButton.Text = AppStrings.OpenMustCallShort;
-        SemanticProperties.SetDescription(_openMustCallButton, AppStrings.OpenMustCall);
+        _mustCallHeading.Text = AppStrings.MustCallCount(due.Count);
+        _showAllMustCallButton.IsVisible = due.Count > 1;
+        _showAllMustCallButton.Text = _mustCallExpanded
+            ? AppStrings.ShowLessMustCall : AppStrings.ShowAllMustCall(due.Count);
+        _mustCallRemaining.IsVisible = _mustCallExpanded && due.Count > 1;
         _mustCallList.Children.Clear();
-        if (!_mustCallExpanded) return;
-        foreach (var client in due)
+        _mustCallRemaining.Children.Clear();
+        if (due.Count == 0) return;
+        _mustCallList.Children.Add(CreateMustCallCard(due[0]));
+        if (_mustCallExpanded)
+            foreach (var client in due.Skip(1))
+                _mustCallRemaining.Children.Add(CreateMustCallCard(client));
+    }
+
+    private LeadBoardCard CreateMustCallCard(Client client)
+    {
+        var log = new Button { Text = AppStrings.LogCall };
+        log.Clicked += async (_, _) =>
         {
-            var log = new Button { Text = AppStrings.LogCall };
-            log.Clicked += async (_, _) =>
-            {
-                await _clientDb.LogCallAttemptAsync(client.Id, client.Username);
-                await RefreshHomeDataAsync();
-            };
-            var postpone = new Button { Text = AppStrings.Postpone };
-            postpone.Clicked += async (_, _) =>
-            {
-                if (await PostponeFlow.RunAsync(this, _clientDb, client)) await RefreshHomeDataAsync();
-            };
-            var archive = new Button { Text = AppStrings.Archive };
-            archive.Clicked += async (_, _) =>
-            {
-                if (await ArchiveFlow.RunAsync(this, _clientDb, client)) await RefreshHomeDataAsync();
-            };
-            _mustCallList.Children.Add(new LeadBoardCard(client, [log, postpone, archive],
-                RefreshHomeDataAsync, compact: true));
-        }
+            await _clientDb.LogCallAttemptAsync(client.Id, client.Username);
+            await RefreshHomeDataAsync();
+        };
+        var postpone = new Button { Text = AppStrings.Postpone };
+        postpone.Clicked += async (_, _) =>
+        {
+            if (await PostponeFlow.RunAsync(this, _clientDb, client)) await RefreshHomeDataAsync();
+        };
+        var archive = new Button { Text = AppStrings.Archive };
+        archive.Clicked += async (_, _) =>
+        {
+            if (await ArchiveFlow.RunAsync(this, _clientDb, client)) await RefreshHomeDataAsync();
+        };
+        return new LeadBoardCard(client, [log, postpone, archive], RefreshHomeDataAsync);
     }
 
     private void RenderFocusPanel()
