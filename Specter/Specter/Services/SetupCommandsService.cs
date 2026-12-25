@@ -11,6 +11,7 @@ public sealed record SetupCommandPreview(string Text, long ChangeCounter,
     IReadOnlyList<string> Errors)
 {
     public bool IsValid => Errors.Count == 0;
+    public IReadOnlyList<string> Warnings { get; init; } = [];
 }
 
 public sealed record SetupCommandDefinition(string Code, string[] Required,
@@ -34,8 +35,8 @@ public sealed class SetupCommandsService
         new("change_checklist_item_type", ["item", "type"], [], "{\"action\":\"change_checklist_item_type\",\"item\":12,\"type\":\"number\"}"),
         new("move_checklist_item", ["item", "position"], [], "{\"action\":\"move_checklist_item\",\"item\":12,\"position\":1}"),
         new("delete_checklist_item", ["item"], [], "{\"action\":\"delete_checklist_item\",\"item\":12}"),
-        new("add_reward_rule", ["type", "trigger"], ["stat", "numerator", "denominator", "points_per_unit", "percentage", "points_per_percent", "min_percent", "max_percent", "flat_bonus", "target", "target_percent", "goal_points", "checklist", "enabled"], "{\"action\":\"add_reward_rule\",\"type\":\"ratio\",\"numerator\":\"call_attempt\",\"denominator\":{\"checklist_number_item\":\"Actual calls made today\"},\"points_per_percent\":1,\"max_percent\":100,\"trigger\":\"checklist\",\"checklist\":\"end_of_shift\"}"),
-        new("edit_reward_rule", ["rule"], ["type", "trigger", "stat", "numerator", "denominator", "points_per_unit", "percentage", "points_per_percent", "min_percent", "max_percent", "flat_bonus", "target", "target_percent", "goal_points", "checklist", "enabled"], "{\"action\":\"edit_reward_rule\",\"rule\":8,\"points_per_unit\":2}"),
+        new("add_reward_rule", ["type", "trigger"], ["stat", "numerator", "denominator", "points_per_unit", "percentage", "points_per_percent", "min_percent", "max_percent", "flat_bonus", "target", "target_percent", "goal_points", "checklist", "enabled", "purpose"], "{\"action\":\"add_reward_rule\",\"type\":\"per_unit\",\"stat\":\"call_attempt\",\"points_per_unit\":1,\"trigger\":\"live\",\"purpose\":\"Log every call\"}"),
+        new("edit_reward_rule", ["rule"], ["type", "trigger", "stat", "numerator", "denominator", "points_per_unit", "percentage", "points_per_percent", "min_percent", "max_percent", "flat_bonus", "target", "target_percent", "goal_points", "checklist", "enabled", "purpose"], "{\"action\":\"edit_reward_rule\",\"rule\":8,\"purpose\":\"Log every attempt\"}"),
         new("enable_reward_rule", ["rule"], [], "{\"action\":\"enable_reward_rule\",\"rule\":8}"),
         new("disable_reward_rule", ["rule"], [], "{\"action\":\"disable_reward_rule\",\"rule\":8}"),
         new("move_reward_rule", ["rule", "position"], [], "{\"action\":\"move_reward_rule\",\"rule\":8,\"position\":1}"),
@@ -74,12 +75,15 @@ public sealed class SetupCommandsService
         new("set_setting", ["name", "value"], [], "{\"action\":\"set_setting\",\"name\":\"auto_archive_default_days\",\"value\":30}")
     ];
 
+    public static IReadOnlyList<SetupCommandDefinition> RewardRuleActions =>
+        Actions.Where(x => x.Code.EndsWith("_reward_rule", StringComparison.Ordinal)).ToArray();
+
     public SetupCommandsService(ClientDatabaseService database, PointsService points, string username)
     {
         _database = database; _points = points; _username = username;
     }
 
-    public async Task<SetupCommandPreview> PreviewAsync(string text)
+    public async Task<SetupCommandPreview> PreviewAsync(string text, bool flagNonRewardRules = false)
     {
         var changes = new List<string>();
         var deletions = new List<string>();
@@ -88,6 +92,14 @@ public sealed class SetupCommandsService
         long marker = await SyncChangeTracker.ReadAsync(connection);
         if (!TryParse(text, errors, out var actions))
             return new(text, marker, changes, deletions, errors);
+        var warnings = flagNonRewardRules
+            ? actions.Select((action, index) => (action, index))
+                .Where(x => x.action.ValueKind == JsonValueKind.Object &&
+                    x.action.TryGetProperty("action", out var code) && code.ValueKind == JsonValueKind.String &&
+                    !RewardRuleActions.Any(definition => definition.Code == code.GetString()))
+                .Select(x => AppStrings.RewardDiscussionOtherAction(x.index + 1,
+                    x.action.GetProperty("action").GetString() ?? "")).ToArray()
+            : [];
         var state = await LoadAsync(connection);
         for (int index = 0; index < actions.Count; index++)
         {
@@ -107,7 +119,7 @@ public sealed class SetupCommandsService
             changes.Add(AppStrings.CommandChecklistRecomputed(section));
         try { ValidateDestinationReachability(state); }
         catch (Exception exception) { errors.Add(exception.Message); }
-        return new(text, marker, changes, deletions, errors);
+        return new(text, marker, changes, deletions, errors) { Warnings = warnings };
     }
 
     public async Task ApplyAsync(SetupCommandPreview preview, string text)
@@ -170,7 +182,7 @@ public sealed class SetupCommandsService
                     ? $" [{RewardStatCodes.ForChecklistNumber(item.Id)}]" : ""));
         builder.AppendLine("## " + AppStrings.RewardRules);
         foreach (var rule in state.Rules.OrderBy(r => r.SortOrder))
-            builder.AppendLine($"- {rule.Id}: {RuleName(rule, state)} [{rule.TriggerCode}, {rule.ChecklistSection}, {(rule.IsEnabled ? "enabled" : "disabled")}]");
+            builder.AppendLine($"- {rule.Id}: {RuleName(rule, state)} [{rule.TriggerCode}, {rule.ChecklistSection}, {(rule.IsEnabled ? "enabled" : "disabled")}] {AppStrings.RewardPurpose}: {rule.Purpose}");
         builder.AppendLine("## " + AppStrings.ToolbarSettingsHeading);
         foreach (var item in state.Toolbar.OrderBy(i => i.SortOrder))
             builder.AppendLine($"- {item.Id}: {item.DestinationCode}, toolbar={(item.IsVisible ? "visible" : "hidden")} order={item.SortOrder + 1}, home={(item.IsVisibleOnHome ? "visible" : "hidden")} order={item.HomeSortOrder + 1}");
@@ -413,6 +425,7 @@ public sealed class SetupCommandsService
                 }
                 string beforeName = code == "add_reward_rule" ? "" : RuleName(rule, state);
                 bool beforeEnabled = rule.IsEnabled;
+                string beforePurpose = rule.Purpose;
                 if (code is "add_reward_rule" or "edit_reward_rule")
                 {
                     PatchRule(element, state, rule);
@@ -431,6 +444,8 @@ public sealed class SetupCommandsService
                     "enable_reward_rule" or "disable_reward_rule" => AppStrings.CommandValueChange(beforeName, beforeEnabled ? AppStrings.RewardEnabled : AppStrings.RewardDisabled, rule.IsEnabled ? AppStrings.RewardEnabled : AppStrings.RewardDisabled),
                     _ => AppStrings.CommandValueChange(AppStrings.CommandRuleName, beforeName, RuleName(rule, state))
                 });
+                if ((code is "add_reward_rule" or "edit_reward_rule") && beforePurpose != rule.Purpose)
+                    changes.Add(AppStrings.CommandValueChange(AppStrings.RewardPurpose, beforePurpose, rule.Purpose));
                 if (db == null && code == "add_reward_rule") rule.Id = state.NextPreviewId--;
                 if (db != null) { if (code == "add_reward_rule") db.Insert(rule); else db.Update(rule); }
                 if (code == "add_reward_rule") state.Rules.Add(rule);
@@ -835,6 +850,9 @@ public sealed class SetupCommandsService
         if (element.TryGetProperty("target_percent", out var targetPercent)) rule.TargetPercentage = DecimalText(targetPercent);
         if (element.TryGetProperty("goal_points", out var goalPoints)) rule.GoalPoints = Number(goalPoints);
         if (element.TryGetProperty("enabled", out var enabled)) rule.IsEnabled = Boolean(enabled);
+        if (element.TryGetProperty("purpose", out var purpose))
+            rule.Purpose = purpose.ValueKind == JsonValueKind.Null ? "" : purpose.GetString()
+                ?? throw new FormatException(AppStrings.CommandInvalidValue("purpose"));
     }
 
     private static void ValidateAddRuleFields(JsonElement element)

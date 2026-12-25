@@ -67,6 +67,7 @@ public class RewardRule
     public int Id { get; set; }
     [Indexed]
     public string Username { get; set; } = "";
+    public string Purpose { get; set; } = "";
     public string StatCode { get; set; } = "";
     public string TriggerCode { get; set; } = "live";
     public string ChecklistSection { get; set; } = "";

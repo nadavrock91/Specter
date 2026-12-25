@@ -21,6 +21,9 @@ public sealed class PointsPage : LocalizedContentPage
     private readonly VerticalStackLayout _monthlyTable;
     private readonly Label _scoringHeading;
     private readonly Button _addRuleButton;
+    private readonly Label _discussionHelp;
+    private readonly Button _copyDiscussionButton;
+    private readonly Button _pasteDiscussionButton;
     private readonly VerticalStackLayout _ruleList;
     private readonly Label _progressHeading;
     private readonly VerticalStackLayout _progressList;
@@ -60,6 +63,11 @@ public sealed class PointsPage : LocalizedContentPage
         _scoringHeading = CreateHeading();
         _addRuleButton = CreatePrimaryButton();
         _addRuleButton.Clicked += async (_, _) => await EditRuleAsync(null);
+        _discussionHelp = new Label { TextColor = Color.FromArgb("#D7D7E8"), LineBreakMode = LineBreakMode.WordWrap };
+        _copyDiscussionButton = CreateSecondaryButton("");
+        _pasteDiscussionButton = CreateSecondaryButton("");
+        _copyDiscussionButton.Clicked += async (_, _) => await CopyDiscussionAsync();
+        _pasteDiscussionButton.Clicked += async (_, _) => await PasteDiscussionAsync();
         _ruleList = new VerticalStackLayout { Spacing = 10 };
         _progressHeading = CreateHeading();
         _progressList = new VerticalStackLayout { Spacing = 6 };
@@ -93,6 +101,9 @@ public sealed class PointsPage : LocalizedContentPage
                         Content = _monthlyTable
                     },
                     _scoringHeading,
+                    _discussionHelp,
+                    new FlexLayout { Direction = FlexDirection.Row, Wrap = FlexWrap.Wrap,
+                        Children = { _copyDiscussionButton, _pasteDiscussionButton } },
                     _addRuleButton,
                     _ruleList,
                     _progressHeading,
@@ -142,6 +153,9 @@ public sealed class PointsPage : LocalizedContentPage
         _twelveMonthsButton.Text = AppStrings.PointRangeTwelveMonths;
         _monthlyHeading.Text = AppStrings.MonthlyPointAverages;
         _scoringHeading.Text = AppStrings.RewardRules;
+        _discussionHelp.Text = AppStrings.RewardDiscussionHelp;
+        _copyDiscussionButton.Text = AppStrings.RewardDiscussionCopy;
+        _pasteDiscussionButton.Text = AppStrings.RewardDiscussionPaste;
         _addRuleButton.Text = AppStrings.RewardAddRule;
         _progressHeading.Text = AppStrings.RewardTodayProgress;
         _breakdownHeading.Text = AppStrings.RewardTodayBreakdown;
@@ -295,11 +309,17 @@ public sealed class PointsPage : LocalizedContentPage
             };
             actions.Children.Add(delete);
             _ruleActionButtons.AddRange([edit, up, down, delete]);
+            var content = new VerticalStackLayout { Spacing = 8 };
+            content.Children.Add(label);
+            if (!string.IsNullOrWhiteSpace(rule.Purpose))
+                content.Children.Add(new Label { Text = AppStrings.RewardPurposeLine(rule.Purpose),
+                    TextColor = Color.FromArgb("#D7D7E8"), LineBreakMode = LineBreakMode.WordWrap });
+            content.Children.Add(actions);
             _ruleList.Children.Add(new Frame
             {
                 BackgroundColor = Color.FromArgb("#24243A"), BorderColor = Color.FromArgb("#424242"),
                 CornerRadius = 8, Padding = new Thickness(12), HasShadow = false,
-                Content = new VerticalStackLayout { Spacing = 8, Children = { label, actions } }
+                Content = content
             });
         }
     }
@@ -473,6 +493,10 @@ public sealed class PointsPage : LocalizedContentPage
                 rule.GoalPoints = goalPoints.Value;
                 break;
         }
+        string? purpose = await DisplayPromptAsync(AppStrings.RewardRules, AppStrings.RewardPurpose,
+            AppStrings.Save, AppStrings.Cancel, initialValue: existing?.Purpose ?? "");
+        if (purpose == null) return;
+        rule.Purpose = purpose;
         await RunRuleActionAsync(async () =>
         {
             if (existing == null)
@@ -480,6 +504,49 @@ public sealed class PointsPage : LocalizedContentPage
             else
                 await _points.UpdateRuleAsync(_clientDb, _username, rule);
         });
+    }
+
+    private async Task CopyDiscussionAsync()
+    {
+        if (_isActionRunning) return;
+        _isActionRunning = true;
+        try
+        {
+            string package = await new PointsDiscussionService(_clientDb, _points, _username).BuildPackageAsync();
+            string? copied = await SalesGameTextPage.ShowAsync(Navigation,
+                () => AppStrings.RewardDiscussionPreview, package, true, () => AppStrings.RewardDiscussionCopy);
+            if (copied != null)
+            {
+                await Clipboard.Default.SetTextAsync(copied);
+                await DisplayAlert(AppStrings.PointsTitle, AppStrings.SalesGameCopied, AppStrings.Ok);
+            }
+        }
+        catch (Exception exception)
+        {
+            System.Diagnostics.Debug.WriteLine($"[Points.DiscussionCopy] {exception}");
+            await DisplayAlert(AppStrings.Error, AppStrings.CommandOperationFailed, AppStrings.Ok);
+        }
+        finally { _isActionRunning = false; }
+    }
+
+    private async Task PasteDiscussionAsync()
+    {
+        if (_isActionRunning) return;
+        _isActionRunning = true;
+        try
+        {
+            string? text = await SalesGameTextPage.ShowAsync(Navigation,
+                () => AppStrings.RewardDiscussionPaste, "", false, () => AppStrings.CommandPreview);
+            if (text != null)
+                await DiagnosticNavigation.PushAsync(Navigation,
+                    new CommandsPage(_clientDb, _points, _username, text, true));
+        }
+        catch (Exception exception)
+        {
+            System.Diagnostics.Debug.WriteLine($"[Points.DiscussionPaste] {exception}");
+            await DisplayAlert(AppStrings.Error, AppStrings.CommandOperationFailed, AppStrings.Ok);
+        }
+        finally { _isActionRunning = false; }
     }
 
     private async Task<int?> PromptIntegerAsync(string label, int initial)

@@ -13,9 +13,13 @@ public sealed class CommandsPage : LocalizedContentPage
     private readonly Label _result;
     private SetupCommandPreview? _preview;
     private bool _busy;
+    private readonly bool _flagNonRewardRules;
+    private bool _initialPreviewDone;
 
-    public CommandsPage(ClientDatabaseService database, PointsService points, string username, string? initialText = null)
+    public CommandsPage(ClientDatabaseService database, PointsService points, string username,
+        string? initialText = null, bool flagNonRewardRules = false)
     {
+        _flagNonRewardRules = flagNonRewardRules;
         _commands = new SetupCommandsService(database, points, username);
         BackgroundColor = Color.FromArgb("#1A1A2E");
         _input = new Editor
@@ -52,6 +56,14 @@ public sealed class CommandsPage : LocalizedContentPage
         ApplyLocalizedStrings();
     }
 
+    protected override async void OnAppearing()
+    {
+        base.OnAppearing();
+        if (!_flagNonRewardRules || _initialPreviewDone || !await WaitForAppearingNavigationAsync()) return;
+        _initialPreviewDone = true;
+        await PreviewAsync();
+    }
+
     protected override void ApplyLocalizedStrings()
     {
         Title = AppStrings.CommandsTitle;
@@ -76,7 +88,7 @@ public sealed class CommandsPage : LocalizedContentPage
         _busy = true; SetEnabled(false);
         try
         {
-            _preview = await _commands.PreviewAsync(_input.Text ?? "");
+            _preview = await _commands.PreviewAsync(_input.Text ?? "", _flagNonRewardRules);
             ShowPreview();
         }
         catch (Exception exception)
@@ -129,6 +141,9 @@ public sealed class CommandsPage : LocalizedContentPage
             sections.Add(AppStrings.CommandChanges + Environment.NewLine + string.Join(Environment.NewLine, _preview.Changes));
         if (_preview.Deletions.Count > 0)
             sections.Add(AppStrings.CommandDeletions + Environment.NewLine + string.Join(Environment.NewLine, _preview.Deletions));
+        if (_preview.Warnings.Count > 0)
+            sections.Add(AppStrings.RewardDiscussionWarnings + Environment.NewLine +
+                string.Join(Environment.NewLine, _preview.Warnings));
         if (_preview.Errors.Count > 0)
             sections.Add(AppStrings.CommandErrors + Environment.NewLine +
                 string.Join(Environment.NewLine, _preview.Errors) + Environment.NewLine +

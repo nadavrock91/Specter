@@ -122,6 +122,65 @@ public static class AppStrings
     public static string CommandChecklistItems => Language == AppLanguage.English ? "Checklist items" : "פריטי רשימות בדיקה";
     public static string CommandUnavailableDeviceSettings => Language == AppLanguage.English ? "Language and privacy: not available as commands; change in the app." : "שפה ופרטיות: אינן זמינות כפקודות; יש לשנות אותן באפליקציה.";
     public static string RewardRules => Language == AppLanguage.English ? "Reward rules" : "כללי תגמול";
+    public static string RewardPurpose => Language == AppLanguage.English ? "Purpose" : "מטרה";
+    public static string RewardPurposeLine(string purpose) => Language == AppLanguage.English
+        ? $"Purpose: {purpose}" : $"מטרה: {purpose}";
+    public static string RewardDiscussionHelp => Language == AppLanguage.English
+        ? "Copy the package, discuss it in your LLM chat, ask for final commands, then paste them here."
+        : "העתק את החבילה, דון בה בצ׳אט עם מודל שפה, בקש פקודות סופיות והדבק אותן כאן.";
+    public static string RewardDiscussionCopy => Language == AppLanguage.English
+        ? "Copy discussion package" : "העתק חבילת דיון";
+    public static string RewardDiscussionPaste => Language == AppLanguage.English
+        ? "Paste LLM suggestions" : "הדבק הצעות ממודל שפה";
+    public static string RewardDiscussionPreview => Language == AppLanguage.English
+        ? "Review discussion package" : "סקירת חבילת הדיון";
+    public static string RewardDiscussionWarnings => Language == AppLanguage.English
+        ? "Other command actions in this paste" : "פקודות אחרות בהדבקה הזאת";
+    public static string RewardDiscussionOtherAction(int index, string action) => Language == AppLanguage.English
+        ? $"Command {index}: {action} is not a reward-rule action. Review it before applying."
+        : $"פקודה {index}: {action} אינה פעולה של כלל תגמול. יש לבדוק אותה לפני ההחלה.";
+    public static string RewardDiscussionInstruction =>
+        "You are helping me design the points game for my phone sales work. Discuss what each rule encourages or might accidentally encourage, what behavior is missing, and suggest changes. Only use stats listed below. When I ask for final changes, reply with one JSON array of Specter commands using only the reward-rule actions and fields listed below.";
+    public static string RewardStatMeaning(string code, string userLabel = "") =>
+        Language == AppLanguage.English ? code switch
+        {
+            "call_attempt" => "A recorded call attempt, including calls without a lead.",
+            "lead_added" => "A lead added to the active list.",
+            "archived_sold" => "A lead archived with the Sold outcome.",
+            "archived_not_sold" => "A lead archived with the Not sold outcome.",
+            "archived_not_a_lead" => "A lead archived as Not a lead.",
+            "archived_sold_by_another" => "A lead archived as Sold by another.",
+            "archived_auto_no_contact" => "A lead archived automatically after no contact.",
+            "archived_unknown" => "A lead archived with an unknown outcome.",
+            "objection_call" => "A call in which objections were recorded.",
+            "objection_logged" => "An objection recorded on a call.",
+            "response_worked" => "A response marked as having worked.",
+            "response_did_not_work" => "A response marked as not having worked.",
+            "checklist_start_completed" => "Start-of-shift checklist completed.",
+            "checklist_end_completed" => "End-of-shift checklist completed.",
+            _ when RewardStatCodes.TryGetChecklistNumberId(code, out _) =>
+                $"The number entered for checklist item: {userLabel}.",
+            _ => code
+        } : code switch
+        {
+            "call_attempt" => "ניסיון שיחה שנרשם, גם ללא ליד.",
+            "lead_added" => "ליד שנוסף לרשימה הפעילה.",
+            "archived_sold" => "ליד שהועבר לארכיון בתוצאת נמכר.",
+            "archived_not_sold" => "ליד שהועבר לארכיון בתוצאת לא נמכר.",
+            "archived_not_a_lead" => "ליד שהועבר לארכיון בתוצאת לא ליד.",
+            "archived_sold_by_another" => "ליד שהועבר לארכיון בתוצאת נמכר בידי אחר.",
+            "archived_auto_no_contact" => "ליד שהועבר לארכיון אוטומטית ללא קשר.",
+            "archived_unknown" => "ליד שהועבר לארכיון עם תוצאה לא ידועה.",
+            "objection_call" => "שיחה שבה נרשמו התנגדויות.",
+            "objection_logged" => "התנגדות שנרשמה בשיחה.",
+            "response_worked" => "תגובה שסומנה כמוצלחת.",
+            "response_did_not_work" => "תגובה שסומנה כלא מוצלחת.",
+            "checklist_start_completed" => "רשימת תחילת המשמרת הושלמה.",
+            "checklist_end_completed" => "רשימת סוף המשמרת הושלמה.",
+            _ when RewardStatCodes.TryGetChecklistNumberId(code, out _) =>
+                $"המספר שהוזן בפריט רשימת הבדיקה: {userLabel}.",
+            _ => code
+        };
     public static string RewardAddRule => Language == AppLanguage.English ? "Add rule" : "הוסף כלל";
     public static string RewardTodayBreakdown => Language == AppLanguage.English ? "Today's points by rule" : "נקודות היום לפי כלל";
     public static string RewardTodayProgress => Language == AppLanguage.English ? "Today's rule values and progress" : "ערכי הכללים וההתקדמות היום";

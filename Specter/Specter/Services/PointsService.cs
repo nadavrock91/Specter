@@ -608,6 +608,7 @@ public sealed class PointsService
                 .FirstOrDefault(rule => rule.Id == updated.Id && rule.Username == username && !rule.IsDeleted)
                 ?? throw new InvalidOperationException(AppStrings.RewardRuleMissing);
             existing.StatCode = updated.StatCode;
+            existing.Purpose = updated.Purpose;
             existing.TriggerCode = updated.TriggerCode;
             existing.ChecklistSection = updated.TriggerCode == RewardTriggerCodes.Checklist
                 ? updated.ChecklistSection : "";

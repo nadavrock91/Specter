@@ -244,6 +244,8 @@ public class ClientDatabaseService
                 var rewardColumns = conn.GetTableInfo("reward_rules");
                 if (rewardColumns.Count > 0)
                 {
+                    if (!rewardColumns.Any(c => c.Name == nameof(RewardRule.Purpose)))
+                        conn.Execute("ALTER TABLE reward_rules ADD COLUMN Purpose TEXT NOT NULL DEFAULT ''");
                     if (!rewardColumns.Any(c => c.Name == nameof(RewardRule.MaximumPercentage)))
                         conn.Execute("ALTER TABLE reward_rules ADD COLUMN MaximumPercentage TEXT NOT NULL DEFAULT ''");
                     foreach (var column in new[] { "RuleType", "DenominatorStatCode", "Percentage", "PointsPerPercentagePoint", "MinimumPercentage", "TargetPercentage" })
