@@ -15,6 +15,23 @@
     <Color x:Key="MidnightBlue">#190649</Color>
     <Color x:Key="OffBlack">#1f1f1f</Color>
     <Color x:Key="DarkInputBackground">#2A2A3E</Color>
+    <Color x:Key="PointRuleColor0">#42A5F5</Color>
+    <Color x:Key="PointRuleColor1">#AB47BC</Color>
+    <Color x:Key="PointRuleColor2">#26A69A</Color>
+    <Color x:Key="PointRuleColor3">#FFB74D</Color>
+    <Color x:Key="PointRuleColor4">#7986CB</Color>
+    <Color x:Key="PointRuleColor5">#66BB6A</Color>
+    <Color x:Key="PointRuleColor6">#EC407A</Color>
+    <Color x:Key="PointRuleColor7">#D4E157</Color>
+    <Color x:Key="PointBreakdownNegative">#EF5350</Color>
+    <Color x:Key="PointBreakdownOther">#9E9E9E</Color>
+    <Color x:Key="PointBreakdownPositive">#66BB6A</Color>
+    <Color x:Key="PointBreakdownMuted">#B0BEC5</Color>
+    <Color x:Key="PointBreakdownTotal">#FFD54F</Color>
+    <Color x:Key="PointBreakdownPanel">#24243A</Color>
+    <Color x:Key="PointBreakdownCard">#303047</Color>
+    <Color x:Key="PointBreakdownTrack">#40405A</Color>
+    <Color x:Key="PointBreakdownBorder">#424242</Color>
 
     <Color x:Key="Gray100">#E1E1E1</Color>
     <Color x:Key="Gray200">#C8C8C8</Color>

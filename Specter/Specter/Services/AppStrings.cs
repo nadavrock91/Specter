@@ -1450,6 +1450,51 @@ public static class AppStrings
     public static string CalendarUnassignedPoints(string stat, int points) => Language == AppLanguage.English
         ? $"Other points{(string.IsNullOrWhiteSpace(stat) ? "" : $" · {stat}")}: {RewardPointsTotal(points)}"
         : $"נקודות אחרות{(string.IsNullOrWhiteSpace(stat) ? "" : $" · {stat}")}: {RewardPointsTotal(points)}";
+    public static string PointBreakdownComparisonAverage(double difference) => Language == AppLanguage.English
+        ? $"{AppLayout.FixedText(difference.ToString("+0.#;-0.#;0", CultureInfo.InvariantCulture))} vs avg"
+        : $"{AppLayout.FixedText(difference.ToString("+0.#;-0.#;0", CultureInfo.InvariantCulture))} לעומת ממוצע";
+    public static string PointBreakdownComparisonPrevious(int difference) => Language == AppLanguage.English
+        ? $"{AppLayout.FixedText(difference.ToString("+0;-0;0", CultureInfo.InvariantCulture))} vs yesterday"
+        : $"{AppLayout.FixedText(difference.ToString("+0;-0;0", CultureInfo.InvariantCulture))} לעומת אתמול";
+    public static string PointBreakdownSeparator => "·";
+    public static string PointBreakdownExpand(bool expanded) => Language == AppLanguage.English
+        ? expanded ? "Show less ▴" : "Show rules ▾"
+        : expanded ? "הצג פחות ▴" : "הצג כללים ▾";
+    public static string PointBreakdownOther => Language == AppLanguage.English ? "Other" : "אחר";
+    public static string PointBreakdownShare(double percent) =>
+        AppLayout.FixedText(percent.ToString("0.#", CultureInfo.InvariantCulture) + "%");
+    public static string PointBreakdownName(string type, string stat, string denominator) =>
+        type == RewardRuleTypes.Ratio ? $"{stat} / {denominator}" : stat;
+    public static string PointBreakdownCalculation(string type, int units, int perUnit,
+        string percentage, string rate, int denominator, int target, string threshold) =>
+        Language == AppLanguage.English ? type switch
+        {
+            RewardRuleTypes.PercentOfStat => $"{units} × {percentage}%",
+            RewardRuleTypes.Ratio => $"{units} / {denominator} × {rate} points per percent",
+            RewardRuleTypes.DailyGoal => $"{units} / {target} · goal at {threshold}%",
+            _ => $"{units} × {perUnit}"
+        } : type switch
+        {
+            RewardRuleTypes.PercentOfStat => $"{AppLayout.FixedText(units)} × {percentage}%",
+            RewardRuleTypes.Ratio => $"{AppLayout.FixedText(units)} / {AppLayout.FixedText(denominator)} × {rate} נקודות לאחוז",
+            RewardRuleTypes.DailyGoal => $"{AppLayout.FixedText(units)} / {AppLayout.FixedText(target)} · יעד ב-{threshold}%",
+            _ => $"{AppLayout.FixedText(units)} × {AppLayout.FixedText(perUnit)}"
+        };
+    public static string PointBreakdownGoalMarker(string threshold, bool reached) => Language == AppLanguage.English
+        ? $"{(reached ? "✓ reached" : "not reached")} · {threshold}%"
+        : $"{(reached ? "✓ הושג" : "לא הושג")} · {threshold}%";
+    public static string PointBreakdownRatio(int units, int denominator, double percent) => Language == AppLanguage.English
+        ? $"{units} / {denominator} · {percent.ToString("0.#", CultureInfo.InvariantCulture)}%"
+        : $"{AppLayout.FixedText(units)} / {AppLayout.FixedText(denominator)} · {percent.ToString("0.#", CultureInfo.InvariantCulture)}%";
+    public static string PointBreakdownPercent(int units, string percent) => Language == AppLanguage.English
+        ? $"{units} × {percent}% of the stat"
+        : $"{AppLayout.FixedText(units)} × {percent}% מהנתון";
+    public static string PointBreakdownCalculated(int calculated, int awarded) => Language == AppLanguage.English
+        ? $"Calculated {calculated} · awarded {awarded}"
+        : $"חושבו {AppLayout.FixedText(calculated)} · הוענקו {AppLayout.FixedText(awarded)}";
+    public static string PointBreakdownDisabled => RewardDisabled;
+    public static string PointBreakdownDisabledSuffix => Language == AppLanguage.English
+        ? " · disabled" : " · כבוי";
     public static string NoLeadsOnCalendarDay => Language == AppLanguage.English
         ? "No leads on this day" : "אין לידים ביום הזה";
     public static string NoLabels => Language == AppLanguage.English ? "No labels yet" : "עדיין אין תוויות";

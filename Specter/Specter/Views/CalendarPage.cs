@@ -463,13 +463,7 @@ public class CalendarPage : LocalizedContentPage
         private readonly string _username;
         private readonly ClientDatabaseService _clientDb;
         private readonly PointsService _points;
-        private readonly Frame _pointsPanel;
-        private readonly Button _pointsToggle;
-        private readonly VerticalStackLayout _pointsDetails;
-        private IReadOnlyList<RulePointBreakdown> _dayBreakdown = [];
-        private IReadOnlyList<RewardStatOption> _pointStatOptions = [];
-        private int _dayPoints;
-        private bool _pointsExpanded;
+        private readonly PointsBreakdownView _pointsBreakdown;
         private readonly VerticalStackLayout _list;
         private readonly ScrollView _listScroll;
         private readonly LeadBoard _board;
@@ -492,25 +486,10 @@ public class CalendarPage : LocalizedContentPage
             _username = username;
             _clientDb = clientDb;
             _points = clientDb.Points;
-            _pointsExpanded = Preferences.Get(PointsExpandedPreferenceKey, false);
-            _pointsDetails = new VerticalStackLayout { Spacing = 3, IsVisible = _pointsExpanded };
-            _pointsToggle = new Button
-            {
-                Style = (Style)Application.Current!.Resources["CalendarPointsToggleStyle"]
-            };
-            _pointsToggle.Clicked += (_, _) =>
-            {
-                _pointsExpanded = !_pointsExpanded;
-                Preferences.Set(PointsExpandedPreferenceKey, _pointsExpanded);
-                RenderPoints();
-            };
-            _pointsPanel = new Frame
-            {
-                Style = (Style)Application.Current.Resources["CalendarPointsPanelStyle"],
-                IsVisible = _date <= DateTime.Today,
-                Content = new VerticalStackLayout { Spacing = 3,
-                    Children = { _pointsToggle, _pointsDetails } }
-            };
+            _pointsBreakdown = new PointsBreakdownView(true,
+                Preferences.Get(PointsExpandedPreferenceKey, false),
+                expanded => Preferences.Set(PointsExpandedPreferenceKey, expanded))
+            { IsVisible = _date <= DateTime.Today };
             _legend = new LeadLabelLegend(username, RenderClients);
             _list = new VerticalStackLayout { Spacing = 10 };
             _selectionBar = new LeadSelectionBar(
@@ -557,13 +536,12 @@ public class CalendarPage : LocalizedContentPage
                     new RowDefinition(GridLength.Star)
                 }
             };
-            contentGrid.Add(_pointsPanel, 0, 0);
+            contentGrid.Add(_pointsBreakdown, 0, 0);
             contentGrid.Add(_selectionBar, 0, 1);
             contentGrid.Add(_viewControls, 0, 2);
             contentGrid.Add(_legend, 0, 3);
             contentGrid.Add(contentViews, 0, 4);
             Content = contentGrid;
-            RenderPoints();
         }
 
         protected override async void OnAppearing()
@@ -634,26 +612,9 @@ public class CalendarPage : LocalizedContentPage
 
         private async Task LoadPointsAsync()
         {
-            _pointsPanel.IsVisible = _date <= DateTime.Today;
-            if (!_pointsPanel.IsVisible) return;
-            _dayBreakdown = await _points.GetDayBreakdownAsync(_clientDb, _username, _date);
-            _pointStatOptions = await _points.GetStatOptionsAsync(_clientDb, _username);
-            _dayPoints = _dayBreakdown.Sum(item => item.Points);
-            RenderPoints();
-        }
-
-        private void RenderPoints()
-        {
-            _pointsToggle.Text = AppStrings.CalendarDayPoints(_dayPoints, _pointsExpanded);
-            _pointsDetails.IsVisible = _pointsExpanded;
-            _pointsDetails.Children.Clear();
-            if (!_pointsExpanded) return;
-            foreach (var item in _dayBreakdown.Where(item => item.Points != 0))
-                _pointsDetails.Children.Add(new Label
-                {
-                    Style = (Style)Application.Current!.Resources["CalendarPointsDetailStyle"],
-                    Text = RewardBreakdownDisplay.Format(item, _pointStatOptions)
-                });
+            _pointsBreakdown.IsVisible = _date <= DateTime.Today;
+            if (_pointsBreakdown.IsVisible)
+                await _pointsBreakdown.LoadAsync(_clientDb, _points, _username, _date);
         }
 
         private void RenderClients()
@@ -799,7 +760,7 @@ public class CalendarPage : LocalizedContentPage
         protected override void ApplyLocalizedStrings()
         {
             _emptyLabel.Text = AppStrings.NoLeadsOnCalendarDay;
-            RenderPoints();
+            _pointsBreakdown.ApplyLocalizedStrings();
             _selectionBar.ApplyLocalizedStrings();
             _viewControls.ApplyLocalizedStrings();
             RenderClients();

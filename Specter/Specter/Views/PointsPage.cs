@@ -25,17 +25,12 @@ public sealed class PointsPage : LocalizedContentPage
     private readonly Button _copyDiscussionButton;
     private readonly Button _pasteDiscussionButton;
     private readonly VerticalStackLayout _ruleList;
-    private readonly Label _progressHeading;
-    private readonly VerticalStackLayout _progressList;
-    private readonly Label _breakdownHeading;
-    private readonly VerticalStackLayout _breakdownList;
+    private readonly PointsBreakdownView _breakdownView;
     private ChartRange _range = ChartRange.ThirtyDays;
     private IReadOnlyList<DailyPointTotal> _chartData = [];
     private IReadOnlyList<MonthlyPointAverage> _monthlyAverages = [];
     private IReadOnlyList<RewardRule> _rules = [];
     private IReadOnlyList<RewardStatOption> _statOptions = [];
-    private IReadOnlyList<TodayRuleProgress> _progress = [];
-    private IReadOnlyList<RulePointBreakdown> _breakdown = [];
     private readonly List<Button> _ruleActionButtons = [];
     private bool _isListening;
     private bool _isActionRunning;
@@ -69,10 +64,7 @@ public sealed class PointsPage : LocalizedContentPage
         _copyDiscussionButton.Clicked += async (_, _) => await CopyDiscussionAsync();
         _pasteDiscussionButton.Clicked += async (_, _) => await PasteDiscussionAsync();
         _ruleList = new VerticalStackLayout { Spacing = 10 };
-        _progressHeading = CreateHeading();
-        _progressList = new VerticalStackLayout { Spacing = 6 };
-        _breakdownHeading = CreateHeading();
-        _breakdownList = new VerticalStackLayout { Spacing = 6 };
+        _breakdownView = new PointsBreakdownView(collapsible: false);
 
         Content = new ScrollView
         {
@@ -106,10 +98,7 @@ public sealed class PointsPage : LocalizedContentPage
                         Children = { _copyDiscussionButton, _pasteDiscussionButton } },
                     _addRuleButton,
                     _ruleList,
-                    _progressHeading,
-                    _progressList,
-                    _breakdownHeading,
-                    _breakdownList
+                    _breakdownView
                 }
             }
         };
@@ -157,13 +146,10 @@ public sealed class PointsPage : LocalizedContentPage
         _copyDiscussionButton.Text = AppStrings.RewardDiscussionCopy;
         _pasteDiscussionButton.Text = AppStrings.RewardDiscussionPaste;
         _addRuleButton.Text = AppStrings.RewardAddRule;
-        _progressHeading.Text = AppStrings.RewardTodayProgress;
-        _breakdownHeading.Text = AppStrings.RewardTodayBreakdown;
+        _breakdownView.ApplyLocalizedStrings();
         UpdateRangeButtons();
         RenderMonthlyTable();
         RenderRules();
-        RenderProgress();
-        RenderBreakdown();
     }
 
     private async Task LoadAsync()
@@ -172,12 +158,9 @@ public sealed class PointsPage : LocalizedContentPage
         _monthlyAverages = await _points.GetMonthlyAveragesAsync(_clientDb, _username);
         _statOptions = await _points.GetStatOptionsAsync(_clientDb, _username);
         _rules = await _points.GetRulesAsync(_clientDb, _username);
-        _progress = await _points.GetTodayRuleProgressAsync(_clientDb, _username);
-        _breakdown = await _points.GetTodayBreakdownAsync(_clientDb, _username);
+        await _breakdownView.LoadAsync(_clientDb, _points, _username, DateTime.Today);
         RenderMonthlyTable();
         RenderRules();
-        RenderProgress();
-        RenderBreakdown();
     }
 
     private async Task LoadChartAsync()
@@ -320,54 +303,6 @@ public sealed class PointsPage : LocalizedContentPage
                 BackgroundColor = Color.FromArgb("#24243A"), BorderColor = Color.FromArgb("#424242"),
                 CornerRadius = 8, Padding = new Thickness(12), HasShadow = false,
                 Content = content
-            });
-        }
-    }
-
-    private void RenderBreakdown()
-    {
-        _breakdownList.Children.Clear();
-        if (_breakdown.Count == 0)
-        {
-            _breakdownList.Children.Add(new Label { Text = AppStrings.NoPointHistory, TextColor = Colors.White });
-            return;
-        }
-        foreach (var item in _breakdown)
-            _breakdownList.Children.Add(new Label
-            {
-                Text = RewardBreakdownDisplay.Format(item, _statOptions),
-                TextColor = Color.FromArgb("#90CAF9")
-            });
-    }
-
-    private void RenderProgress()
-    {
-        _progressList.Children.Clear();
-        if (_progress.Count == 0)
-        {
-            _progressList.Children.Add(new Label
-            {
-                Text = AppStrings.RewardNoRules,
-                TextColor = Color.FromArgb("#AAAAAA")
-            });
-            return;
-        }
-        foreach (var item in _progress)
-        {
-            var rule = item.Rule;
-            string line = AppStrings.RewardTodayProgressLine(rule.RuleType,
-                StatName(rule.StatCode), item.Units,
-                StatName(rule.DenominatorStatCode),
-                item.DenominatorCount, item.RatioPercent,
-                rule.TargetCount, item.GoalProgressPercent, rule.TargetPercentage,
-                rule.Percentage, rule.PointsPerPercentagePoint, rule.PointsPerUnit,
-                item.CalculatedPoints, item.AwardedPoints, rule.TriggerCode,
-                rule.MaximumPercentage);
-            _progressList.Children.Add(new Label
-            {
-                Text = rule.IsEnabled ? line : AppStrings.RewardDisabledProgress(line),
-                TextColor = Color.FromArgb("#90CAF9"),
-                LineBreakMode = LineBreakMode.WordWrap
             });
         }
     }
