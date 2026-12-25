@@ -7,6 +7,7 @@ namespace Specter.Views;
 public class CalendarPage : LocalizedContentPage
 {
     private readonly ClientDatabaseService _clientDb;
+    private readonly PointsService _points;
     private readonly string _username;
     private readonly Label _monthLabel;
     private readonly Button _previousButton;
@@ -22,6 +23,7 @@ public class CalendarPage : LocalizedContentPage
     private readonly LeadLabelLegend _monthLegend;
     private List<Client> _monthClients = new();
     private List<Client> _statsClients = new();
+    private Dictionary<DateTime, int> _monthPoints = new();
     private readonly List<Label> _dayHeaderLabels = new();
     private int _leadTotal;
     private int _leadToday;
@@ -36,6 +38,7 @@ public class CalendarPage : LocalizedContentPage
     public CalendarPage(ClientDatabaseService clientDb, string username)
     {
         _clientDb = clientDb;
+        _points = clientDb.Points;
         _username = username;
         _monthLegend = new LeadLabelLegend(username, RenderMonthCells);
         _monthSelection = new LeadSelectionBar(RenderMonthCells,
@@ -215,6 +218,7 @@ public class CalendarPage : LocalizedContentPage
         DiagnosticLog.Write("Calendar month reload started " + DiagnosticLog.StackState(Navigation));
         int loadVersion = ++_monthLoadVersion;
         ClearMonthCells();
+        _monthPoints.Clear();
 
         await _clientDb.ExpireOverdueLeadsAsync(_username);
         var statsClients = await _clientDb.GetActiveClientsAsync(_username);
@@ -227,6 +231,8 @@ public class CalendarPage : LocalizedContentPage
 
         var allScheduledClients = await _clientDb.GetActiveScheduledClientsAsync(
             _username, firstVisibleDate, lastVisibleDate);
+        var pointDays = await _points.GetDailyTotalsAsync(_clientDb, _username,
+            firstVisibleDate, lastVisibleDate);
         var clients = allScheduledClients;
 
         if (loadVersion != _monthLoadVersion)
@@ -237,6 +243,7 @@ public class CalendarPage : LocalizedContentPage
 
         _monthClients = clients;
         _statsClients = statsClients;
+        _monthPoints = pointDays.ToDictionary(day => day.Date, day => day.Points);
         RenderMonthCells();
         await AutoArchiveReviewFlow.TryOpenAsync(this, _clientDb, _username);
         DiagnosticLog.Write("Calendar month reload finished " + DiagnosticLog.StackState(Navigation));
@@ -260,22 +267,30 @@ public class CalendarPage : LocalizedContentPage
                 .OrderBy(c => c.Name)
                 .ToList();
 
-            var cellContent = new VerticalStackLayout
+            var dayHeader = new Grid { ColumnDefinitions =
+                { new ColumnDefinition(GridLength.Star), new ColumnDefinition(GridLength.Auto) } };
+            dayHeader.Add(AppLayout.KeepLeftToRight(new Label
             {
-                Spacing = 3,
-                Children =
+                Text = date.Day.ToString(CultureInfo.InvariantCulture),
+                TextColor = date.Month == monthToLoad.Month
+                    ? Colors.White : Color.FromArgb("#555555"),
+                FontSize = 12, HorizontalTextAlignment = TextAlignment.Start
+            }), 0, 0);
+            int dayPoints = _monthPoints.GetValueOrDefault(date.Date);
+            if (date.Date <= DateTime.Today && dayPoints != 0)
+            {
+                var badge = new Frame
                 {
-                    AppLayout.KeepLeftToRight(new Label
+                    Style = (Style)Application.Current!.Resources["CalendarPointsBadgeFrameStyle"],
+                    Content = new Label
                     {
-                        Text = date.Day.ToString(CultureInfo.InvariantCulture),
-                        TextColor = date.Month == monthToLoad.Month
-                            ? Colors.White
-                            : Color.FromArgb("#555555"),
-                        FontSize = 12,
-                        HorizontalTextAlignment = TextAlignment.Start
-                    })
-                }
-            };
+                        Style = (Style)Application.Current.Resources["CalendarPointsBadgeTextStyle"],
+                        Text = AppStrings.CalendarPointsBadge(dayPoints)
+                    }
+                };
+                dayHeader.Add(badge, 1, 0);
+            }
+            var cellContent = new VerticalStackLayout { Spacing = 3, Children = { dayHeader } };
 
             Button? selectDay = null;
             if (clientsForDate.Count > 0)
@@ -443,9 +458,18 @@ public class CalendarPage : LocalizedContentPage
 
     private sealed class ClientsForDatePage : LocalizedContentPage
     {
+        private const string PointsExpandedPreferenceKey = "calendar_day_points_expanded";
         private readonly DateTime _date;
         private readonly string _username;
         private readonly ClientDatabaseService _clientDb;
+        private readonly PointsService _points;
+        private readonly Frame _pointsPanel;
+        private readonly Button _pointsToggle;
+        private readonly VerticalStackLayout _pointsDetails;
+        private IReadOnlyList<RulePointBreakdown> _dayBreakdown = [];
+        private IReadOnlyList<RewardStatOption> _pointStatOptions = [];
+        private int _dayPoints;
+        private bool _pointsExpanded;
         private readonly VerticalStackLayout _list;
         private readonly ScrollView _listScroll;
         private readonly LeadBoard _board;
@@ -467,6 +491,26 @@ public class CalendarPage : LocalizedContentPage
             _date = date.Date;
             _username = username;
             _clientDb = clientDb;
+            _points = clientDb.Points;
+            _pointsExpanded = Preferences.Get(PointsExpandedPreferenceKey, false);
+            _pointsDetails = new VerticalStackLayout { Spacing = 3, IsVisible = _pointsExpanded };
+            _pointsToggle = new Button
+            {
+                Style = (Style)Application.Current!.Resources["CalendarPointsToggleStyle"]
+            };
+            _pointsToggle.Clicked += (_, _) =>
+            {
+                _pointsExpanded = !_pointsExpanded;
+                Preferences.Set(PointsExpandedPreferenceKey, _pointsExpanded);
+                RenderPoints();
+            };
+            _pointsPanel = new Frame
+            {
+                Style = (Style)Application.Current.Resources["CalendarPointsPanelStyle"],
+                IsVisible = _date <= DateTime.Today,
+                Content = new VerticalStackLayout { Spacing = 3,
+                    Children = { _pointsToggle, _pointsDetails } }
+            };
             _legend = new LeadLabelLegend(username, RenderClients);
             _list = new VerticalStackLayout { Spacing = 10 };
             _selectionBar = new LeadSelectionBar(
@@ -509,14 +553,17 @@ public class CalendarPage : LocalizedContentPage
                     new RowDefinition(GridLength.Auto),
                     new RowDefinition(GridLength.Auto),
                     new RowDefinition(GridLength.Auto),
+                    new RowDefinition(GridLength.Auto),
                     new RowDefinition(GridLength.Star)
                 }
             };
-            contentGrid.Add(_selectionBar, 0, 0);
-            contentGrid.Add(_viewControls, 0, 1);
-            contentGrid.Add(_legend, 0, 2);
-            contentGrid.Add(contentViews, 0, 3);
+            contentGrid.Add(_pointsPanel, 0, 0);
+            contentGrid.Add(_selectionBar, 0, 1);
+            contentGrid.Add(_viewControls, 0, 2);
+            contentGrid.Add(_legend, 0, 3);
+            contentGrid.Add(contentViews, 0, 4);
             Content = contentGrid;
+            RenderPoints();
         }
 
         protected override async void OnAppearing()
@@ -530,6 +577,12 @@ public class CalendarPage : LocalizedContentPage
             if (!await WaitForAppearingNavigationAsync()) return;
             await ReloadClientsAsync(runExpiryCheck: true);
             await AutoArchiveReviewFlow.TryOpenAsync(this, _clientDb, _username);
+        }
+
+        internal override async Task RefreshAfterSyncAsync()
+        {
+            await base.RefreshAfterSyncAsync();
+            await ReloadClientsAsync(runExpiryCheck: false);
         }
 
         private async Task ReloadClientsAsync(
@@ -553,6 +606,7 @@ public class CalendarPage : LocalizedContentPage
                     .OrderBy(client => client.Name)
                     .ToList();
                 _categories = await _clientDb.GetCategoriesAsync(_username);
+                await LoadPointsAsync();
                 if (DiagnosticNavigation.IsNavigating)
                     DiagnosticLog.Write($"Deferred Calendar day render page={DiagnosticLog.PageName(this)}");
                 await DiagnosticNavigation.RunAfterNavigationAsync(() => Task.CompletedTask);
@@ -576,6 +630,30 @@ public class CalendarPage : LocalizedContentPage
                 _reloadLock.Release();
                 DiagnosticLog.Write("Calendar day reload finished " + DiagnosticLog.StackState(Navigation));
             }
+        }
+
+        private async Task LoadPointsAsync()
+        {
+            _pointsPanel.IsVisible = _date <= DateTime.Today;
+            if (!_pointsPanel.IsVisible) return;
+            _dayBreakdown = await _points.GetDayBreakdownAsync(_clientDb, _username, _date);
+            _pointStatOptions = await _points.GetStatOptionsAsync(_clientDb, _username);
+            _dayPoints = _dayBreakdown.Sum(item => item.Points);
+            RenderPoints();
+        }
+
+        private void RenderPoints()
+        {
+            _pointsToggle.Text = AppStrings.CalendarDayPoints(_dayPoints, _pointsExpanded);
+            _pointsDetails.IsVisible = _pointsExpanded;
+            _pointsDetails.Children.Clear();
+            if (!_pointsExpanded) return;
+            foreach (var item in _dayBreakdown.Where(item => item.Points != 0))
+                _pointsDetails.Children.Add(new Label
+                {
+                    Style = (Style)Application.Current!.Resources["CalendarPointsDetailStyle"],
+                    Text = RewardBreakdownDisplay.Format(item, _pointStatOptions)
+                });
         }
 
         private void RenderClients()
@@ -721,6 +799,7 @@ public class CalendarPage : LocalizedContentPage
         protected override void ApplyLocalizedStrings()
         {
             _emptyLabel.Text = AppStrings.NoLeadsOnCalendarDay;
+            RenderPoints();
             _selectionBar.ApplyLocalizedStrings();
             _viewControls.ApplyLocalizedStrings();
             RenderClients();

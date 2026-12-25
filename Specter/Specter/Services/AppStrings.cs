@@ -1443,6 +1443,13 @@ public static class AppStrings
         ? $"{action} on {count} leads?" : $"{action} עבור {count} לידים?";
     public static string SelectMonth => Language == AppLanguage.English ? "Select all in this month" : "בחר את כל הלידים בחודש זה";
     public static string SelectDay => Language == AppLanguage.English ? "Select day" : "בחר יום";
+    public static string CalendarPointsBadge(int points) => $"★ {AppLayout.FixedText(points)}";
+    public static string CalendarDayPoints(int points, bool expanded) => Language == AppLanguage.English
+        ? $"★ {points} points {(expanded ? "▾" : "▸")}"
+        : $"★ {AppLayout.FixedText(points)} נקודות {(expanded ? "▾" : "▸")}";
+    public static string CalendarUnassignedPoints(string stat, int points) => Language == AppLanguage.English
+        ? $"Other points{(string.IsNullOrWhiteSpace(stat) ? "" : $" · {stat}")}: {RewardPointsTotal(points)}"
+        : $"נקודות אחרות{(string.IsNullOrWhiteSpace(stat) ? "" : $" · {stat}")}: {RewardPointsTotal(points)}";
     public static string NoLeadsOnCalendarDay => Language == AppLanguage.English
         ? "No leads on this day" : "אין לידים ביום הזה";
     public static string NoLabels => Language == AppLanguage.English ? "No labels yet" : "עדיין אין תוויות";

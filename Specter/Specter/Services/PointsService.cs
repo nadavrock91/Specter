@@ -97,6 +97,25 @@ public sealed record RulePointBreakdown(int? RuleId, string StatCode,
     string PointsPerPercentagePoint, string TargetPercentage,
     string MaximumPercentage);
 
+public static class RewardBreakdownDisplay
+{
+    public static string Format(RulePointBreakdown item, IReadOnlyList<RewardStatOption> statOptions)
+    {
+        string Name(string code) => statOptions.FirstOrDefault(option => option.Code == code)?.Name
+            ?? AppStrings.RewardStatName(code);
+        if (item.RuleId == null)
+            return AppStrings.CalendarUnassignedPoints(Name(item.StatCode), item.Points);
+        return item.RuleType is RewardRuleTypes.PercentOfStat or RewardRuleTypes.Ratio or RewardRuleTypes.DailyGoal
+            ? AppStrings.RewardDailyAwardDetails(item.RuleType,
+                Name(item.StatCode), item.Units, Name(item.DenominatorStatCode),
+                item.DenominatorCount, item.RatioPercent, item.TargetCount, item.Points,
+                item.Percentage, item.PointsPerPercentagePoint, item.TargetPercentage,
+                item.MaximumPercentage)
+            : AppStrings.RewardAwardLine(Name(item.StatCode), item.Units,
+                item.PointsPerUnit, item.Points);
+    }
+}
+
 public sealed record ChecklistRulePreview(RewardRule Rule, int Units, int Points,
     int DenominatorCount = 0, string RatioPercent = "");
 
@@ -764,12 +783,16 @@ public sealed class PointsService
         NotifyPointsChanged(username);
     }
 
-    public async Task<IReadOnlyList<RulePointBreakdown>> GetTodayBreakdownAsync(
-        ClientDatabaseService clientDatabase, string username)
+    public Task<IReadOnlyList<RulePointBreakdown>> GetTodayBreakdownAsync(
+        ClientDatabaseService clientDatabase, string username) =>
+        GetDayBreakdownAsync(clientDatabase, username, DateTime.Today);
+
+    public async Task<IReadOnlyList<RulePointBreakdown>> GetDayBreakdownAsync(
+        ClientDatabaseService clientDatabase, string username, DateTime localDate)
     {
         var connection = await clientDatabase.GetConnectionAsync();
         await EnsureUserVersionAsync(connection, username);
-        string date = DateTime.Today.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+        string date = localDate.Date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
         var events = await connection.Table<PointEvent>()
             .Where(item => item.Username == username && item.LocalDate == date)
             .ToListAsync();

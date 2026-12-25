@@ -335,15 +335,7 @@ public sealed class PointsPage : LocalizedContentPage
         foreach (var item in _breakdown)
             _breakdownList.Children.Add(new Label
             {
-                Text = item.RuleType is RewardRuleTypes.PercentOfStat or RewardRuleTypes.Ratio or RewardRuleTypes.DailyGoal
-                    ? AppStrings.RewardDailyAwardDetails(item.RuleType,
-                        StatName(item.StatCode), item.Units,
-                        StatName(item.DenominatorStatCode),
-                        item.DenominatorCount, item.RatioPercent, item.TargetCount, item.Points,
-                        item.Percentage, item.PointsPerPercentagePoint, item.TargetPercentage,
-                        item.MaximumPercentage)
-                    : AppStrings.RewardAwardLine(StatName(item.StatCode),
-                        item.Units, item.PointsPerUnit, item.Points),
+                Text = RewardBreakdownDisplay.Format(item, _statOptions),
                 TextColor = Color.FromArgb("#90CAF9")
             });
     }

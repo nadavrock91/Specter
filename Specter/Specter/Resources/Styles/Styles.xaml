@@ -453,4 +453,37 @@
         <Setter Property="MinimumWidthRequest" Value="0" />
         <Setter Property="MinimumHeightRequest" Value="0" />
     </Style>
+    <Style x:Key="CalendarPointsBadgeFrameStyle" TargetType="Frame">
+        <Setter Property="BackgroundColor" Value="#FFD54F" />
+        <Setter Property="BorderColor" Value="#F9A825" />
+        <Setter Property="CornerRadius" Value="5" />
+        <Setter Property="Padding" Value="3,1" />
+        <Setter Property="HasShadow" Value="False" />
+    </Style>
+    <Style x:Key="CalendarPointsBadgeTextStyle" TargetType="Label">
+        <Setter Property="TextColor" Value="#212121" />
+        <Setter Property="FontSize" Value="10" />
+        <Setter Property="FontAttributes" Value="Bold" />
+    </Style>
+    <Style x:Key="CalendarPointsPanelStyle" TargetType="Frame">
+        <Setter Property="BackgroundColor" Value="#24243A" />
+        <Setter Property="BorderColor" Value="#424242" />
+        <Setter Property="CornerRadius" Value="8" />
+        <Setter Property="Padding" Value="8" />
+        <Setter Property="HasShadow" Value="False" />
+    </Style>
+    <Style x:Key="CalendarPointsToggleStyle" TargetType="Button">
+        <Setter Property="BackgroundColor" Value="#24243A" />
+        <Setter Property="TextColor" Value="White" />
+        <Setter Property="FontSize" Value="12" />
+        <Setter Property="FontAttributes" Value="Bold" />
+        <Setter Property="Padding" Value="4,0" />
+        <Setter Property="MinimumHeightRequest" Value="0" />
+        <Setter Property="HeightRequest" Value="28" />
+    </Style>
+    <Style x:Key="CalendarPointsDetailStyle" TargetType="Label">
+        <Setter Property="TextColor" Value="#90CAF9" />
+        <Setter Property="FontSize" Value="11" />
+        <Setter Property="LineBreakMode" Value="WordWrap" />
+    </Style>
 </ResourceDictionary>
