@@ -44,6 +44,7 @@ public sealed record CategoryUsageCounts(int LeadCount, int ObjectionCallCount);
 public class ClientDatabaseService
 {
     private readonly PointsService _points;
+    internal PointsService Points => _points;
     private readonly ISpecterDataPathProvider _paths;
     private readonly UploadLockService _uploadLock;
     private SQLiteAsyncConnection? _db;
@@ -231,6 +232,10 @@ public class ClientDatabaseService
                         conn.Execute("ALTER TABLE point_events ADD COLUMN TriggerCode TEXT NOT NULL DEFAULT 'live'");
                     if (!pointColumns.Any(c => c.Name == nameof(PointEvent.ChecklistSection)))
                         conn.Execute("ALTER TABLE point_events ADD COLUMN ChecklistSection TEXT NOT NULL DEFAULT ''");
+                    if (!pointColumns.Any(c => c.Name == nameof(PointEvent.SourceKind)))
+                        conn.Execute("ALTER TABLE point_events ADD COLUMN SourceKind TEXT NOT NULL DEFAULT ''");
+                    if (!pointColumns.Any(c => c.Name == nameof(PointEvent.SourceId)))
+                        conn.Execute("ALTER TABLE point_events ADD COLUMN SourceId INTEGER");
                     if (!pointColumns.Any(c => c.Name == nameof(PointEvent.MaximumPercentage)))
                         conn.Execute("ALTER TABLE point_events ADD COLUMN MaximumPercentage TEXT NOT NULL DEFAULT ''");
                     foreach (var column in new[] { "RuleType", "DenominatorStatCode", "RatioPercent", "Percentage", "PointsPerPercentagePoint", "MinimumPercentage", "TargetPercentage" })
@@ -278,6 +283,7 @@ public class ClientDatabaseService
                 conn.Execute("CREATE UNIQUE INDEX IF NOT EXISTS IX_point_events_checklist_award ON point_events (RuleId, LocalDate) WHERE TriggerCode = 'checklist' AND RuleId IS NOT NULL");
                 conn.Execute("CREATE UNIQUE INDEX IF NOT EXISTS IX_point_events_daily_rule_award ON point_events (RuleId, LocalDate) WHERE RuleType IN ('percent_of_stat', 'ratio', 'daily_goal') AND RuleId IS NOT NULL");
                 conn.Execute("CREATE UNIQUE INDEX IF NOT EXISTS IX_point_events_daily_number_award ON point_events (RuleId, LocalDate) WHERE StatCode GLOB 'checklist_number:*' AND RuleId IS NOT NULL");
+                conn.Execute("CREATE UNIQUE INDEX IF NOT EXISTS IX_point_events_sale_source ON point_events (RuleId, SourceKind, SourceId) WHERE SourceKind <> '' AND SourceId IS NOT NULL");
                 int legacyUpdated = conn.Execute("UPDATE point_events SET StatCode = ActionCode, Units = 1, PointsPerUnit = Points, TriggerCode = 'live' WHERE RuleId IS NULL AND StatCode = ''");
                 int legacyCalls = conn.Execute("INSERT OR IGNORE INTO stat_occurrences (Username, StatCode, ClientId, OccurredAt, LocalDate, LegacyPointEventId) SELECT Username, 'call_attempt', ClientId, OccurredAt, LocalDate, Id FROM point_events WHERE ActionCode = 'call_attempt' AND RuleId IS NULL");
                 var toolbarColumns = conn.GetTableInfo("toolbar_items");
@@ -337,6 +343,25 @@ public class ClientDatabaseService
                 System.Diagnostics.Debug.WriteLine(
                     $"[Database.RewardStatBackfill] specter_clients.db: " +
                     $"{backfillException.GetType().FullName}: {backfillException.Message}");
+            }
+            try
+            {
+                await _db.RunInTransactionAsync(conn =>
+                {
+                    conn.Execute("CREATE TABLE IF NOT EXISTS sale_stat_backfill_state (Id INTEGER PRIMARY KEY, CompletedAt TEXT NOT NULL)");
+                    if (conn.ExecuteScalar<int>("SELECT COUNT(*) FROM sale_stat_backfill_state WHERE Id = 1") > 0) return;
+                    foreach (var sale in conn.Table<Sale>().ToList())
+                    {
+                        var typeIds = conn.Table<SaleTypeLink>().Where(x => x.SaleId == sale.Id)
+                            .ToList().Select(x => x.TypeId).ToArray();
+                        PointsService.BackfillSaleOccurrences(conn, sale, typeIds);
+                    }
+                    conn.Execute("INSERT INTO sale_stat_backfill_state (Id, CompletedAt) VALUES (1, ?)", DateTime.UtcNow);
+                });
+            }
+            catch (Exception backfillException)
+            {
+                System.Diagnostics.Debug.WriteLine($"[Database.SaleStatBackfill] {backfillException}");
             }
             LeadLabelService.SetCache(await _db.Table<LeadColorLabel>().ToListAsync());
             _isInitialized = true;
@@ -1002,7 +1027,7 @@ public class ClientDatabaseService
             throw new InvalidOperationException("The client no longer exists or is archived.");
         if (change.Outcome == ArchiveOutcomeValues.Sold)
             SalesService.AddArchivedSale(database, change.Client, changedAt,
-                change.SaleTypeIds, change.SaleConductIds);
+                change.SaleTypeIds, change.SaleConductIds, _points);
         string statCode = RewardStatCodes.ForArchiveOutcome(change.Outcome);
         _points.RecordStat(database, change.Client.Username, statCode,
             change.Client.Id, changedAt);
@@ -1737,6 +1762,7 @@ public class ClientDatabaseService
                     db.Execute("DELETE FROM sale_type_links WHERE SaleId = ?", linkedSale.Id);
                     db.Execute("DELETE FROM sale_conduct_links WHERE SaleId = ?", linkedSale.Id);
                     db.Execute("DELETE FROM sales WHERE Id = ? AND Username = ?", linkedSale.Id, username);
+                    _points.SyncSaleOccurrences(db, username, linkedSale.Id, null, []);
                 }
             }
             string conducts = newOutcome == ArchiveOutcomeValues.Sold
@@ -1748,7 +1774,7 @@ public class ClientDatabaseService
                 newOutcome, conducts, DateTime.UtcNow, clientId, username);
             if (changed != 1) throw new InvalidOperationException(AppStrings.ArchivedLeadUnavailable);
             if (newOutcome == ArchiveOutcomeValues.Sold)
-                SalesService.AddArchivedSale(db, client, client.ArchivedAt.Value, typeIds, conductIds);
+                SalesService.AddArchivedSale(db, client, client.ArchivedAt.Value, typeIds, conductIds, _points);
             _points.ReplaceArchiveOutcomeStat(db, username, clientId, client.ArchivedAt.Value,
                 oldOutcome, newOutcome);
         });

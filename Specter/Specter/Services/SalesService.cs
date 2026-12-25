@@ -171,9 +171,20 @@ public sealed class SalesService(ClientDatabaseService database)
         var conn = await database.GetConnectionAsync();
         await conn.RunInTransactionAsync(db =>
         {
+            var affectedSales = db.Table<SaleTypeLink>().Where(x => x.TypeId == item.Id)
+                .ToList().Select(x => x.SaleId).Distinct().ToList();
             db.Execute("DELETE FROM sale_type_links WHERE TypeId = ?", item.Id);
             db.Execute("DELETE FROM sale_types WHERE Id = ? AND Username = ?", item.Id, item.Username);
+            foreach (int saleId in affectedSales)
+            {
+                var sale = db.Find<Sale>(saleId);
+                if (sale == null || sale.Username != item.Username) continue;
+                var ids = db.Table<SaleTypeLink>().Where(x => x.SaleId == saleId)
+                    .ToList().Select(x => x.TypeId).ToArray();
+                database.Points.SyncSaleOccurrences(db, item.Username, saleId, sale, ids);
+            }
         });
+        database.Points.NotifyPointsChanged(item.Username);
     }
 
     public async Task DeleteConductAsync(SaleConduct item)
@@ -227,15 +238,35 @@ public sealed class SalesService(ClientDatabaseService database)
     public async Task SetConnectedAsync(string username, int saleId, DateTime date)
     {
         var conn = await database.GetConnectionAsync();
-        await conn.ExecuteAsync("UPDATE sales SET StatusCode = ?, ConnectedDate = ? WHERE Id = ? AND Username = ?",
-            SaleStatusValues.Connected, date.Date, saleId, username);
+        await conn.RunInTransactionAsync(db =>
+        {
+            var sale = db.Table<Sale>().FirstOrDefault(x => x.Id == saleId && x.Username == username);
+            if (sale == null) return;
+            sale.StatusCode = SaleStatusValues.Connected;
+            sale.ConnectedDate = date.Date;
+            db.Update(sale);
+            var ids = db.Table<SaleTypeLink>().Where(x => x.SaleId == saleId)
+                .ToList().Select(x => x.TypeId).ToArray();
+            database.Points.SyncSaleOccurrences(db, username, saleId, sale, ids);
+        });
+        database.Points.NotifyPointsChanged(username);
     }
 
     public async Task SetNotConnectedAsync(string username, int saleId)
     {
         var conn = await database.GetConnectionAsync();
-        await conn.ExecuteAsync("UPDATE sales SET StatusCode = ?, ConnectedDate = NULL WHERE Id = ? AND Username = ?",
-            SaleStatusValues.NotConnected, saleId, username);
+        await conn.RunInTransactionAsync(db =>
+        {
+            var sale = db.Table<Sale>().FirstOrDefault(x => x.Id == saleId && x.Username == username);
+            if (sale == null) return;
+            sale.StatusCode = SaleStatusValues.NotConnected;
+            sale.ConnectedDate = null;
+            db.Update(sale);
+            var ids = db.Table<SaleTypeLink>().Where(x => x.SaleId == saleId)
+                .ToList().Select(x => x.TypeId).ToArray();
+            database.Points.SyncSaleOccurrences(db, username, saleId, sale, ids);
+        });
+        database.Points.NotifyPointsChanged(username);
     }
 
     public async Task<string> SetArchivedConductsAsync(Client client, IReadOnlyCollection<int> conductIds)
@@ -270,7 +301,9 @@ public sealed class SalesService(ClientDatabaseService database)
             db.Execute("DELETE FROM sale_conduct_links WHERE SaleId = ?", sale.Id);
             foreach (int id in typeIds.Distinct()) db.Insert(new SaleTypeLink { SaleId = sale.Id, TypeId = id });
             foreach (int id in conductIds.Distinct()) db.Insert(new SaleConductLink { SaleId = sale.Id, ConductId = id });
+            database.Points.SyncSaleOccurrences(db, sale.Username, sale.Id, sale, typeIds);
         });
+        database.Points.NotifyPointsChanged(sale.Username);
     }
 
     public async Task DeleteAsync(Sale sale)
@@ -281,16 +314,19 @@ public sealed class SalesService(ClientDatabaseService database)
             db.Execute("DELETE FROM sale_type_links WHERE SaleId = ?", sale.Id);
             db.Execute("DELETE FROM sale_conduct_links WHERE SaleId = ?", sale.Id);
             db.Execute("DELETE FROM sales WHERE Id = ? AND Username = ?", sale.Id, sale.Username);
+            database.Points.SyncSaleOccurrences(db, sale.Username, sale.Id, null, []);
         });
+        database.Points.NotifyPointsChanged(sale.Username);
     }
 
     internal static void AddArchivedSale(SQLiteConnection db, Client client, DateTime date,
-        IReadOnlyList<int>? typeIds, IReadOnlyList<int>? conductIds)
+        IReadOnlyList<int>? typeIds, IReadOnlyList<int>? conductIds, PointsService points)
     {
         var sale = new Sale { Username = client.Username, Date = date,
             ClientNumber = client.PhoneNumber, Name = client.Name, ArchivedClientId = client.Id };
         db.Insert(sale);
         foreach (int id in typeIds ?? []) db.Insert(new SaleTypeLink { SaleId = sale.Id, TypeId = id });
         foreach (int id in conductIds ?? []) db.Insert(new SaleConductLink { SaleId = sale.Id, ConductId = id });
+        points.SyncSaleOccurrences(db, client.Username, sale.Id, sale, typeIds ?? []);
     }
 }

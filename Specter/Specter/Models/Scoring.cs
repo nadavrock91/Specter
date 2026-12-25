@@ -40,6 +40,8 @@ public class PointEvent
     public int VersionId { get; set; }
     public int Points { get; set; }
     public int? RuleId { get; set; }
+    public string SourceKind { get; set; } = "";
+    public int? SourceId { get; set; }
     public string StatCode { get; set; } = "";
     public int Units { get; set; } = 1;
     public int PointsPerUnit { get; set; }

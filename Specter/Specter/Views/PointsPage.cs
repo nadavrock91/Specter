@@ -381,7 +381,8 @@ public sealed class PointsPage : LocalizedContentPage
     }
 
     private string StatName(string code) =>
-        RewardStatCodes.TryGetChecklistNumberId(code, out _)
+        RewardStatCodes.TryGetChecklistNumberId(code, out _) ||
+        RewardStatCodes.TryGetSaleTypeId(code, out _)
             ? _statOptions.FirstOrDefault(option => option.Code == code)?.Name ?? code
             : AppStrings.RewardStatName(code);
 

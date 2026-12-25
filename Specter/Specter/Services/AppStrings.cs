@@ -91,7 +91,7 @@ public static class AppStrings
             "add_reward_rule" => $"type: per_unit|percent_of_stat|ratio|daily_goal; trigger: live|checklist; " +
                 (Language == AppLanguage.English ? "Fields by type" : "שדות לפי סוג") +
                 ": per_unit(stat,points_per_unit); percent_of_stat(stat,percentage); ratio(numerator,denominator,points_per_percent); daily_goal(stat,target,target_percent,goal_points); checklist(checklist); " +
-                $"stat: {string.Join("|", RewardStatCodes.Available)}|call_attempts|checklist_number:<ID>",
+                $"stat: {string.Join("|", RewardStatCodes.Available)}|call_attempts|checklist_number:<ID>|sale_type:<ID>|sale_connected_type:<ID>",
             "edit_reward_rule" => $"rule: {reference}; {CommandAllowedValuesFor("add_reward_rule")}",
             "enable_reward_rule" or "disable_reward_rule" => $"rule: {reference}",
             "delete_reward_rule" => $"rule|match: {reference}",
@@ -123,6 +123,9 @@ public static class AppStrings
     public static string CommandUnavailableDeviceSettings => Language == AppLanguage.English ? "Language and privacy: not available as commands; change in the app." : "שפה ופרטיות: אינן זמינות כפקודות; יש לשנות אותן באפליקציה.";
     public static string RewardRules => Language == AppLanguage.English ? "Reward rules" : "כללי תגמול";
     public static string RewardPurpose => Language == AppLanguage.English ? "Purpose" : "מטרה";
+    public static string RewardSaleTypeStatName(string name, bool connected) => Language == AppLanguage.English
+        ? connected ? $"Connected sale type: {name}" : $"Sale type: {name}"
+        : connected ? $"סוג מכירה שחוברה: {name}" : $"סוג מכירה: {name}";
     public static string RewardPurposeLine(string purpose) => Language == AppLanguage.English
         ? $"Purpose: {purpose}" : $"מטרה: {purpose}";
     public static string RewardDiscussionHelp => Language == AppLanguage.English
@@ -158,6 +161,12 @@ public static class AppStrings
             "response_did_not_work" => "A response marked as not having worked.",
             "checklist_start_completed" => "Start-of-shift checklist completed.",
             "checklist_end_completed" => "End-of-shift checklist completed.",
+            "sale_made" => "One sale on its sale date, including sales created by archiving a lead as Sold. A rule on archived_sold as well can award twice for the same sale.",
+            "sale_connected" => "One sale marked connected on its connected date.",
+            _ when code.StartsWith(RewardStatCodes.SaleConnectedTypePrefix, StringComparison.Ordinal) =>
+                $"A connected sale of type {userLabel}, on its connected date.",
+            _ when code.StartsWith(RewardStatCodes.SaleTypePrefix, StringComparison.Ordinal) =>
+                $"A sale of type {userLabel}, on its sale date.",
             _ when RewardStatCodes.TryGetChecklistNumberId(code, out _) =>
                 $"The number entered for checklist item: {userLabel}.",
             _ => code
@@ -177,6 +186,12 @@ public static class AppStrings
             "response_did_not_work" => "תגובה שסומנה כלא מוצלחת.",
             "checklist_start_completed" => "רשימת תחילת המשמרת הושלמה.",
             "checklist_end_completed" => "רשימת סוף המשמרת הושלמה.",
+            "sale_made" => "מכירה אחת בתאריך המכירה, כולל מכירה שנוצרה מארכוב ליד כנמכר. כלל נוסף על archived_sold עשוי להעניק נקודות פעמיים על אותה מכירה.",
+            "sale_connected" => "מכירה אחת שסומנה כחוברה, בתאריך החיבור שלה.",
+            _ when code.StartsWith(RewardStatCodes.SaleConnectedTypePrefix, StringComparison.Ordinal) =>
+                $"מכירה שחוברה מסוג {userLabel}, בתאריך החיבור.",
+            _ when code.StartsWith(RewardStatCodes.SaleTypePrefix, StringComparison.Ordinal) =>
+                $"מכירה מסוג {userLabel}, בתאריך המכירה.",
             _ when RewardStatCodes.TryGetChecklistNumberId(code, out _) =>
                 $"המספר שהוזן בפריט רשימת הבדיקה: {userLabel}.",
             _ => code
@@ -346,6 +361,8 @@ public static class AppStrings
         $"{stat}: {units} × {pointsPerUnit} = {RewardPointsTotal(totalPoints)}";
     public static string RewardStatName(string code) => code switch
     {
+        "sale_made" => Language == AppLanguage.English ? "Sales made" : "מכירות שבוצעו",
+        "sale_connected" => Language == AppLanguage.English ? "Sales connected" : "מכירות שחוברו",
         "call_attempt" => Language == AppLanguage.English ? "Call attempts" : "ניסיונות שיחה",
         "lead_added" => Language == AppLanguage.English ? "Leads added" : "לידים שנוספו",
         "archived_sold" => Language == AppLanguage.English ? "Leads sold" : "לידים שנמכרו",

@@ -171,7 +171,9 @@ public sealed class SetupCommandsService
             builder.AppendLine(AppStrings.CommandAllowedValues + ": " + action.Values);
             builder.AppendLine("```json").AppendLine("[" + action.Example + "]").AppendLine("```").AppendLine();
         }
-        builder.AppendLine(AppStrings.CommandStatCodes + ": " + string.Join(", ", RewardStatCodes.Available));
+        builder.AppendLine(AppStrings.CommandStatCodes + ": " + string.Join(", ", RewardStatCodes.Available.Concat(
+            state.SaleTypes.SelectMany(x => new[] { RewardStatCodes.ForSaleType(x.Id),
+                RewardStatCodes.ForConnectedSaleType(x.Id) }))));
         builder.AppendLine(AppStrings.CommandChecklistCodes + ": start_of_shift, end_of_shift");
         builder.AppendLine(AppStrings.CommandToolbarCodes + ": " + string.Join(", ", AppToolbarConfiguration.DestinationCodes));
         builder.AppendLine().AppendLine("# " + AppStrings.CommandCurrentSetup);
@@ -665,8 +667,18 @@ public sealed class SetupCommandsService
                 {
                     if (db != null)
                     {
+                        var saleIds = db.Table<SaleTypeLink>().Where(x => x.TypeId == item.Id)
+                            .ToList().Select(x => x.SaleId).Distinct().ToArray();
                         db.Execute("DELETE FROM sale_type_links WHERE TypeId = ?", item.Id);
                         db.Delete(item);
+                        foreach (int saleId in saleIds)
+                        {
+                            var sale = db.Find<Sale>(saleId);
+                            if (sale == null || sale.Username != _username) continue;
+                            var remaining = db.Table<SaleTypeLink>().Where(x => x.SaleId == saleId)
+                                .ToList().Select(x => x.TypeId).ToArray();
+                            _points.SyncSaleOccurrences(db, _username, saleId, sale, remaining);
+                        }
                     }
                     state.SaleTypes.Remove(item);
                     deletions.Add(AppStrings.CommandDeleted(item.Name));
@@ -886,10 +898,14 @@ public sealed class SetupCommandsService
     private static void ValidateRule(State state, RewardRule rule)
     {
         bool statValid = RewardStatCodes.Available.Contains(rule.StatCode) ||
+            (RewardStatCodes.TryGetSaleTypeId(rule.StatCode, out int saleTypeId) &&
+                state.SaleTypes.Any(x => x.Id == saleTypeId)) ||
             (RewardStatCodes.TryGetChecklistNumberId(rule.StatCode, out int numberId) &&
                 state.Items.Any(x => x.Id == numberId && x.ItemType == ShiftChecklistItemTypes.Number));
         bool denominatorValid = rule.RuleType != RewardRuleTypes.Ratio ||
             RewardStatCodes.Available.Contains(rule.DenominatorStatCode) ||
+            (RewardStatCodes.TryGetSaleTypeId(rule.DenominatorStatCode, out int denominatorTypeId) &&
+                state.SaleTypes.Any(x => x.Id == denominatorTypeId)) ||
             (RewardStatCodes.TryGetChecklistNumberId(rule.DenominatorStatCode, out int denominatorId) &&
                 state.Items.Any(x => x.Id == denominatorId && x.ItemType == ShiftChecklistItemTypes.Number));
         bool decimalValid(string value) => decimal.TryParse(value, NumberStyles.Float, Invariant, out _);
@@ -927,6 +943,9 @@ public sealed class SetupCommandsService
     {
         string name(string code) => RewardStatCodes.TryGetChecklistNumberId(code, out int id)
             ? state.Items.FirstOrDefault(x => x.Id == id)?.Text ?? code
+            : RewardStatCodes.TryGetSaleTypeId(code, out int saleTypeId)
+                ? AppStrings.RewardSaleTypeStatName(state.SaleTypes.FirstOrDefault(x => x.Id == saleTypeId)?.Name ?? code,
+                    code.StartsWith(RewardStatCodes.SaleConnectedTypePrefix, StringComparison.Ordinal))
             : AppStrings.RewardStatName(code);
         return AppStrings.RewardRuleDetails(rule.RuleType, name(rule.StatCode), name(rule.DenominatorStatCode),
             rule.RuleType == RewardRuleTypes.DailyGoal ? rule.TargetPercentage : rule.Percentage,

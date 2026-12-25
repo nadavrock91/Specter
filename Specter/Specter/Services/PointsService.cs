@@ -12,6 +12,20 @@ public static class PointActionCodes
 public static class RewardStatCodes
 {
     public const string ChecklistNumberPrefix = "checklist_number:";
+    public const string SaleTypePrefix = "sale_type:";
+    public const string SaleConnectedTypePrefix = "sale_connected_type:";
+    public const string SaleMade = "sale_made";
+    public const string SaleConnected = "sale_connected";
+    public static string ForSaleType(int typeId) => SaleTypePrefix + typeId.ToString(CultureInfo.InvariantCulture);
+    public static string ForConnectedSaleType(int typeId) => SaleConnectedTypePrefix + typeId.ToString(CultureInfo.InvariantCulture);
+    public static bool TryGetSaleTypeId(string code, out int typeId)
+    {
+        string prefix = code.StartsWith(SaleConnectedTypePrefix, StringComparison.Ordinal)
+            ? SaleConnectedTypePrefix : SaleTypePrefix;
+        typeId = 0;
+        return code.StartsWith(prefix, StringComparison.Ordinal) &&
+            int.TryParse(code[prefix.Length..], NumberStyles.None, CultureInfo.InvariantCulture, out typeId) && typeId > 0;
+    }
     public static string ForChecklistNumber(int itemId) => ChecklistNumberPrefix +
         itemId.ToString(CultureInfo.InvariantCulture);
     public static bool TryGetChecklistNumberId(string code, out int itemId)
@@ -41,7 +55,7 @@ public static class RewardStatCodes
         CallAttempt, LeadAdded, ArchivedSold, ArchivedNotSold,
         ArchivedNotALead, ArchivedSoldByAnother, ArchivedAutoNoContact, ArchivedUnknown,
         ObjectionCall, ObjectionLogged, ResponseWorked, ResponseDidNotWork,
-        ChecklistStartCompleted, ChecklistEndCompleted
+        ChecklistStartCompleted, ChecklistEndCompleted, SaleMade, SaleConnected
     ];
 
     public static string ForArchiveOutcome(string? outcome) => AppStrings.NormalizeArchiveOutcome(outcome) switch
@@ -94,7 +108,10 @@ public sealed record RewardStatOption(string Code, string UserLabel, bool IsSele
 {
     public string Name => RewardStatCodes.TryGetChecklistNumberId(Code, out _)
         ? UserLabel
-        : AppStrings.RewardStatName(Code);
+        : RewardStatCodes.TryGetSaleTypeId(Code, out _)
+            ? AppStrings.RewardSaleTypeStatName(UserLabel,
+                Code.StartsWith(RewardStatCodes.SaleConnectedTypePrefix, StringComparison.Ordinal))
+            : AppStrings.RewardStatName(Code);
     public string PickerName => RewardStatCodes.TryGetChecklistNumberId(Code, out int itemId)
         ? AppStrings.ChecklistNumberStatName(UserLabel, itemId)
         : Name;
@@ -215,6 +232,84 @@ public sealed class PointsService
             total = checked(total + ReconcileDailyAward(database, username, rule, date, utc));
         }
         return total;
+    }
+
+    private static List<StatOccurrence> SaleOccurrences(Sale sale, IEnumerable<int> typeIds)
+    {
+        var result = new List<StatOccurrence>();
+        void Add(string code, DateTime date) => result.Add(new StatOccurrence
+        {
+            Username = sale.Username, StatCode = code, SourceKind = code, SourceId = sale.Id,
+            ClientId = sale.ArchivedClientId, OccurredAt = date,
+            LocalDate = date.Date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)
+        });
+        Add(RewardStatCodes.SaleMade, sale.Date);
+        foreach (int typeId in typeIds.Distinct()) Add(RewardStatCodes.ForSaleType(typeId), sale.Date);
+        if (sale.StatusCode == SaleStatusValues.Connected && sale.ConnectedDate.HasValue)
+        {
+            Add(RewardStatCodes.SaleConnected, sale.ConnectedDate.Value);
+            foreach (int typeId in typeIds.Distinct())
+                Add(RewardStatCodes.ForConnectedSaleType(typeId), sale.ConnectedDate.Value);
+        }
+        return result;
+    }
+
+    internal static void BackfillSaleOccurrences(SQLiteConnection database, Sale sale,
+        IEnumerable<int> typeIds)
+    {
+        foreach (var occurrence in SaleOccurrences(sale, typeIds))
+            if (database.ExecuteScalar<int>(
+                "SELECT COUNT(*) FROM stat_occurrences WHERE SourceKind = ? AND SourceId = ?",
+                occurrence.SourceKind, sale.Id) == 0)
+                database.Insert(occurrence);
+    }
+
+    internal void SyncSaleOccurrences(SQLiteConnection database, string username, int saleId,
+        Sale? sale, IEnumerable<int> typeIds)
+    {
+        var old = database.Table<StatOccurrence>().Where(x =>
+            x.Username == username && x.SourceId == saleId).ToList()
+            .Where(x => x.SourceKind.StartsWith("sale_", StringComparison.Ordinal)).ToList();
+        var next = sale == null ? new List<StatOccurrence>() : SaleOccurrences(sale, typeIds);
+        var removed = old.Where(x => !next.Any(y => y.SourceKind == x.SourceKind &&
+            y.LocalDate == x.LocalDate)).ToList();
+        var added = next.Where(x => !old.Any(y => y.SourceKind == x.SourceKind &&
+            y.LocalDate == x.LocalDate)).ToList();
+        var affected = removed.Concat(added).Select(x => (x.LocalDate, x.StatCode)).Distinct().ToList();
+        if (affected.Count == 0) return;
+        foreach (var row in removed)
+        {
+            database.Execute("DELETE FROM point_events WHERE Username = ? AND SourceKind = ? AND SourceId = ?",
+                username, row.SourceKind, saleId);
+            database.Delete(row);
+        }
+        foreach (var row in added) database.Insert(row);
+
+        var rules = EnsureRewardRules(database, username).Where(x => !x.IsDeleted && x.IsEnabled).ToList();
+        foreach (var row in added)
+            foreach (var rule in rules.Where(x => x.TriggerCode == RewardTriggerCodes.Live &&
+                x.RuleType == RewardRuleTypes.PerUnit && x.StatCode == row.StatCode))
+                database.Insert(new PointEvent
+                {
+                    Username = username, RuleId = rule.Id, ActionCode = row.StatCode,
+                    StatCode = row.StatCode, ClientId = row.ClientId,
+                    SourceKind = row.SourceKind, SourceId = saleId,
+                    OccurredAt = row.OccurredAt ?? DateTime.UtcNow, LocalDate = row.LocalDate,
+                    Points = rule.PointsPerUnit, PointsPerUnit = rule.PointsPerUnit,
+                    Units = 1, TriggerCode = RewardTriggerCodes.Live,
+                    RuleType = RewardRuleTypes.PerUnit
+                });
+        foreach (string date in affected.Select(x => x.LocalDate).Distinct())
+        {
+            var changedCodes = affected.Where(x => x.LocalDate == date).Select(x => x.StatCode).ToHashSet();
+            foreach (var rule in rules.Where(x => x.TriggerCode == RewardTriggerCodes.Live &&
+                x.RuleType != RewardRuleTypes.PerUnit &&
+                (changedCodes.Contains(x.StatCode) || changedCodes.Contains(x.DenominatorStatCode))))
+                ReconcileDailyAward(database, username, rule, date, DateTime.UtcNow);
+            foreach (var completion in database.Table<ShiftChecklistCompletion>().Where(x =>
+                x.Username == username && x.LocalDate == date).ToList())
+                ReconcileChecklistAwards(database, username, completion.Section, date, true);
+        }
     }
 
     internal void ReplaceArchiveOutcomeStat(SQLiteConnection database, string username,
@@ -543,12 +638,20 @@ public sealed class PointsService
         var items = await connection.Table<ShiftChecklistItem>()
             .Where(item => item.Username == username)
             .ToListAsync();
+        var saleTypes = await connection.Table<SaleType>()
+            .Where(item => item.Username == username).ToListAsync();
         return RewardStatCodes.Available
             .Select(code => new RewardStatOption(code, "", true))
             .Concat(items.OrderBy(item => item.Id).Select(item =>
                 new RewardStatOption(RewardStatCodes.ForChecklistNumber(item.Id),
                     item.Text,
                     !item.IsDeleted && item.ItemType == ShiftChecklistItemTypes.Number)))
+            .Concat(saleTypes.OrderBy(item => item.SortOrder).ThenBy(item => item.Id)
+                .SelectMany(item => new[]
+                {
+                    new RewardStatOption(RewardStatCodes.ForSaleType(item.Id), item.Name, true),
+                    new RewardStatOption(RewardStatCodes.ForConnectedSaleType(item.Id), item.Name, true)
+                }))
             .ToList();
     }
 
@@ -934,6 +1037,8 @@ public sealed class PointsService
     private static bool IsValidStat(SQLiteConnection database, string username, string code)
     {
         if (RewardStatCodes.Available.Contains(code)) return true;
+        if (RewardStatCodes.TryGetSaleTypeId(code, out int typeId))
+            return database.Table<SaleType>().Any(item => item.Id == typeId && item.Username == username);
         return RewardStatCodes.TryGetChecklistNumberId(code, out int itemId) &&
             database.Table<ShiftChecklistItem>().FirstOrDefault(item =>
                 item.Id == itemId && item.Username == username && !item.IsDeleted &&
