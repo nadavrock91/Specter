@@ -192,7 +192,7 @@ public sealed class LeadBoard : ContentView
     private readonly List<Frame> _columnFrames = new();
     private FlowDirection? _lastRenderedDirection;
 
-    public LeadBoard()
+    public LeadBoard(bool horizontalOnly = false)
     {
         _columns = new HorizontalStackLayout
         {
@@ -202,14 +202,15 @@ public sealed class LeadBoard : ContentView
         };
         _boardScroll = new ScrollView
         {
-            Orientation = ScrollOrientation.Both,
+            Orientation = horizontalOnly ? ScrollOrientation.Horizontal : ScrollOrientation.Both,
             HorizontalScrollBarVisibility = ScrollBarVisibility.Always,
-            VerticalScrollBarVisibility = ScrollBarVisibility.Always,
-            VerticalOptions = LayoutOptions.Fill,
+            VerticalScrollBarVisibility = horizontalOnly
+                ? ScrollBarVisibility.Never : ScrollBarVisibility.Always,
+            VerticalOptions = horizontalOnly ? LayoutOptions.Start : LayoutOptions.Fill,
             Content = _columns
         };
         Content = _boardScroll;
-        VerticalOptions = LayoutOptions.Fill;
+        VerticalOptions = horizontalOnly ? LayoutOptions.Start : LayoutOptions.Fill;
         _boardScroll.SizeChanged += (_, _) => UpdateColumnWidths();
         _boardScroll.Loaded += (_, _) =>
         {

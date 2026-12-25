@@ -13,7 +13,7 @@ public sealed class PointsBreakdownView : ContentView
         "PointRuleColor4", "PointRuleColor5", "PointRuleColor6", "PointRuleColor7"
     ];
     private readonly bool _collapsible;
-    private readonly Action<bool>? _expandedChanged;
+    private readonly bool _compactUnearned;
     private readonly Label _total = new() { Style = GetStyle("PointBreakdownTotalStyle") };
     private readonly FlexLayout _comparison = new() { Direction = FlexDirection.Row,
         Wrap = FlexWrap.Wrap, JustifyContent = FlexJustify.Center, AlignItems = FlexAlignItems.Center };
@@ -31,16 +31,16 @@ public sealed class PointsBreakdownView : ContentView
     private bool _expanded;
     private double _absolutePoints;
 
-    public PointsBreakdownView(bool collapsible, bool expanded = true, Action<bool>? expandedChanged = null)
+    public PointsBreakdownView(bool collapsible, bool expanded = true,
+        bool compactUnearned = false)
     {
         _collapsible = collapsible;
+        _compactUnearned = compactUnearned;
         _expanded = expanded;
-        _expandedChanged = expandedChanged;
         _toggle.IsVisible = collapsible;
         _toggle.Clicked += (_, _) =>
         {
             _expanded = !_expanded;
-            _expandedChanged?.Invoke(_expanded);
             Render();
         };
         _content.Children.Add(_total);
@@ -99,7 +99,11 @@ public sealed class PointsBreakdownView : ContentView
         _cards.Children.Clear();
         if (!_cards.IsVisible) return;
         var rendered = new HashSet<int>();
-        foreach (var item in _progress)
+        var earned = _compactUnearned
+            ? _progress.Where(item => item.AwardedPoints != 0).ToList()
+            : _progress.ToList();
+        var currentRuleIds = _progress.Select(item => item.Rule.Id).ToHashSet();
+        foreach (var item in earned)
         {
             if (!rendered.Add(item.Rule.Id)) continue;
             if (item.Rule.RuleType == RewardRuleTypes.DailyGoal)
@@ -107,16 +111,35 @@ public sealed class PointsBreakdownView : ContentView
                 var group = _progress.Where(other => other.Rule.RuleType == RewardRuleTypes.DailyGoal &&
                     other.Rule.StatCode == item.Rule.StatCode &&
                     other.Rule.TargetCount == item.Rule.TargetCount).ToList();
-                foreach (var other in group) rendered.Add(other.Rule.Id);
-                _cards.Children.Add(GoalCard(group));
+                var displayed = _compactUnearned
+                    ? group.Where(other => other.AwardedPoints != 0).ToList()
+                    : group;
+                foreach (var other in displayed)
+                    rendered.Add(other.Rule.Id);
+                _cards.Children.Add(GoalCard(displayed, group));
             }
             else _cards.Children.Add(RuleCard(item));
         }
         foreach (var group in _awards.Where(item => item.RuleId.HasValue &&
-            !rendered.Contains(item.RuleId.Value)).GroupBy(item => item.RuleId!.Value))
+            !currentRuleIds.Contains(item.RuleId.Value)).GroupBy(item => item.RuleId!.Value)
+            .Where(group => !_compactUnearned || group.Sum(item => item.Points) != 0))
             _cards.Children.Add(OldRuleCard(group.ToList()));
         var otherAwards = _awards.Where(item => item.RuleId == null).ToList();
-        if (otherAwards.Count > 0) _cards.Children.Add(OtherCard(otherAwards));
+        if (otherAwards.Count > 0 &&
+            (!_compactUnearned || otherAwards.Sum(item => item.Points) != 0))
+            _cards.Children.Add(OtherCard(otherAwards));
+        var notEarned = _compactUnearned
+            ? _progress.Where(item => item.AwardedPoints == 0)
+            .Select(item => AppStrings.PointBreakdownName(item.Rule.RuleType,
+                Name(item.Rule.StatCode), Name(item.Rule.DenominatorStatCode)))
+            .ToList() : new List<string>();
+        if (notEarned.Count > 0)
+            _cards.Children.Add(new Label
+            {
+                Style = GetStyle("PointBreakdownMutedStyle"),
+                Text = AppStrings.PointBreakdownNotEarnedToday(
+                    string.Join(" " + AppStrings.PointBreakdownSeparator + " ", notEarned))
+            });
     }
 
     private void AddComparison(string text, double difference)
@@ -171,10 +194,11 @@ public sealed class PointsBreakdownView : ContentView
         return new Frame { Style = GetStyle("PointBreakdownCardStyle"), Content = body };
     }
 
-    private Frame GoalCard(IReadOnlyList<TodayRuleProgress> items)
+    private Frame GoalCard(IReadOnlyList<TodayRuleProgress> earned,
+        IReadOnlyList<TodayRuleProgress> all)
     {
         var body = new VerticalStackLayout { Spacing = 7 };
-        foreach (var item in items)
+        foreach (var item in earned)
         {
             int points = _awards.Where(award => award.RuleId == item.Rule.Id).Sum(award => award.Points);
             AddRuleBody(body, item.Rule.Id, Name(item.Rule.StatCode), points,
@@ -184,7 +208,7 @@ public sealed class PointsBreakdownView : ContentView
                     item.Rule.TargetCount, item.Rule.TargetPercentage),
                 RuleColor(item.Rule.Id, points), item.Rule.IsEnabled, item.CalculatedPoints);
         }
-        AddGoalTrack(body, items.Select(item =>
+        AddGoalTrack(body, all.Select(item =>
             (item.Rule.Id, item.Rule.TargetPercentage, item.Units, item.Rule.TargetCount,
                 _awards.Where(award => award.RuleId == item.Rule.Id).Sum(award => award.Points))).ToList());
         return new Frame { Style = GetStyle("PointBreakdownCardStyle"), Content = body };

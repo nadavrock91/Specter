@@ -1458,8 +1458,11 @@ public static class AppStrings
         : $"{AppLayout.FixedText(difference.ToString("+0;-0;0", CultureInfo.InvariantCulture))} לעומת אתמול";
     public static string PointBreakdownSeparator => "·";
     public static string PointBreakdownExpand(bool expanded) => Language == AppLanguage.English
-        ? expanded ? "Show less ▴" : "Show rules ▾"
-        : expanded ? "הצג פחות ▴" : "הצג כללים ▾";
+        ? expanded ? "Show less ▴" : "Show more ▾"
+        : expanded ? "הצג פחות ▴" : "הצג עוד ▾";
+    public static string PointBreakdownNotEarnedToday(string names) => Language == AppLanguage.English
+        ? $"Not earned today: {names}"
+        : $"לא הושגו היום: {names}";
     public static string PointBreakdownOther => Language == AppLanguage.English ? "Other" : "אחר";
     public static string PointBreakdownShare(double percent) =>
         AppLayout.FixedText(percent.ToString("0.#", CultureInfo.InvariantCulture) + "%");

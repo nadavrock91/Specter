@@ -458,14 +458,12 @@ public class CalendarPage : LocalizedContentPage
 
     private sealed class ClientsForDatePage : LocalizedContentPage
     {
-        private const string PointsExpandedPreferenceKey = "calendar_day_points_expanded";
         private readonly DateTime _date;
         private readonly string _username;
         private readonly ClientDatabaseService _clientDb;
         private readonly PointsService _points;
         private readonly PointsBreakdownView _pointsBreakdown;
         private readonly VerticalStackLayout _list;
-        private readonly ScrollView _listScroll;
         private readonly LeadBoard _board;
         private readonly LeadBoardViewControls _viewControls;
         private readonly LeadSelectionBar _selectionBar;
@@ -486,9 +484,8 @@ public class CalendarPage : LocalizedContentPage
             _username = username;
             _clientDb = clientDb;
             _points = clientDb.Points;
-            _pointsBreakdown = new PointsBreakdownView(true,
-                Preferences.Get(PointsExpandedPreferenceKey, false),
-                expanded => Preferences.Set(PointsExpandedPreferenceKey, expanded))
+            _pointsBreakdown = new PointsBreakdownView(true, expanded: false,
+                compactUnearned: true)
             { IsVisible = _date <= DateTime.Today };
             _legend = new LeadLabelLegend(username, RenderClients);
             _list = new VerticalStackLayout { Spacing = 10 };
@@ -505,8 +502,7 @@ public class CalendarPage : LocalizedContentPage
                     LeadBoardGroupingMode.Category
                 ]);
             _viewControls.Changed += RenderClients;
-            _listScroll = new ScrollView { Content = _list };
-            _board = new LeadBoard { IsVisible = false };
+            _board = new LeadBoard(horizontalOnly: true) { IsVisible = false };
             _emptyLabel = new Label
             {
                 Text = AppStrings.NoLeadsOnCalendarDay,
@@ -515,33 +511,28 @@ public class CalendarPage : LocalizedContentPage
                 VerticalTextAlignment = TextAlignment.Center,
                 IsVisible = false
             };
-            var contentViews = new Grid();
-            contentViews.Add(_listScroll);
-            contentViews.Add(_board);
-            contentViews.Add(_emptyLabel);
-
             Title = AppLayout.FixedText(
                 date.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture));
             BackgroundColor = Color.FromArgb("#1A1A2E");
-            var contentGrid = new Grid
+            Content = new ScrollView
             {
-                Padding = new Thickness(16),
-                RowSpacing = 10,
-                RowDefinitions =
+                Orientation = ScrollOrientation.Vertical,
+                Content = new VerticalStackLayout
                 {
-                    new RowDefinition(GridLength.Auto),
-                    new RowDefinition(GridLength.Auto),
-                    new RowDefinition(GridLength.Auto),
-                    new RowDefinition(GridLength.Auto),
-                    new RowDefinition(GridLength.Star)
+                    Padding = new Thickness(16),
+                    Spacing = 10,
+                    Children =
+                    {
+                        _pointsBreakdown,
+                        _selectionBar,
+                        _viewControls,
+                        _legend,
+                        _emptyLabel,
+                        _list,
+                        _board
+                    }
                 }
             };
-            contentGrid.Add(_pointsBreakdown, 0, 0);
-            contentGrid.Add(_selectionBar, 0, 1);
-            contentGrid.Add(_viewControls, 0, 2);
-            contentGrid.Add(_legend, 0, 3);
-            contentGrid.Add(contentViews, 0, 4);
-            Content = contentGrid;
         }
 
         protected override async void OnAppearing()
@@ -627,7 +618,7 @@ public class CalendarPage : LocalizedContentPage
             _emptyLabel.Text = _clients.Count > 0 && empty
                 ? AppStrings.NoLeadsMatchLabel : AppStrings.NoLeadsOnCalendarDay;
             _emptyLabel.IsVisible = empty;
-            _listScroll.IsVisible = !empty && !boardView;
+            _list.IsVisible = !empty && !boardView;
             _board.IsVisible = !empty && boardView;
             if (empty) return;
             if (boardView)
