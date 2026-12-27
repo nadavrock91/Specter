@@ -520,4 +520,22 @@
         <Setter Property="MinimumHeightRequest" Value="0" />
         <Setter Property="HeightRequest" Value="28" />
     </Style>
+    <Style x:Key="SalesInsightTitleHeaderStyle" TargetType="Grid">
+        <Setter Property="BackgroundColor" Value="{StaticResource PointBreakdownPanel}" />
+        <Setter Property="Padding" Value="6,4" />
+    </Style>
+    <Style x:Key="SalesInsightRowHeaderStyle" TargetType="Grid">
+        <Setter Property="BackgroundColor" Value="{StaticResource PointBreakdownCard}" />
+    </Style>
+    <Style x:Key="SalesInsightTrackStyle" TargetType="Border">
+        <Setter Property="BackgroundColor" Value="{StaticResource PointBreakdownTrack}" />
+        <Setter Property="StrokeThickness" Value="0" />
+        <Setter Property="StrokeShape" Value="RoundRectangle 5" />
+        <Setter Property="HeightRequest" Value="10" />
+    </Style>
+    <Style x:Key="SalesInsightFillStyle" TargetType="Border">
+        <Setter Property="StrokeThickness" Value="0" />
+        <Setter Property="StrokeShape" Value="RoundRectangle 5" />
+        <Setter Property="HeightRequest" Value="10" />
+    </Style>
 </ResourceDictionary>

@@ -5,16 +5,21 @@ namespace Specter.Views;
 
 public sealed class SalesInsightsView : ContentView
 {
-    private static readonly string[] Palette =
+    private static readonly string[] ConductPalette =
     [
-        "PointRuleColor0", "PointRuleColor1", "PointRuleColor2", "PointRuleColor3",
-        "PointRuleColor4", "PointRuleColor5", "PointRuleColor6", "PointRuleColor7"
+        "SalesConductColor0", "SalesConductColor1", "SalesConductColor2", "SalesConductColor3",
+        "SalesConductColor4", "SalesConductColor5", "SalesConductColor6", "SalesConductColor7"
+    ];
+    private static readonly string[] LeadPalette =
+    [
+        "SalesLeadColor0", "SalesLeadColor1", "SalesLeadColor2", "SalesLeadColor3",
+        "SalesLeadColor4", "SalesLeadColor5", "SalesLeadColor6", "SalesLeadColor7"
     ];
     private readonly string _preferenceScope;
     private readonly Button _collapse = new() { Style = GetStyle("PointBreakdownToggleStyle") };
     private readonly Button _monthButton = new() { Style = GetStyle("PointBreakdownToggleStyle") };
     private readonly Button _yearButton = new() { Style = GetStyle("PointBreakdownToggleStyle") };
-    private readonly VerticalStackLayout _body = new() { Spacing = 10 };
+    private readonly VerticalStackLayout _body = new() { Spacing = 14 };
     private readonly VerticalStackLayout _conductChart = new() { Spacing = 6 };
     private readonly VerticalStackLayout _categoryChart = new() { Spacing = 6 };
     private readonly Label _heading = new() { Style = GetStyle("PointBreakdownNameStyle"), FontAttributes = FontAttributes.Bold };
@@ -47,8 +52,8 @@ public sealed class SalesInsightsView : ContentView
         periods.Add(_monthButton, 0, 0);
         periods.Add(_yearButton, 1, 0);
         _body.Children.Add(periods);
-        _body.Children.Add(_conductChart);
-        _body.Children.Add(_categoryChart);
+        _body.Children.Add(new Frame { Style = GetStyle("PointBreakdownCardStyle"), Content = _conductChart });
+        _body.Children.Add(new Frame { Style = GetStyle("PointBreakdownCardStyle"), Content = _categoryChart });
         var content = new VerticalStackLayout { Spacing = 6, Children = { _heading, _collapse, _body } };
         Content = new Frame { Style = GetStyle("PointBreakdownPanelStyle"), Content = content };
         Render();
@@ -113,20 +118,32 @@ public sealed class SalesInsightsView : ContentView
                 : group.Key == 0 ? AppStrings.SalesInsightsNoCategory : _categoryNames[group.Key],
                 Count: group.Count()))
             .OrderByDescending(x => x.Count).ThenBy(x => x.Name, StringComparer.CurrentCulture).ToList();
-        RenderChart(_conductChart, AppStrings.ConductsHeading, conducts, total, _allConducts,
+        RenderChart(_conductChart, AppStrings.SalesInsightsConductIcon,
+            AppStrings.ConductsHeading, conducts, total, _allConducts, ConductPalette,
             () => { _allConducts = !_allConducts; Render(); });
-        RenderChart(_categoryChart, AppStrings.SalesInsightsLeadTypes, categories, total, _allCategories,
+        RenderChart(_categoryChart, AppStrings.SalesInsightsLeadIcon,
+            AppStrings.SalesInsightsLeadTypes, categories, total, _allCategories, LeadPalette,
             () => { _allCategories = !_allCategories; Render(); });
     }
 
-    private static void RenderChart(VerticalStackLayout chart, string heading,
-        IReadOnlyList<(string Name, int Count)> data, int total, bool showAll, Action toggle)
+    private static void RenderChart(VerticalStackLayout chart, string icon, string heading,
+        IReadOnlyList<(string Name, int Count)> data, int total, bool showAll,
+        IReadOnlyList<string> palette, Action toggle)
     {
         chart.Children.Clear();
-        chart.Children.Add(new Label { Text = heading, Style = GetStyle("PointBreakdownNameStyle"),
-            FontAttributes = FontAttributes.Bold });
-        chart.Children.Add(new Label { Text = AppStrings.SalesInsightsBasedOn(total),
-            Style = GetStyle("PointBreakdownMutedStyle") });
+        var title = new Grid { Style = GetStyle("SalesInsightTitleHeaderStyle"), ColumnSpacing = 5,
+            ColumnDefinitions = { new ColumnDefinition(GridLength.Auto),
+                new ColumnDefinition(GridLength.Star), new ColumnDefinition(GridLength.Auto) } };
+        title.Add(new Label { Text = icon, Style = GetStyle("PointBreakdownNameStyle"),
+            FontSize = 17, VerticalTextAlignment = TextAlignment.Center }, 0, 0);
+        title.Add(new Label { Text = heading, Style = GetStyle("PointBreakdownNameStyle"),
+            FontAttributes = FontAttributes.Bold, LineBreakMode = LineBreakMode.TailTruncation,
+            VerticalTextAlignment = TextAlignment.Center }, 1, 0);
+        title.Add(new Label { Text = AppStrings.SalesInsightsBasedOn(total),
+            Style = GetStyle("PointBreakdownMutedStyle"),
+            VerticalTextAlignment = TextAlignment.Center,
+            HorizontalTextAlignment = TextAlignment.End }, 2, 0);
+        chart.Children.Add(title);
         if (data.Count == 0)
         {
             chart.Children.Add(new Label { Text = AppStrings.SalesInsightsNoData,
@@ -138,15 +155,20 @@ public sealed class SalesInsightsView : ContentView
         for (int index = 0; index < rows; index++)
         {
             var item = data[index];
-            var header = new Grid { ColumnSpacing = 6,
-                BackgroundColor = Color("PointBreakdownPanel"),
+            var header = new Grid { Style = GetStyle("SalesInsightRowHeaderStyle"), ColumnSpacing = 6,
                 ColumnDefinitions = { new ColumnDefinition(GridLength.Star), new ColumnDefinition(GridLength.Auto) } };
             header.Add(new Label { Text = item.Name, Style = GetStyle("PointBreakdownNameStyle") }, 0, 0);
             header.Add(new Label { Text = AppStrings.SalesInsightsRowValue(item.Count, total),
                 Style = GetStyle("PointBreakdownMutedStyle"), VerticalTextAlignment = TextAlignment.Center }, 1, 0);
-            var bar = new ProgressBar { Style = GetStyle("PointBreakdownProgressStyle"),
-                Progress = (double)item.Count / maximum, ProgressColor = Color(Palette[index % Palette.Length]),
-                HeightRequest = 10, HorizontalOptions = LayoutOptions.Fill };
+            var bar = new Grid { HeightRequest = 10, ColumnSpacing = 0,
+                ColumnDefinitions = {
+                    new ColumnDefinition(new GridLength(item.Count, GridUnitType.Star)),
+                    new ColumnDefinition(new GridLength(maximum - item.Count, GridUnitType.Star)) } };
+            var track = new Border { Style = GetStyle("SalesInsightTrackStyle") };
+            bar.Add(track, 0, 0);
+            Grid.SetColumnSpan(track, 2);
+            bar.Add(new Border { Style = GetStyle("SalesInsightFillStyle"),
+                BackgroundColor = Color(palette[Math.Min(index, palette.Count - 1)]) }, 0, 0);
             chart.Children.Add(new VerticalStackLayout { Spacing = 2, Children = { header, bar } });
         }
         if (data.Count > 8)

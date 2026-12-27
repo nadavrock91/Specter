@@ -1528,6 +1528,8 @@ public static class AppStrings
     public static string SalesInsightsThisMonth => Language == AppLanguage.English ? "This month" : "החודש הזה";
     public static string SalesInsightsLast12Months => Language == AppLanguage.English ? "Last 12 months" : "12 החודשים האחרונים";
     public static string SalesInsightsLeadTypes => Language == AppLanguage.English ? "Lead types" : "סוגי לידים";
+    public static string SalesInsightsConductIcon => "🎯";
+    public static string SalesInsightsLeadIcon => "🗂";
     public static string SalesInsightsNoCategory => Language == AppLanguage.English ? "No category" : "ללא קטגוריה";
     public static string SalesInsightsAddedDirectly => Language == AppLanguage.English ? "Added directly" : "נוספה ישירות";
     public static string SalesInsightsNoData => Language == AppLanguage.English ? "No sales to show" : "אין מכירות להצגה";
