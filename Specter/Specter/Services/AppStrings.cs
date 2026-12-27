@@ -1510,6 +1510,25 @@ public static class AppStrings
     public static string MustCallEmpty => Language == AppLanguage.English ? "No must-call leads" : "אין לידים שחובה להתקשר אליהם";
     public static string MustCallCount(int count) => Language == AppLanguage.English
         ? $"Must call ({count})" : $"חובה להתקשר ({count})";
+    public static string MustCallCardAges(int? flaggedDays, int? lastCallDays)
+    {
+        string lastCall = Language == AppLanguage.English
+            ? lastCallDays.HasValue
+                ? lastCallDays.Value == 0 ? "today" : $"{AppLayout.FixedText(lastCallDays.Value)} days ago"
+                : "never called"
+            : lastCallDays.HasValue
+                ? lastCallDays.Value == 0 ? "היום" : $"לפני {AppLayout.FixedText(lastCallDays.Value)} ימים"
+                : "מעולם לא התקשרו";
+        string lastCallText = Language == AppLanguage.English
+            ? $"Last call: {lastCall}" : $"שיחה אחרונה: {lastCall}";
+        if (!flaggedDays.HasValue) return lastCallText;
+        string flagged = Language == AppLanguage.English
+            ? flaggedDays.Value == 0 ? "today" : $"{AppLayout.FixedText(flaggedDays.Value)} days ago"
+            : flaggedDays.Value == 0 ? "היום" : $"לפני {AppLayout.FixedText(flaggedDays.Value)} ימים";
+        return Language == AppLanguage.English
+            ? $"Flagged: {flagged} · {lastCallText}"
+            : $"סומן: {flagged} · {lastCallText}";
+    }
     public static string ShowAllMustCall(int count) => Language == AppLanguage.English
         ? $"Show all ({count}) ▾" : $"הצג הכל ({count}) ▾";
     public static string ShowLessMustCall => Language == AppLanguage.English

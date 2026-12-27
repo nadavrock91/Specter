@@ -705,10 +705,7 @@ public class ClientDatabaseService
         var clients = await conn.Table<Client>()
             .Where(c => c.Username == username && c.IsMustCall && !c.IsArchived && !c.IsExpired)
             .ToListAsync();
-        DateTime today = DateTime.Today;
-        return clients.OrderBy(c => c.ScheduledDate == null ? 3 :
-                c.ScheduledDate.Value.Date < today ? 0 : c.ScheduledDate.Value.Date == today ? 1 : 2)
-            .ThenBy(c => c.ScheduledDate).ThenBy(c => c.Id).ToList();
+        return MustCallLeadOrder.Sort(clients);
     }
 
     public async Task<int> GetExpiredMustCallCountAsync(string username, int? labelFilter = null)

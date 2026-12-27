@@ -449,7 +449,8 @@ public class HomePage : LocalizedContentPage
         {
             if (await ArchiveFlow.RunAsync(this, _clientDb, client)) await RefreshHomeDataAsync();
         };
-        return new LeadBoardCard(client, [log, postpone, archive], RefreshHomeDataAsync);
+        return new LeadBoardCard(client, [log, postpone, archive], RefreshHomeDataAsync,
+            showMustCallAges: true);
     }
 
     private void RenderFocusPanel()

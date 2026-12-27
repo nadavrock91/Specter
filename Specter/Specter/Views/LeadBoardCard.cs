@@ -8,7 +8,7 @@ namespace Specter.Views;
 public sealed class LeadBoardCard : Frame
 {
     public LeadBoardCard(Client client, IEnumerable<View> actionButtons, Func<Task>? afterMustCallChange = null,
-        SalesGamePriority? salesGamePriority = null)
+        SalesGamePriority? salesGamePriority = null, bool showMustCallAges = false)
     {
         var actions = new FlexLayout
         {
@@ -31,6 +31,42 @@ public sealed class LeadBoardCard : Frame
             }
             actions.Children.Add(button);
         }
+
+        var mustCall = new MustCallControl(client, afterMustCallChange)
+        {
+            HeightRequest = 28,
+            HorizontalOptions = LayoutOptions.Start,
+            VerticalOptions = LayoutOptions.Center,
+            Margin = new Thickness(0, 2, 8, 2)
+        };
+        if (mustCall.Content is FlexLayout badgeAndStar)
+        {
+            badgeAndStar.Wrap = FlexWrap.NoWrap;
+            badgeAndStar.AlignItems = FlexAlignItems.Center;
+            badgeAndStar.HeightRequest = 28;
+            foreach (var badge in badgeAndStar.Children.OfType<MustCallBadge>())
+            {
+                badge.HeightRequest = 28;
+                badge.VerticalTextAlignment = TextAlignment.Center;
+            }
+        }
+        var labelControl = new LeadLabelControl(client, afterMustCallChange)
+        {
+            HeightRequest = 28,
+            HorizontalOptions = LayoutOptions.Start,
+            VerticalOptions = LayoutOptions.Center,
+            Margin = new Thickness(0, 2, 0, 2)
+        };
+        var statusControls = new FlexLayout
+        {
+            Direction = FlexDirection.Row,
+            Wrap = FlexWrap.Wrap,
+            JustifyContent = FlexJustify.Start,
+            AlignItems = FlexAlignItems.Center,
+            HorizontalOptions = LayoutOptions.Fill,
+            MinimumHeightRequest = 32,
+            Children = { mustCall, labelControl }
+        };
 
         Content = new VerticalStackLayout
         {
@@ -65,15 +101,14 @@ public sealed class LeadBoardCard : Frame
                     TextColor = Color.FromArgb("#90CAF9"),
                     FontSize = 11
                 },
-                new LeadCardAgeInfo(client),
-                new MustCallControl(client, afterMustCallChange),
-                new LeadLabelControl(client, afterMustCallChange),
+                new LeadCardAgeInfo(client, showMustCallAges),
+                statusControls,
                 new AutoArchiveNote(client),
                 actions
             }
         };
         if (salesGamePriority != null && Content is VerticalStackLayout content)
-            content.Children.Insert(4, new SalesGamePriorityView(salesGamePriority));
+            content.Children.Insert(3, new SalesGamePriorityView(salesGamePriority));
         Padding = new Thickness(10, 8);
         BackgroundColor = Color.FromArgb("#2A2A3E");
         BorderColor = Color.FromArgb("#424242");
