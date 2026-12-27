@@ -479,6 +479,14 @@
         <Setter Property="Padding" Value="8" />
         <Setter Property="HasShadow" Value="False" />
     </Style>
+    <Style x:Key="SaleEstimatedRowStyle" TargetType="Grid">
+        <Setter Property="BackgroundColor" Value="{StaticResource PointBreakdownCard}" />
+        <Setter Property="ColumnSpacing" Value="4" />
+    </Style>
+    <Style x:Key="SaleEstimatedAmountStyle" TargetType="VerticalStackLayout">
+        <Setter Property="BackgroundColor" Value="{StaticResource PointBreakdownCard}" />
+        <Setter Property="Padding" Value="4,0" />
+    </Style>
     <Style x:Key="PointBreakdownDotStyle" TargetType="Frame">
         <Setter Property="BorderColor" Value="{StaticResource PointBreakdownBorder}" />
         <Setter Property="CornerRadius" Value="6" />

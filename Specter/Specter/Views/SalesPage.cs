@@ -170,6 +170,7 @@ public sealed class SalesPage : LocalizedContentPage
                 .Select(x => x.Sale.ArchivedClientId!.Value).Distinct().ToArray());
         if (version != _reloadVersion) return;
         var typeNames = saleTypes.ToDictionary(x => x.Id, x => x.Name);
+        var typeMap = saleTypes.ToDictionary(x => x.Id);
         var conductNames = saleConducts.ToDictionary(x => x.Id, x => x.Name);
         _saleTypes = saleTypes;
         if (_amountsExpanded) RenderAmountRows();
@@ -244,7 +245,25 @@ public sealed class SalesPage : LocalizedContentPage
             open.Clicked += async (_, _) =>
                 await DiagnosticNavigation.PushAsync(Navigation,
                     new SaleDetailPage(_db, _username, sale.Id));
-            var row = new HorizontalStackLayout { Spacing = 4, Children = { open } };
+            var amount = new SaleEstimatedAmountView();
+            amount.SetData(SaleEstimatedAmounts.Summarize(record, typeMap));
+            var amountTap = new TapGestureRecognizer();
+            amountTap.Tapped += async (_, _) =>
+                await DiagnosticNavigation.PushAsync(Navigation,
+                    new SaleDetailPage(_db, _username, sale.Id));
+            amount.GestureRecognizers.Add(amountTap);
+            var row = new Grid
+            {
+                Style = (Style)Application.Current!.Resources["SaleEstimatedRowStyle"],
+                ColumnDefinitions =
+                {
+                    new ColumnDefinition(GridLength.Star),
+                    new ColumnDefinition(GridLength.Auto),
+                    new ColumnDefinition(GridLength.Auto)
+                }
+            };
+            row.Add(open, 0, 0);
+            row.Add(amount, 1, 0);
             if (_pending)
             {
                 var mark = Button("#2E7D32");
@@ -258,7 +277,7 @@ public sealed class SalesPage : LocalizedContentPage
                     _pending = false;
                     await ReloadAsync();
                 };
-                row.Children.Add(mark);
+                row.Add(mark, 2, 0);
             }
             _rows.Children.Add(row);
         }

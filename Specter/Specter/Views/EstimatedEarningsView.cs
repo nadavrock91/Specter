@@ -47,9 +47,6 @@ public sealed class EstimatedEarningsView : ContentView
 
     private static Style GetStyle(string key) => (Style)Application.Current!.Resources[key];
     private static Color Color(string key) => (Color)Application.Current!.Resources[key];
-    private static bool IsConnected(Sale sale) =>
-        sale.StatusCode == SaleStatusValues.Connected && sale.ConnectedDate.HasValue;
-
     private void Render()
     {
         FlowDirection = AppLayout.CurrentFlowDirection;
@@ -63,24 +60,21 @@ public sealed class EstimatedEarningsView : ContentView
         _title.Text = AppStrings.EstimatedEarnings;
         _earnedCaption.Text = AppStrings.EstimatedEarnedMonth(_month);
         _pendingCaption.Text = AppStrings.EstimatedPendingAll;
+        var typeMap = _saleTypes.ToDictionary(type => type.Id);
+        var counts = pricedTypes.ToDictionary(type => type.Id, _ => (Earned: 0, Pending: 0));
+        foreach (var record in _sales)
+        foreach (var contribution in SaleEstimatedAmounts.GetContributions(record, typeMap))
+        {
+            var count = counts[contribution.TypeId];
+            if (contribution.IsPending)
+                count.Pending++;
+            else if (contribution.EarnedDate >= _month && contribution.EarnedDate < end)
+                count.Earned++;
+            counts[contribution.TypeId] = count;
+        }
         foreach (var type in pricedTypes)
         {
-            int earnedCount = 0, pendingCount = 0;
-            foreach (var record in _sales.Where(record => record.TypeIds.Contains(type.Id)))
-            {
-                var sale = record.Sale;
-                bool connected = IsConnected(sale);
-                if (type.PaymentBasis == SaleTypePaymentBasis.OnSale)
-                {
-                    if (sale.Date >= _month && sale.Date < end) earnedCount++;
-                }
-                else
-                {
-                    if (connected && sale.ConnectedDate >= _month && sale.ConnectedDate < end)
-                        earnedCount++;
-                    if (!connected) pendingCount++;
-                }
-            }
+            var (earnedCount, pendingCount) = counts[type.Id];
             decimal amount = type.CommissionAmount!.Value;
             decimal earned = amount * earnedCount;
             decimal pending = amount * pendingCount;

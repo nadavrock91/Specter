@@ -1551,6 +1551,15 @@ public static class AppStrings
         ? SaleTypePaidOnSale : SaleTypePaidOnConnection;
     public static string SaleTypeMoney(decimal amount) =>
         AppLayout.FixedText("₪" + amount.ToString("#,##0.############################", CultureInfo.InvariantCulture));
+    public static string SaleEstimatedEarned => Language == AppLanguage.English
+        ? "Earned" : "הורווח";
+    public static string SaleEstimatedPending => Language == AppLanguage.English
+        ? "Pending" : "ממתין";
+    public static string SaleEstimatedState(decimal earned, decimal pending,
+        bool hasEarned, bool hasPending) =>
+        hasEarned && hasPending
+            ? $"{SaleEstimatedEarned} {SaleTypeMoney(earned)}\n{SaleEstimatedPending} {SaleTypeMoney(pending)}"
+            : hasEarned ? SaleEstimatedEarned : SaleEstimatedPending;
     public static string SaleTypeCommissionSummary(decimal? amount, string basis) =>
         $"{(amount.HasValue ? SaleTypeMoney(amount.Value) : SaleTypeNoAmount)} · {SaleTypeBasisName(basis)}";
     public static string CommandSaleTypeCurrentSetup(int id, string name,

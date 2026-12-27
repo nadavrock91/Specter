@@ -11,10 +11,12 @@ public sealed class SaleDetailPage : LocalizedContentPage
     private readonly int _saleId;
     private SaleRecord? _record;
     private Dictionary<int, string> _typeNames = new();
+    private Dictionary<int, SaleType> _typeMap = new();
     private Dictionary<int, string> _conductNames = new();
     private readonly Label _name = new() { TextColor = Colors.White, FontSize = 22, FontAttributes = FontAttributes.Bold };
     private readonly Label _date = new() { TextColor = Colors.White };
     private readonly Label _client = new() { TextColor = Colors.White };
+    private readonly SaleEstimatedAmountView _estimatedAmount = new();
     private readonly Label _types = new() { TextColor = Colors.White };
     private readonly Label _conducts = new() { TextColor = Colors.White };
     private readonly Label _status = new() { TextColor = Colors.White, FontAttributes = FontAttributes.Bold };
@@ -67,7 +69,7 @@ public sealed class SaleDetailPage : LocalizedContentPage
         Content = new ScrollView { Content = new VerticalStackLayout
         {
             Padding = new Thickness(20), Spacing = 12,
-            Children = { _name, _date, _client, _types, _conducts, _status, _connectedDate,
+            Children = { _name, _date, _client, _estimatedAmount, _types, _conducts, _status, _connectedDate,
                 _chooseDate, _connectionDate, _mark, _unmark,
                 new HorizontalStackLayout { Spacing = 8, Children = { _edit, _delete } } }
         } };
@@ -91,7 +93,8 @@ public sealed class SaleDetailPage : LocalizedContentPage
     {
         _record = await _sales.GetByIdAsync(_username, _saleId);
         if (_record == null) return;
-        _typeNames = (await _sales.GetTypesAsync(_username)).ToDictionary(x => x.Id, x => x.Name);
+        _typeMap = (await _sales.GetTypesAsync(_username)).ToDictionary(x => x.Id);
+        _typeNames = _typeMap.ToDictionary(x => x.Key, x => x.Value.Name);
         _conductNames = (await _sales.GetConductsAsync(_username)).ToDictionary(x => x.Id, x => x.Name);
         _connectionDate.Date = _record.Sale.ConnectedDate?.Date ?? DateTime.Today;
         Render();
@@ -104,6 +107,7 @@ public sealed class SaleDetailPage : LocalizedContentPage
         _name.Text = string.IsNullOrWhiteSpace(sale.Name) ? sale.ClientNumber : sale.Name;
         _date.Text = AppStrings.SaleDate + ": " + sale.Date.ToString("d");
         _client.Text = AppStrings.SaleClientNumber + ": " + sale.ClientNumber;
+        _estimatedAmount.SetData(SaleEstimatedAmounts.Summarize(_record, _typeMap));
         _types.Text = AppStrings.SaleTypesHeading + ": " +
             string.Join(", ", _record.TypeIds.Where(_typeNames.ContainsKey).Select(id => _typeNames[id]));
         _conducts.Text = AppStrings.ConductsHeading + ": " +
