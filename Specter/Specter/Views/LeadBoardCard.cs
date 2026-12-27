@@ -34,27 +34,21 @@ public sealed class LeadBoardCard : Frame
 
         var mustCall = new MustCallControl(client, afterMustCallChange)
         {
-            HeightRequest = 28,
             HorizontalOptions = LayoutOptions.Start,
-            VerticalOptions = LayoutOptions.Center,
+            VerticalOptions = LayoutOptions.Start,
             Margin = new Thickness(0, 2, 8, 2)
         };
         if (mustCall.Content is FlexLayout badgeAndStar)
         {
             badgeAndStar.Wrap = FlexWrap.NoWrap;
-            badgeAndStar.AlignItems = FlexAlignItems.Center;
-            badgeAndStar.HeightRequest = 28;
+            badgeAndStar.AlignItems = FlexAlignItems.Stretch;
             foreach (var badge in badgeAndStar.Children.OfType<MustCallBadge>())
-            {
-                badge.HeightRequest = 28;
                 badge.VerticalTextAlignment = TextAlignment.Center;
-            }
         }
         var labelControl = new LeadLabelControl(client, afterMustCallChange)
         {
-            HeightRequest = 28,
             HorizontalOptions = LayoutOptions.Start,
-            VerticalOptions = LayoutOptions.Center,
+            VerticalOptions = LayoutOptions.Start,
             Margin = new Thickness(0, 2, 0, 2)
         };
         var statusControls = new FlexLayout
@@ -64,7 +58,6 @@ public sealed class LeadBoardCard : Frame
             JustifyContent = FlexJustify.Start,
             AlignItems = FlexAlignItems.Center,
             HorizontalOptions = LayoutOptions.Fill,
-            MinimumHeightRequest = 32,
             Children = { mustCall, labelControl }
         };
 
