@@ -1524,6 +1524,22 @@ public static class AppStrings
     public static string SaleDate => Language == AppLanguage.English ? "Date" : "תאריך";
     public static string SaleTypesHeading => Language == AppLanguage.English ? "Sale types" : "סוגי מכירה";
     public static string ConductsHeading => Language == AppLanguage.English ? "Contributing conducts" : "פעולות שתרמו למכירה";
+    public static string SalesInsights => Language == AppLanguage.English ? "Sales insights" : "תובנות מכירות";
+    public static string SalesInsightsThisMonth => Language == AppLanguage.English ? "This month" : "החודש הזה";
+    public static string SalesInsightsLast12Months => Language == AppLanguage.English ? "Last 12 months" : "12 החודשים האחרונים";
+    public static string SalesInsightsLeadTypes => Language == AppLanguage.English ? "Lead types" : "סוגי לידים";
+    public static string SalesInsightsNoCategory => Language == AppLanguage.English ? "No category" : "ללא קטגוריה";
+    public static string SalesInsightsAddedDirectly => Language == AppLanguage.English ? "Added directly" : "נוספה ישירות";
+    public static string SalesInsightsNoData => Language == AppLanguage.English ? "No sales to show" : "אין מכירות להצגה";
+    public static string SalesInsightsShowAll => Language == AppLanguage.English ? "Show all" : "הצג הכול";
+    public static string SalesInsightsShowLess => Language == AppLanguage.English ? "Show less" : "הצג פחות";
+    public static string SalesInsightsExpand(bool expanded) => Language == AppLanguage.English
+        ? expanded ? "Hide insights" : "Show insights"
+        : expanded ? "הסתר תובנות" : "הצג תובנות";
+    public static string SalesInsightsBasedOn(int count) => Language == AppLanguage.English
+        ? $"Based on {count} sales" : $"מבוסס על {count} מכירות";
+    public static string SalesInsightsRowValue(int count, int total) =>
+        $"{AppLayout.FixedText(count)} · {AppLayout.FixedText(total == 0 ? 0 : Math.Round(100.0 * count / total))}%";
     public static string NewSaleType => Language == AppLanguage.English ? "Add sale type" : "הוסף סוג מכירה";
     public static string NewConduct => Language == AppLanguage.English ? "New conduct" : "פעולה חדשה";
     public static string SaleTypeName => Language == AppLanguage.English ? "Sale type name" : "שם סוג המכירה";

@@ -212,6 +212,17 @@ public sealed class SalesService(ClientDatabaseService database)
             conducts.Where(x => x.SaleId == sale.Id).Select(x => x.ConductId).ToList())).ToList();
     }
 
+    public async Task<Dictionary<int, int?>> GetLinkedLeadCategoryIdsAsync(
+        string username, IReadOnlyCollection<int> archivedClientIds)
+    {
+        if (archivedClientIds.Count == 0) return new();
+        var ids = archivedClientIds.ToHashSet();
+        var conn = await database.GetConnectionAsync();
+        return (await conn.Table<Client>().Where(x => x.Username == username).ToListAsync())
+            .Where(x => ids.Contains(x.Id))
+            .ToDictionary(x => x.Id, x => x.CategoryId);
+    }
+
     public async Task<SaleRecord?> GetArchivedAsync(string username, int clientId)
     {
         var conn = await database.GetConnectionAsync();

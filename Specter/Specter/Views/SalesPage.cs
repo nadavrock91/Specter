@@ -26,6 +26,7 @@ public sealed class SalesPage : LocalizedContentPage
     private readonly VerticalStackLayout _rows = new() { Spacing = 6 };
     private readonly Label _breakdownHeading = new() { TextColor = Colors.White, FontSize = 14 };
     private readonly Label _breakdown = new() { TextColor = Colors.White, FontSize = 12 };
+    private readonly SalesInsightsView _insights;
     private DateTime _month = new(DateTime.Today.Year, DateTime.Today.Month, 1);
     private bool _pending;
     private int _selectedTypeId;
@@ -37,6 +38,7 @@ public sealed class SalesPage : LocalizedContentPage
         _db = db;
         _sales = new SalesService(db);
         _username = username;
+        _insights = new SalesInsightsView(username);
         _typeTabScroll = new ScrollView
         {
             Orientation = ScrollOrientation.Horizontal,
@@ -101,7 +103,7 @@ public sealed class SalesPage : LocalizedContentPage
                         _today
                     } }
                 } },
-                searchFrame, tabs,
+                _insights, searchFrame, tabs,
                 _add, _typeTabScroll, _rows, _breakdownHeading, _breakdown
             }
         } };
@@ -140,9 +142,15 @@ public sealed class SalesPage : LocalizedContentPage
         var all = await _sales.GetMonthAsync(_username, null);
         var saleTypes = await _sales.GetTypesAsync(_username);
         var saleConducts = await _sales.GetConductsAsync(_username);
+        var categories = await _db.GetCategoriesAsync(_username);
+        var leadCategories = await _sales.GetLinkedLeadCategoryIdsAsync(_username,
+            all.Where(x => x.Sale.ArchivedClientId.HasValue)
+                .Select(x => x.Sale.ArchivedClientId!.Value).Distinct().ToArray());
         if (version != _reloadVersion) return;
         var typeNames = saleTypes.ToDictionary(x => x.Id, x => x.Name);
         var conductNames = saleConducts.ToDictionary(x => x.Id, x => x.Name);
+        _insights.SetData(_month, all, conductNames,
+            categories.ToDictionary(x => x.Id, x => x.Name), leadCategories);
         var matched = searching
             ? all.Where(x => MatchesSearch(x, query, typeNames, conductNames)).ToList()
             : all;
@@ -235,10 +243,7 @@ public sealed class SalesPage : LocalizedContentPage
         {
             var typeCounts = monthlyConnected.SelectMany(x => x.TypeIds).GroupBy(x => x)
                 .Where(x => typeNames.ContainsKey(x.Key)).Select(x => typeNames[x.Key] + ": " + x.Count());
-            var conductCounts = monthlyConnected.SelectMany(x => x.ConductIds).GroupBy(x => x)
-                .Where(x => conductNames.ContainsKey(x.Key)).Select(x => conductNames[x.Key] + ": " + x.Count());
-            _breakdown.Text = AppStrings.SaleTypesHeading + ": " + string.Join(", ", typeCounts) +
-                Environment.NewLine + AppStrings.ConductsHeading + ": " + string.Join(", ", conductCounts);
+            _breakdown.Text = AppStrings.SaleTypesHeading + ": " + string.Join(", ", typeCounts);
         }
     }
 
@@ -276,6 +281,7 @@ public sealed class SalesPage : LocalizedContentPage
         _clearSearch.Text = AppStrings.SalesSearchClearGlyph;
         SemanticProperties.SetDescription(_clearSearch, AppStrings.SalesSearchClear);
         _breakdownHeading.Text = AppStrings.MonthBreakdown;
+        _insights.ApplyLocalizedStrings();
         if (_loaded) _ = ReloadAsync();
     }
 }
