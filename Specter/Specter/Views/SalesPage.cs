@@ -27,6 +27,7 @@ public sealed class SalesPage : LocalizedContentPage
     private readonly Label _breakdownHeading = new() { TextColor = Colors.White, FontSize = 14 };
     private readonly Label _breakdown = new() { TextColor = Colors.White, FontSize = 12 };
     private readonly SalesInsightsView _insights;
+    private readonly EstimatedEarningsView _earnings = new();
     private DateTime _month = new(DateTime.Today.Year, DateTime.Today.Month, 1);
     private bool _pending;
     private int _selectedTypeId;
@@ -103,7 +104,7 @@ public sealed class SalesPage : LocalizedContentPage
                         _today
                     } }
                 } },
-                _insights, searchFrame, tabs,
+                _earnings, _insights, searchFrame, tabs,
                 _add, _typeTabScroll, _rows, _breakdownHeading, _breakdown
             }
         } };
@@ -149,6 +150,7 @@ public sealed class SalesPage : LocalizedContentPage
         if (version != _reloadVersion) return;
         var typeNames = saleTypes.ToDictionary(x => x.Id, x => x.Name);
         var conductNames = saleConducts.ToDictionary(x => x.Id, x => x.Name);
+        _earnings.SetData(_month, all, saleTypes);
         _insights.SetData(_month, all, conductNames,
             categories.ToDictionary(x => x.Id, x => x.Name), leadCategories);
         var matched = searching
@@ -282,6 +284,7 @@ public sealed class SalesPage : LocalizedContentPage
         SemanticProperties.SetDescription(_clearSearch, AppStrings.SalesSearchClear);
         _breakdownHeading.Text = AppStrings.MonthBreakdown;
         _insights.ApplyLocalizedStrings();
+        _earnings.ApplyLocalizedStrings();
         if (_loaded) _ = ReloadAsync();
     }
 }

@@ -34,7 +34,22 @@ public sealed class SalesService(ClientDatabaseService database)
         db.Execute("UPDATE sales SET Name = (SELECT Name FROM clients WHERE clients.Id = sales.ArchivedClientId) " +
             "WHERE Name = '' AND ArchivedClientId IS NOT NULL AND EXISTS " +
             "(SELECT 1 FROM clients WHERE clients.Id = sales.ArchivedClientId AND clients.Name <> '')");
+        var saleTypeColumns = db.GetTableInfo("sale_types");
+        if (saleTypeColumns.Count > 0)
+        {
+            if (!saleTypeColumns.Any(x => x.Name == nameof(SaleType.CommissionAmount)))
+            {
+                db.Execute("ALTER TABLE sale_types ADD COLUMN CommissionAmount NUMERIC");
+                schemaChanged = true;
+            }
+            if (!saleTypeColumns.Any(x => x.Name == nameof(SaleType.PaymentBasis)))
+            {
+                db.Execute("ALTER TABLE sale_types ADD COLUMN PaymentBasis TEXT NOT NULL DEFAULT 'on_connection'");
+                schemaChanged = true;
+            }
+        }
         db.CreateTable<SaleType>();
+        db.Execute("UPDATE sale_types SET PaymentBasis = 'on_connection' WHERE PaymentBasis IS NULL OR PaymentBasis = ''");
         db.CreateTable<SaleConduct>();
         db.CreateTable<SaleTypeLink>();
         db.CreateTable<SaleConductLink>();
@@ -99,13 +114,22 @@ public sealed class SalesService(ClientDatabaseService database)
             .OrderBy(x => x.SortOrder).ThenBy(x => x.Id).ToList();
     }
 
-    public async Task<SaleType> AddTypeAsync(string username, string name)
+    public async Task<SaleType> AddTypeAsync(string username, string name,
+        decimal? commissionAmount = null, string paymentBasis = SaleTypePaymentBasis.OnConnection)
     {
         var conn = await database.GetConnectionAsync();
         var item = new SaleType { Username = username, Name = name,
+            CommissionAmount = commissionAmount, PaymentBasis = paymentBasis,
             SortOrder = (await GetTypesAsync(username)).Select(x => x.SortOrder).DefaultIfEmpty(-1).Max() + 1 };
         await conn.InsertAsync(item);
         return item;
+    }
+
+    public async Task UpdateTypeCommissionAsync(SaleType item, decimal? amount, string paymentBasis)
+    {
+        var conn = await database.GetConnectionAsync();
+        await conn.ExecuteAsync("UPDATE sale_types SET CommissionAmount = ?, PaymentBasis = ? WHERE Id = ? AND Username = ?",
+            amount, paymentBasis, item.Id, item.Username);
     }
 
     public async Task<SaleConduct> AddConductAsync(string username, string name)

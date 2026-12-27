@@ -28,6 +28,14 @@ public sealed class SaleType
     public string Username { get; set; } = "";
     public string Name { get; set; } = "";
     public int SortOrder { get; set; }
+    public decimal? CommissionAmount { get; set; }
+    public string PaymentBasis { get; set; } = SaleTypePaymentBasis.OnConnection;
+}
+
+public static class SaleTypePaymentBasis
+{
+    public const string OnSale = "on_sale";
+    public const string OnConnection = "on_connection";
 }
 
 [Table("sale_conducts")]

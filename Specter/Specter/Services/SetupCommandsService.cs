@@ -64,6 +64,9 @@ public sealed class SetupCommandsService
         new("rename_sale_type", ["sale_type", "name"], [], "{\"action\":\"rename_sale_type\",\"sale_type\":\"Renewal\",\"name\":\"Upgrade\"}"),
         new("move_sale_type", ["sale_type", "position"], [], "{\"action\":\"move_sale_type\",\"sale_type\":\"Renewal\",\"position\":1}"),
         new("delete_sale_type", ["sale_type"], [], "{\"action\":\"delete_sale_type\",\"sale_type\":\"Renewal\"}"),
+        new("set_sale_type_amount", ["sale_type", "amount"], [], "{\"action\":\"set_sale_type_amount\",\"sale_type\":\"Renewal\",\"amount\":125.5}"),
+        new("clear_sale_type_amount", ["sale_type"], [], "{\"action\":\"clear_sale_type_amount\",\"sale_type\":\"Renewal\"}"),
+        new("set_sale_type_basis", ["sale_type", "basis"], [], "{\"action\":\"set_sale_type_basis\",\"sale_type\":\"Renewal\",\"basis\":\"on_sale\"}"),
         new("add_conduct", ["name"], [], "{\"action\":\"add_conduct\",\"name\":\"Persuasion\"}"),
         new("rename_conduct", ["conduct", "name"], [], "{\"action\":\"rename_conduct\",\"conduct\":\"Persuasion\",\"name\":\"Advice\"}"),
         new("move_conduct", ["conduct", "position"], [], "{\"action\":\"move_conduct\",\"conduct\":\"Persuasion\",\"position\":1}"),
@@ -203,7 +206,8 @@ public sealed class SetupCommandsService
             builder.AppendLine($"- {label.Id}: {label.Name}, {label.FillColor}, {label.FontColor}, {label.Meaning}");
         builder.AppendLine("## " + AppStrings.SaleTypesHeading);
         foreach (var item in state.SaleTypes.OrderBy(x => x.SortOrder))
-            builder.AppendLine($"- {item.Id}: {item.Name}");
+            builder.AppendLine(AppStrings.CommandSaleTypeCurrentSetup(item.Id, item.Name,
+                item.CommissionAmount, item.PaymentBasis));
         builder.AppendLine("## " + AppStrings.ConductsHeading);
         foreach (var item in state.Conducts.OrderBy(x => x.SortOrder))
             builder.AppendLine($"- {item.Id}: {item.Name}");
@@ -652,6 +656,9 @@ public sealed class SetupCommandsService
             case "rename_sale_type":
             case "move_sale_type":
             case "delete_sale_type":
+            case "set_sale_type_amount":
+            case "clear_sale_type_amount":
+            case "set_sale_type_basis":
             {
                 bool add = code == "add_sale_type", delete = code == "delete_sale_type";
                 var item = add
@@ -659,7 +666,24 @@ public sealed class SetupCommandsService
                         SortOrder = state.SaleTypes.Select(x => x.SortOrder).DefaultIfEmpty(-1).Max() + 1 }
                     : Resolve(state.SaleTypes, Required(element, "sale_type"), x => x.Id, x => x.Name);
                 string before = item.Name;
+                string beforeCommission = AppStrings.SaleTypeCommissionSummary(
+                    item.CommissionAmount, item.PaymentBasis);
                 if (add || code == "rename_sale_type") item.Name = RequiredString(element, "name");
+                if (code == "set_sale_type_amount")
+                {
+                    var value = Required(element, "amount");
+                    if (value.ValueKind != JsonValueKind.Number || !value.TryGetDecimal(out decimal amount))
+                        throw new FormatException(AppStrings.CommandDecimalRequired);
+                    item.CommissionAmount = amount;
+                }
+                if (code == "clear_sale_type_amount") item.CommissionAmount = null;
+                if (code == "set_sale_type_basis")
+                {
+                    string basis = RequiredString(element, "basis");
+                    if (basis is not (SaleTypePaymentBasis.OnSale or SaleTypePaymentBasis.OnConnection))
+                        throw new FormatException(AppStrings.CommandInvalidValue(basis));
+                    item.PaymentBasis = basis;
+                }
                 if (code == "move_sale_type") Reorder(state.SaleTypes, item,
                     RequiredInt(element, "position"), x => x.SortOrder,
                     (x, value) => { x.SortOrder = value; db?.Update(x); });
@@ -692,6 +716,9 @@ public sealed class SetupCommandsService
                     {
                         "move_sale_type" => AppStrings.CommandPositionChange(item.Name, RequiredInt(element, "position")),
                         "rename_sale_type" => AppStrings.CommandValueChange(AppStrings.SaleTypesHeading, before, item.Name),
+                        "set_sale_type_amount" or "clear_sale_type_amount" or "set_sale_type_basis" =>
+                            AppStrings.CommandValueChange(item.Name, beforeCommission,
+                                AppStrings.SaleTypeCommissionSummary(item.CommissionAmount, item.PaymentBasis)),
                         _ => AppStrings.CommandAdded(item.Name)
                     });
                 }

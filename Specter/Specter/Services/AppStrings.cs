@@ -107,6 +107,9 @@ public static class AppStrings
             "add_label" => "fill_color|font_color: #RGB|#RGBA|#RRGGBB|#RRGGBBAA",
             "edit_label" or "delete_label" => $"label: {reference}",
             "add_sale_type" or "add_conduct" => Language == AppLanguage.English ? "name: user text" : "name: טקסט משתמש",
+            "set_sale_type_amount" => $"sale_type: {reference}; amount: {(Language == AppLanguage.English ? "number" : "מספר")}",
+            "clear_sale_type_amount" => $"sale_type: {reference}",
+            "set_sale_type_basis" => $"sale_type: {reference}; basis: on_sale|on_connection",
             "rename_sale_type" or "delete_sale_type" => $"sale_type: {reference}",
             "rename_conduct" or "delete_conduct" => $"conduct: {reference}",
             "add_sales_game_point" or "set_sales_game_priority" => "priority: 1|2|3|4|5",
@@ -1523,6 +1526,44 @@ public static class AppStrings
     public static string SaleClientNumber => Language == AppLanguage.English ? "Client number" : "מספר לקוח";
     public static string SaleDate => Language == AppLanguage.English ? "Date" : "תאריך";
     public static string SaleTypesHeading => Language == AppLanguage.English ? "Sale types" : "סוגי מכירה";
+    public static string SaleTypeAmountTitle => Language == AppLanguage.English ? "Estimated commission" : "עמלה משוערת";
+    public static string SaleTypeAmountPrompt => Language == AppLanguage.English
+        ? "Amount (leave blank for none)" : "סכום (להשאיר ריק אם אין)";
+    public static string SaleTypeAmountInvalid => Language == AppLanguage.English
+        ? "Enter a number or leave the amount blank." : "יש להזין מספר או להשאיר את הסכום ריק.";
+    public static string SaleTypePaymentBasis => Language == AppLanguage.English
+        ? "Paid when" : "מועד התשלום";
+    public static string SaleTypePaidOnSale => Language == AppLanguage.English
+        ? "On sale" : "בעת המכירה";
+    public static string SaleTypePaidOnConnection => Language == AppLanguage.English
+        ? "On connection" : "בעת יצירת קשר";
+    public static string SaleTypeKeepBasis(string basis) => Language == AppLanguage.English
+        ? $"Keep current: {SaleTypeBasisName(basis)}" : $"השארת הקיים: {SaleTypeBasisName(basis)}";
+    public static string SaleTypeCommissionEdit => Language == AppLanguage.English
+        ? "Amount and payment" : "סכום ותשלום";
+    public static string SaleTypeNoAmount => Language == AppLanguage.English
+        ? "No amount" : "ללא סכום";
+    public static string SaleTypeBasisName(string basis) => basis == "on_sale"
+        ? SaleTypePaidOnSale : SaleTypePaidOnConnection;
+    public static string SaleTypeMoney(decimal amount) =>
+        AppLayout.FixedText("₪" + amount.ToString("#,##0.############################", CultureInfo.InvariantCulture));
+    public static string SaleTypeCommissionSummary(decimal? amount, string basis) =>
+        $"{(amount.HasValue ? SaleTypeMoney(amount.Value) : SaleTypeNoAmount)} · {SaleTypeBasisName(basis)}";
+    public static string CommandSaleTypeCurrentSetup(int id, string name,
+        decimal? amount, string basis) => Language == AppLanguage.English
+        ? $"- {id}: {name}, amount: {(amount.HasValue ? amount.Value.ToString(CultureInfo.InvariantCulture) : "null")}, basis: {basis}"
+        : $"- {id}: {name}, סכום: {(amount.HasValue ? amount.Value.ToString(CultureInfo.InvariantCulture) : "null")}, בסיס תשלום: {basis}";
+    public static string EstimatedEarnings => Language == AppLanguage.English
+        ? "Estimated earnings" : "הכנסות משוערות";
+    public static string EstimatedEarnedMonth(DateTime month) => Language == AppLanguage.English
+        ? $"Earned in {AppLayout.FixedText(month.ToString("MM/yyyy", CultureInfo.InvariantCulture))}"
+        : $"הורווחו ב־{AppLayout.FixedText(month.ToString("MM/yyyy", CultureInfo.InvariantCulture))}";
+    public static string EstimatedPendingAll => Language == AppLanguage.English
+        ? "Pending · all pending sales" : "ממתינות · כל המכירות הממתינות";
+    public static string EstimatedTypeBreakdown(int earnedCount, decimal earned,
+        int pendingCount, decimal pending) => Language == AppLanguage.English
+        ? $"Earned: {AppLayout.FixedText(earnedCount)} sales · {SaleTypeMoney(earned)}\nPending: {AppLayout.FixedText(pendingCount)} sales · {SaleTypeMoney(pending)}"
+        : $"הורווחו: {AppLayout.FixedText(earnedCount)} מכירות · {SaleTypeMoney(earned)}\nממתינות: {AppLayout.FixedText(pendingCount)} מכירות · {SaleTypeMoney(pending)}";
     public static string ConductsHeading => Language == AppLanguage.English ? "Contributing conducts" : "פעולות שתרמו למכירה";
     public static string SalesInsights => Language == AppLanguage.English ? "Sales insights" : "תובנות מכירות";
     public static string SalesInsightsThisMonth => Language == AppLanguage.English ? "This month" : "החודש הזה";

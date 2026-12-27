@@ -1137,6 +1137,12 @@ public class SettingsPage : LocalizedContentPage
                 await _sales.RenameTypeAsync(item, name.Trim());
                 await LoadSalesSetupAsync();
             };
+            var commission = CreatePresetActionButton(AppStrings.SaleTypeCommissionEdit);
+            commission.Clicked += async (_, _) =>
+            {
+                if (await SaleTypeFlow.EditCommissionAsync(this, _sales, item))
+                    await LoadSalesSetupAsync();
+            };
             var delete = CreatePresetActionButton(AppStrings.Delete);
             delete.Clicked += async (_, _) =>
             {
@@ -1146,7 +1152,9 @@ public class SettingsPage : LocalizedContentPage
                 await _sales.DeleteTypeAsync(item);
                 await LoadSalesSetupAsync();
             };
-            _saleTypesList.Children.Add(SaleSetupRow(item.Name, up, down, rename, delete));
+            _saleTypesList.Children.Add(SaleSetupRow(item.Name,
+                AppStrings.SaleTypeCommissionSummary(item.CommissionAmount, item.PaymentBasis),
+                up, down, rename, commission, delete));
         }
         foreach (var item in _saleConducts)
         {
@@ -1172,20 +1180,26 @@ public class SettingsPage : LocalizedContentPage
                 await _sales.DeleteConductAsync(item);
                 await LoadSalesSetupAsync();
             };
-            _conductsList.Children.Add(SaleSetupRow(item.Name, up, down, rename, delete));
+            _conductsList.Children.Add(SaleSetupRow(item.Name, null, up, down, rename, delete));
         }
     }
 
-    private static Frame SaleSetupRow(string name, params Button[] actions) => new()
+    private static Frame SaleSetupRow(string name, string? detail, params Button[] actions)
     {
-        BackgroundColor = Color.FromArgb("#2A2A3E"),
-        Content = new VerticalStackLayout { Spacing = 6, Children =
+        var actionRow = new FlexLayout { Direction = FlexDirection.Row, Wrap = FlexWrap.Wrap };
+        foreach (var action in actions) actionRow.Children.Add(action);
+        return new Frame
         {
-            new Label { Text = name, TextColor = Colors.White },
-            new FlexLayout { Direction = FlexDirection.Row, Wrap = FlexWrap.Wrap,
-                Children = { actions[0], actions[1], actions[2], actions[3] } }
-        } }
-    };
+            BackgroundColor = Color.FromArgb("#2A2A3E"),
+            Content = new VerticalStackLayout { Spacing = 6, Children =
+            {
+                new Label { Text = name, TextColor = Colors.White },
+                new Label { Text = detail, IsVisible = detail != null,
+                    Style = (Style)Application.Current!.Resources["PointBreakdownMutedStyle"] },
+                actionRow
+            } }
+        };
+    }
 
     private async Task AddSaleItemAsync(bool conduct)
     {
