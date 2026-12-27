@@ -5,6 +5,7 @@ namespace Specter.Views;
 
 public sealed class EstimatedEarningsView : ContentView
 {
+    private readonly Func<SaleType, Task> _editType;
     private readonly Label _title = new() { Style = GetStyle("PointBreakdownNameStyle"),
         FontAttributes = FontAttributes.Bold };
     private readonly Label _earnedCaption = new() { Style = GetStyle("PointBreakdownMutedStyle") };
@@ -16,8 +17,9 @@ public sealed class EstimatedEarningsView : ContentView
     private IReadOnlyList<SaleType> _saleTypes = [];
     private DateTime _month = new(DateTime.Today.Year, DateTime.Today.Month, 1);
 
-    public EstimatedEarningsView()
+    public EstimatedEarningsView(Func<SaleType, Task> editType)
     {
+        _editType = editType;
         var totals = new Grid { ColumnSpacing = 10,
             BackgroundColor = Color("PointBreakdownPanel"),
             ColumnDefinitions = { new ColumnDefinition(GridLength.Star),
@@ -84,15 +86,21 @@ public sealed class EstimatedEarningsView : ContentView
             decimal pending = amount * pendingCount;
             earnedTotal += earned;
             pendingTotal += pending;
-            _types.Children.Add(new Frame { Style = GetStyle("PointBreakdownCardStyle"),
+            var row = new Frame { Style = GetStyle("PointBreakdownCardStyle"),
                 Content = new VerticalStackLayout { Spacing = 2, Children =
                 {
                     new Label { Text = type.Name, Style = GetStyle("PointBreakdownNameStyle"),
                         FontAttributes = FontAttributes.Bold },
                     new Label { Text = AppStrings.EstimatedTypeBreakdown(
                         earnedCount, earned, pendingCount, pending),
+                        Style = GetStyle("PointBreakdownMutedStyle") },
+                    new Label { Text = AppStrings.SaleTypeCommissionEdit,
                         Style = GetStyle("PointBreakdownMutedStyle") }
-                } } });
+                } } };
+            var tap = new TapGestureRecognizer();
+            tap.Tapped += async (_, _) => await _editType(type);
+            row.GestureRecognizers.Add(tap);
+            _types.Children.Add(row);
         }
         _earnedValue.Text = AppStrings.SaleTypeMoney(earnedTotal);
         _pendingValue.Text = AppStrings.SaleTypeMoney(pendingTotal);

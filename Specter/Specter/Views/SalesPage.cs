@@ -27,7 +27,15 @@ public sealed class SalesPage : LocalizedContentPage
     private readonly Label _breakdownHeading = new() { TextColor = Colors.White, FontSize = 14 };
     private readonly Label _breakdown = new() { TextColor = Colors.White, FontSize = 12 };
     private readonly SalesInsightsView _insights;
-    private readonly EstimatedEarningsView _earnings = new();
+    private readonly EstimatedEarningsView _earnings;
+    private readonly Button _amountsButton = new()
+    {
+        Style = (Style)Application.Current!.Resources["PointBreakdownToggleStyle"]
+    };
+    private readonly VerticalStackLayout _amountsRows = new() { Spacing = 6 };
+    private readonly Frame _amountsPanel;
+    private IReadOnlyList<SaleType> _saleTypes = [];
+    private bool _amountsExpanded;
     private DateTime _month = new(DateTime.Today.Year, DateTime.Today.Month, 1);
     private bool _pending;
     private int _selectedTypeId;
@@ -40,6 +48,19 @@ public sealed class SalesPage : LocalizedContentPage
         _sales = new SalesService(db);
         _username = username;
         _insights = new SalesInsightsView(username);
+        _earnings = new EstimatedEarningsView(EditTypeAmountAsync);
+        _amountsPanel = new Frame
+        {
+            Style = (Style)Application.Current!.Resources["PointBreakdownPanelStyle"],
+            Content = _amountsRows,
+            IsVisible = false
+        };
+        _amountsButton.Clicked += (_, _) =>
+        {
+            _amountsExpanded = !_amountsExpanded;
+            _amountsPanel.IsVisible = _amountsExpanded;
+            if (_amountsExpanded) RenderAmountRows();
+        };
         _typeTabScroll = new ScrollView
         {
             Orientation = ScrollOrientation.Horizontal,
@@ -104,7 +125,7 @@ public sealed class SalesPage : LocalizedContentPage
                         _today
                     } }
                 } },
-                _earnings, _insights, searchFrame, tabs,
+                _amountsButton, _amountsPanel, _earnings, _insights, searchFrame, tabs,
                 _add, _typeTabScroll, _rows, _breakdownHeading, _breakdown
             }
         } };
@@ -150,6 +171,8 @@ public sealed class SalesPage : LocalizedContentPage
         if (version != _reloadVersion) return;
         var typeNames = saleTypes.ToDictionary(x => x.Id, x => x.Name);
         var conductNames = saleConducts.ToDictionary(x => x.Id, x => x.Name);
+        _saleTypes = saleTypes;
+        if (_amountsExpanded) RenderAmountRows();
         _earnings.SetData(_month, all, saleTypes);
         _insights.SetData(_month, all, conductNames,
             categories.ToDictionary(x => x.Id, x => x.Name), leadCategories);
@@ -252,6 +275,45 @@ public sealed class SalesPage : LocalizedContentPage
     private static bool IsConnected(Sale sale) =>
         sale.StatusCode == SaleStatusValues.Connected && sale.ConnectedDate.HasValue;
 
+    private async Task EditTypeAmountAsync(SaleType type)
+    {
+        if (await SaleTypeFlow.EditCommissionAsync(this, _sales, type))
+            await ReloadAsync();
+    }
+
+    private void RenderAmountRows()
+    {
+        _amountsRows.Children.Clear();
+        if (_saleTypes.Count == 0)
+        {
+            _amountsRows.Children.Add(new Label { Text = AppStrings.SaleTypeAmountsEmpty,
+                Style = (Style)Application.Current!.Resources["PointBreakdownMutedStyle"] });
+            return;
+        }
+        foreach (var type in _saleTypes)
+        {
+            var row = new Frame
+            {
+                Style = (Style)Application.Current!.Resources["PointBreakdownCardStyle"],
+                Content = new VerticalStackLayout { Spacing = 2, Children =
+                {
+                    new Label { Text = type.Name,
+                        Style = (Style)Application.Current.Resources["PointBreakdownNameStyle"],
+                        FontAttributes = FontAttributes.Bold },
+                    new Label { Text = AppStrings.SaleTypeCommissionSummary(
+                        type.CommissionAmount, type.PaymentBasis),
+                        Style = (Style)Application.Current.Resources["PointBreakdownMutedStyle"] },
+                    new Label { Text = AppStrings.SaleTypeCommissionEdit,
+                        Style = (Style)Application.Current.Resources["PointBreakdownMutedStyle"] }
+                } }
+            };
+            var tap = new TapGestureRecognizer();
+            tap.Tapped += async (_, _) => await EditTypeAmountAsync(type);
+            row.GestureRecognizers.Add(tap);
+            _amountsRows.Children.Add(row);
+        }
+    }
+
     private static bool MatchesSearch(SaleRecord record, string query,
         IReadOnlyDictionary<int, string> typeNames, IReadOnlyDictionary<int, string> conductNames) =>
         record.Sale.Name.Contains(query, StringComparison.OrdinalIgnoreCase) ||
@@ -285,6 +347,8 @@ public sealed class SalesPage : LocalizedContentPage
         _breakdownHeading.Text = AppStrings.MonthBreakdown;
         _insights.ApplyLocalizedStrings();
         _earnings.ApplyLocalizedStrings();
+        _amountsButton.Text = AppStrings.SaleTypeAmountsTitle;
+        if (_amountsExpanded) RenderAmountRows();
         if (_loaded) _ = ReloadAsync();
     }
 }

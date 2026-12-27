@@ -1541,6 +1541,10 @@ public static class AppStrings
         ? $"Keep current: {SaleTypeBasisName(basis)}" : $"השארת הקיים: {SaleTypeBasisName(basis)}";
     public static string SaleTypeCommissionEdit => Language == AppLanguage.English
         ? "Amount and payment" : "סכום ותשלום";
+    public static string SaleTypeAmountsTitle => Language == AppLanguage.English
+        ? "Sale type amounts" : "סכומים לפי סוג מכירה";
+    public static string SaleTypeAmountsEmpty => Language == AppLanguage.English
+        ? "No sale types yet" : "אין עדיין סוגי מכירה";
     public static string SaleTypeNoAmount => Language == AppLanguage.English
         ? "No amount" : "ללא סכום";
     public static string SaleTypeBasisName(string basis) => basis == "on_sale"
