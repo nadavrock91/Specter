@@ -479,6 +479,14 @@
         <Setter Property="Padding" Value="8" />
         <Setter Property="HasShadow" Value="False" />
     </Style>
+    <Style x:Key="StatsRangePickerStyle" TargetType="Picker">
+        <Setter Property="BackgroundColor" Value="{StaticResource PointBreakdownCard}" />
+        <Setter Property="TextColor" Value="{StaticResource White}" />
+    </Style>
+    <Style x:Key="StatsRangeDatePickerStyle" TargetType="DatePicker">
+        <Setter Property="BackgroundColor" Value="{StaticResource PointBreakdownCard}" />
+        <Setter Property="TextColor" Value="{StaticResource White}" />
+    </Style>
     <Style x:Key="SaleEstimatedRowStyle" TargetType="Grid">
         <Setter Property="BackgroundColor" Value="{StaticResource PointBreakdownCard}" />
         <Setter Property="ColumnSpacing" Value="4" />

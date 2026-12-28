@@ -1374,6 +1374,35 @@ public static class AppStrings
 
     // ── StatsPage ─────────────────────────────────────────────────────────
     public static string OverallStats => Language == AppLanguage.English ? "Overall Stats" : "סטטיסטיקה כללית";
+    public static string StatsDateRange => Language == AppLanguage.English ? "Date range" : "טווח תאריכים";
+    public static string StatsThisMonth => Language == AppLanguage.English ? "This month" : "החודש הזה";
+    public static string StatsLastMonth => Language == AppLanguage.English ? "Last month" : "החודש שעבר";
+    public static string StatsLast30Days => Language == AppLanguage.English ? "Last 30 days" : "30 הימים האחרונים";
+    public static string StatsLast90Days => Language == AppLanguage.English ? "Last 90 days" : "90 הימים האחרונים";
+    public static string StatsThisYear => Language == AppLanguage.English ? "This year" : "השנה הזו";
+    public static string StatsAllTime => Language == AppLanguage.English ? "All time" : "כל הזמנים";
+    public static string StatsCustom => Language == AppLanguage.English ? "Custom" : "מותאם אישית";
+    public static string StatsStartDate => Language == AppLanguage.English ? "Start date" : "תאריך התחלה";
+    public static string StatsEndDate => Language == AppLanguage.English ? "End date" : "תאריך סיום";
+    public static string StatsPreviousPeriod => Language == AppLanguage.English
+        ? "Previous period" : "התקופה הקודמת";
+    public static string StatsCloseRate => Language == AppLanguage.English ? "Close rate" : "שיעור סגירה";
+    public static string StatsDecidedOutcomes => Language == AppLanguage.English
+        ? "Decided outcomes" : "תוצאות שהוכרעו";
+    public static string StatsDecidedNotSold => Language == AppLanguage.English
+        ? "Decided not sold" : "תוצאות שהוכרעו ללא מכירה";
+    public static string StatsNoData => Language == AppLanguage.English ? "No data" : "אין נתונים";
+    public static string StatsPercentValue(double value) =>
+        AppLayout.FixedText(value.ToString("0.#", CultureInfo.InvariantCulture) + "%");
+    public static string StatsPreviousValue(string value) => Language == AppLanguage.English
+        ? $"Previous: {value}" : $"קודם: {value}";
+    public static string StatsPreviousChange(string previous, string change) =>
+        $"{StatsPreviousValue(previous)} · {change}";
+    public static string StatsPercentChange(double points) => Language == AppLanguage.English
+        ? $"{(points > 0 ? "↑" : points < 0 ? "↓" : "→")} {AppLayout.FixedText(Math.Abs(points).ToString("0.#", CultureInfo.InvariantCulture))} pp"
+        : $"{(points > 0 ? "↑" : points < 0 ? "↓" : "→")} {AppLayout.FixedText(Math.Abs(points).ToString("0.#", CultureInfo.InvariantCulture))} נק׳ אחוז";
+    public static string StatsCountChange(int count) =>
+        $"{(count > 0 ? "↑" : count < 0 ? "↓" : "→")} {AppLayout.FixedText(Math.Abs(count))}";
     public static string TotalArchivedLeads => Language == AppLanguage.English ? "Total archived leads" : "סך הלידים בארכיון";
     public static string TotalSold => Language == AppLanguage.English ? "Total sold" : "סך המכירות";
     public static string Accuracy => Language == AppLanguage.English ? "Accuracy" : "דיוק";

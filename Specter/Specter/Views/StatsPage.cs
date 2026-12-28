@@ -8,6 +8,41 @@ public class StatsPage : LocalizedContentPage
     private readonly ClientDatabaseService _clientDb;
     private readonly string _username;
     private readonly VerticalStackLayout _contentLayout;
+    private readonly Picker _rangePicker = new()
+    {
+        Style = (Style)Application.Current!.Resources["StatsRangePickerStyle"]
+    };
+    private readonly DatePicker _startDate = new()
+    {
+        Style = (Style)Application.Current!.Resources["StatsRangeDatePickerStyle"], Date = DateTime.Today
+    };
+    private readonly DatePicker _endDate = new()
+    {
+        Style = (Style)Application.Current!.Resources["StatsRangeDatePickerStyle"], Date = DateTime.Today
+    };
+    private readonly Label _rangeTitle = new()
+    {
+        Style = (Style)Application.Current!.Resources["PointBreakdownNameStyle"],
+        FontAttributes = FontAttributes.Bold
+    };
+    private readonly Label _startTitle = new()
+    {
+        Style = (Style)Application.Current!.Resources["PointBreakdownNameStyle"]
+    };
+    private readonly Label _endTitle = new()
+    {
+        Style = (Style)Application.Current!.Resources["PointBreakdownNameStyle"]
+    };
+    private readonly VerticalStackLayout _customDates = new() { Spacing = 5, IsVisible = false };
+    private readonly Frame _rangePanel;
+    private static readonly StatsRangePreset[] RangeOrder =
+    [
+        StatsRangePreset.ThisMonth, StatsRangePreset.LastMonth, StatsRangePreset.Last30Days,
+        StatsRangePreset.Last90Days, StatsRangePreset.ThisYear, StatsRangePreset.AllTime,
+        StatsRangePreset.Custom
+    ];
+    private StatsRangePreset _rangePreset = StatsRangePreset.AllTime;
+    private bool _settingRange;
     private List<Client>? _clients;
     private List<SaleRecord> _sales = new();
     private Dictionary<int, string> _conductNames = new();
@@ -24,17 +59,55 @@ public class StatsPage : LocalizedContentPage
             Spacing = 16
         };
 
+        _customDates.Children.Add(_startTitle);
+        _customDates.Children.Add(_startDate);
+        _customDates.Children.Add(_endTitle);
+        _customDates.Children.Add(_endDate);
+        _rangePanel = new Frame
+        {
+            Style = (Style)Application.Current!.Resources["PointBreakdownPanelStyle"],
+            Margin = new Thickness(20, 20, 20, 0),
+            Content = new VerticalStackLayout { Spacing = 7,
+                Children = { _rangeTitle, _rangePicker, _customDates } }
+        };
+        _rangePicker.SelectedIndexChanged += (_, _) =>
+        {
+            if (_settingRange || _rangePicker.SelectedIndex < 0) return;
+            _rangePreset = RangeOrder[_rangePicker.SelectedIndex];
+            _customDates.IsVisible = _rangePreset == StatsRangePreset.Custom;
+            if (_clients != null) RenderStats(_clients);
+        };
+        _startDate.DateSelected += (_, _) =>
+        {
+            if (!_settingRange && _rangePreset == StatsRangePreset.Custom && _clients != null)
+                RenderStats(_clients);
+        };
+        _endDate.DateSelected += (_, _) =>
+        {
+            if (!_settingRange && _rangePreset == StatsRangePreset.Custom && _clients != null)
+                RenderStats(_clients);
+        };
+
         Content = new ScrollView
         {
-            Content = _contentLayout
+            Content = new VerticalStackLayout { Spacing = 0,
+                Children = { _rangePanel, _contentLayout } }
         };
         Title = AppStrings.StatsTitle;
+        ApplyLocalizedStrings();
     }
 
     protected override async void OnAppearing()
     {
         base.OnAppearing();
         if (!await WaitForAppearingNavigationAsync()) return;
+        _settingRange = true;
+        _rangePreset = StatsRangePreset.AllTime;
+        _rangePicker.SelectedIndex = Array.IndexOf(RangeOrder, _rangePreset);
+        _startDate.Date = DateTime.Today;
+        _endDate.Date = DateTime.Today;
+        _customDates.IsVisible = false;
+        _settingRange = false;
         _clients = await _clientDb.GetArchivedClientsAsync(_username);
         await LoadSaleConductsAsync();
         RenderStats(_clients);
@@ -59,6 +132,11 @@ public class StatsPage : LocalizedContentPage
     {
         Title = AppStrings.StatsTitle;
         _contentLayout.Children.Clear();
+        _rangePanel.FlowDirection = AppLayout.CurrentFlowDirection;
+        var selection = StatsDateRanges.Select(_rangePreset, DateTime.Today,
+            _startDate.Date, _endDate.Date);
+        var allClients = clients;
+        clients = selection.Current.Filter(allClients);
 
         int total = clients.Count;
         var decidedClients = clients.Where(ArchivePredictionStats.IsDecided).ToList();
@@ -75,13 +153,32 @@ public class StatsPage : LocalizedContentPage
 
         var overallGrid = CreateStatsGrid();
         AddStatRow(overallGrid, AppStrings.TotalArchivedLeads, total.ToString());
-        AddStatRow(overallGrid, AppStrings.TotalSold, $"{sold} ({Percent(sold, decidedClients.Count)})");
-        AddStatRow(overallGrid, AppStrings.Accuracy, Percent(correctPredictions, decidedClients.Count));
+        string closeRate = _rangePreset == StatsRangePreset.AllTime
+            ? Percent(sold, decidedClients.Count)
+            : prediction.CloseRate is double close ? AppStrings.StatsPercentValue(close) : AppStrings.StatsNoData;
+        string accuracy = _rangePreset == StatsRangePreset.AllTime
+            ? Percent(correctPredictions, decidedClients.Count)
+            : prediction.AccuracyRate is double rate ? AppStrings.StatsPercentValue(rate) : AppStrings.StatsNoData;
+        AddStatRow(overallGrid, AppStrings.TotalSold, $"{sold} ({closeRate})");
+        if (_rangePreset != StatsRangePreset.AllTime)
+        {
+            AddStatRow(overallGrid, AppStrings.StatsDecidedOutcomes,
+                AppLayout.FixedText(prediction.Decided));
+            AddStatRow(overallGrid, AppStrings.StatsCloseRate, closeRate);
+        }
+        AddStatRow(overallGrid, AppStrings.Accuracy, accuracy);
         AddStatRow(overallGrid, AppStrings.TruePositives, truePositives.ToString());
         AddStatRow(overallGrid, AppStrings.FalsePositives, falsePositives.ToString());
         AddStatRow(overallGrid, AppStrings.TrueNegatives, trueNegatives.ToString());
         AddStatRow(overallGrid, AppStrings.FalseNegatives, falseNegatives.ToString());
         _contentLayout.Children.Add(overallGrid);
+        if (selection.Previous != null)
+        {
+            var previous = ArchivePredictionStats.Summarize(
+                selection.Previous.Filter(allClients));
+            if (ArchivePredictionStats.CanCompare(prediction, previous))
+                _contentLayout.Children.Add(CreateComparisonCard(prediction, previous));
+        }
 
         var monthlyGroups = clients
             .Where(client => client.ArchivedAt.HasValue)
@@ -127,13 +224,9 @@ public class StatsPage : LocalizedContentPage
                 AddStatRow(monthGrid, AppStrings.NotSold, monthNotSold.ToString());
                 _contentLayout.Children.Add(monthGrid);
 
-                var conducts = _sales
-                    .Where(sale => sale.Sale.ArchivedClientId.HasValue &&
-                        sale.Sale.Date.Year == monthDate.Year && sale.Sale.Date.Month == monthDate.Month)
-                    .SelectMany(sale => sale.ConductIds)
-                    .GroupBy(id => id)
-                    .Where(group => _conductNames.ContainsKey(group.Key))
-                    .Select(group => new { Name = _conductNames[group.Key], Count = group.Count() })
+                var conducts = StatsDateRanges.ConductCountsForMonth(monthDate, monthGroup, _sales)
+                    .Where(item => _conductNames.ContainsKey(item.Key))
+                    .Select(item => new { Name = _conductNames[item.Key], Count = item.Value })
                     .OrderByDescending(item => item.Count)
                     .ThenBy(item => item.Name, StringComparer.OrdinalIgnoreCase)
                     .ToList();
@@ -214,6 +307,58 @@ public class StatsPage : LocalizedContentPage
         }
     };
 
+    private static Frame CreateComparisonCard(ArchivePredictionSummary current,
+        ArchivePredictionSummary previous)
+    {
+        var rows = new VerticalStackLayout { Spacing = 6 };
+        rows.Children.Add(new Label { Text = AppStrings.StatsPreviousPeriod,
+            Style = (Style)Application.Current!.Resources["PointBreakdownNameStyle"],
+            FontAttributes = FontAttributes.Bold });
+        AddComparisonRow(rows, AppStrings.StatsCloseRate,
+            AppStrings.StatsPercentValue(current.CloseRate!.Value),
+            AppStrings.StatsPercentValue(previous.CloseRate!.Value),
+            AppStrings.StatsPercentChange(current.CloseRate.Value - previous.CloseRate.Value));
+        AddComparisonRow(rows, AppStrings.Accuracy,
+            AppStrings.StatsPercentValue(current.AccuracyRate!.Value),
+            AppStrings.StatsPercentValue(previous.AccuracyRate!.Value),
+            AppStrings.StatsPercentChange(current.AccuracyRate.Value - previous.AccuracyRate.Value));
+        AddCountComparison(rows, AppStrings.StatsDecidedOutcomes, current.Decided, previous.Decided);
+        AddCountComparison(rows, AppStrings.Sold, current.Sold, previous.Sold);
+        AddCountComparison(rows, AppStrings.StatsDecidedNotSold, current.NotSold, previous.NotSold);
+        AddCountComparison(rows, AppStrings.TruePositives, current.TruePositives, previous.TruePositives);
+        AddCountComparison(rows, AppStrings.FalsePositives, current.FalsePositives, previous.FalsePositives);
+        AddCountComparison(rows, AppStrings.TrueNegatives, current.TrueNegatives, previous.TrueNegatives);
+        AddCountComparison(rows, AppStrings.FalseNegatives, current.FalseNegatives, previous.FalseNegatives);
+        return new Frame { Style = (Style)Application.Current.Resources["PointBreakdownPanelStyle"],
+            FlowDirection = AppLayout.CurrentFlowDirection, Content = rows };
+    }
+
+    private static void AddCountComparison(VerticalStackLayout rows, string title,
+        int current, int previous) => AddComparisonRow(rows, title,
+            AppLayout.FixedText(current), AppLayout.FixedText(previous),
+            AppStrings.StatsCountChange(current - previous));
+
+    private static void AddComparisonRow(VerticalStackLayout rows, string title,
+        string current, string previous, string change)
+    {
+        var heading = new Grid { ColumnDefinitions =
+        {
+            new ColumnDefinition(GridLength.Star), new ColumnDefinition(GridLength.Auto)
+        } };
+        heading.Add(new Label { Text = title,
+            Style = (Style)Application.Current!.Resources["PointBreakdownNameStyle"] }, 0, 0);
+        heading.Add(new Label { Text = current,
+            Style = (Style)Application.Current.Resources["PointBreakdownNameStyle"],
+            FontAttributes = FontAttributes.Bold }, 1, 0);
+        rows.Children.Add(new Frame { Style = (Style)Application.Current.Resources["PointBreakdownCardStyle"],
+            Content = new VerticalStackLayout { Spacing = 2, Children =
+            {
+                heading,
+                new Label { Text = AppStrings.StatsPreviousChange(previous, change),
+                    Style = (Style)Application.Current.Resources["PointBreakdownMutedStyle"] }
+            } } });
+    }
+
     private static Label CreateSectionTitle(string text) => new()
     {
         Text = text,
@@ -245,6 +390,17 @@ public class StatsPage : LocalizedContentPage
     protected override void ApplyLocalizedStrings()
     {
         Title = AppStrings.StatsTitle;
+        _settingRange = true;
+        _rangeTitle.Text = AppStrings.StatsDateRange;
+        _startTitle.Text = AppStrings.StatsStartDate;
+        _endTitle.Text = AppStrings.StatsEndDate;
+        _rangePicker.Items.Clear();
+        foreach (string name in new[] { AppStrings.StatsThisMonth, AppStrings.StatsLastMonth,
+            AppStrings.StatsLast30Days, AppStrings.StatsLast90Days, AppStrings.StatsThisYear,
+            AppStrings.StatsAllTime, AppStrings.StatsCustom })
+            _rangePicker.Items.Add(name);
+        _rangePicker.SelectedIndex = Array.IndexOf(RangeOrder, _rangePreset);
+        _settingRange = false;
         if (_clients != null)
             RenderStats(_clients);
     }
