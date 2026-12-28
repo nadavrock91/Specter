@@ -23,8 +23,6 @@ public class HomePage : LocalizedContentPage
     private readonly Button _showAllMustCallButton;
     private List<Client> _mustCallClients = new();
     private bool _mustCallExpanded;
-    private string MustCallExpandedPreferenceKey =>
-        $"home_must_call_expanded_{_authService.CurrentUsername ?? ""}";
     private bool _isListeningForDestinations;
     private bool _isHomeActionRunning;
     private int _homeButtonsReloadVersion;
@@ -86,7 +84,6 @@ public class HomePage : LocalizedContentPage
         _showAllMustCallButton.Clicked += (_, _) =>
         {
             _mustCallExpanded = !_mustCallExpanded;
-            Preferences.Set(MustCallExpandedPreferenceKey, _mustCallExpanded);
             RenderMustCallPanel();
         };
         _mustCallPanel = new Frame
@@ -420,7 +417,7 @@ public class HomePage : LocalizedContentPage
         _mustCallHeading.Text = AppStrings.MustCallCount(due.Count);
         _showAllMustCallButton.IsVisible = due.Count > 1;
         _showAllMustCallButton.Text = _mustCallExpanded
-            ? AppStrings.ShowLessMustCall : AppStrings.ShowAllMustCall(due.Count);
+            ? AppStrings.ShowLessMustCall : AppStrings.ShowMoreMustCall(due.Count - 1);
         _mustCallRemaining.IsVisible = _mustCallExpanded && due.Count > 1;
         _mustCallList.Children.Clear();
         _mustCallRemaining.Children.Clear();
@@ -501,6 +498,7 @@ public class HomePage : LocalizedContentPage
 
     protected override void ApplyLocalizedStrings()
     {
+        _mustCallExpanded = false;
         Title = AppStrings.HomeTitle;
         _welcomeLabel.Text = AppStrings.Welcome(_authService.CurrentUsername ?? "");
         _ = ReloadHomeButtonsAsync();
@@ -520,12 +518,14 @@ public class HomePage : LocalizedContentPage
 
     internal override async Task RefreshAfterSyncAsync()
     {
+        _mustCallExpanded = false;
         await base.RefreshAfterSyncAsync();
         await RefreshHomeDataAsync();
     }
 
     protected override async void OnAppearing()
     {
+        _mustCallExpanded = false;
         base.OnAppearing();
         if (!await WaitForAppearingNavigationAsync()) return;
         if (!_isListeningForDestinations)
@@ -539,7 +539,6 @@ public class HomePage : LocalizedContentPage
             _points.PointsChanged += HandlePointsChanged;
             _isListeningForPoints = true;
         }
-        _mustCallExpanded = Preferences.Get(MustCallExpandedPreferenceKey, false);
         await _clientDb.ExpireOverdueLeadsAsync(
             _authService.CurrentUsername ?? "");
         await _backup.AutoBackupAsync("login");

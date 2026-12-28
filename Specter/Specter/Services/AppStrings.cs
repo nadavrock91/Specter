@@ -1558,8 +1558,9 @@ public static class AppStrings
             ? $"Flagged: {flagged} · {lastCallText}"
             : $"סומן: {flagged} · {lastCallText}";
     }
-    public static string ShowAllMustCall(int count) => Language == AppLanguage.English
-        ? $"Show all ({count}) ▾" : $"הצג הכל ({count}) ▾";
+    public static string ShowMoreMustCall(int hiddenCount) => Language == AppLanguage.English
+        ? $"Show {AppLayout.FixedText(hiddenCount)} more ▾"
+        : $"הצג עוד {AppLayout.FixedText(hiddenCount)} ▾";
     public static string ShowLessMustCall => Language == AppLanguage.English
         ? "Show less ▴" : "הצג פחות ▴";
     public static string OpenMustCall => Language == AppLanguage.English ? "Open Must call" : "פתח חובה להתקשר";
