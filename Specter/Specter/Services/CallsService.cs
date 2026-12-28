@@ -4,7 +4,11 @@ using Specter.Models;
 namespace Specter.Services;
 
 public sealed record CallCategorySummary(int CategoryKey, string Name, int Calls,
-    int Sold, int NotSold);
+    int Sold, int NotSold)
+{
+    public double? ClosingPercentage => Sold + NotSold == 0
+        ? null : 100d * Sold / (Sold + NotSold);
+}
 
 public sealed class CallsSnapshot
 {

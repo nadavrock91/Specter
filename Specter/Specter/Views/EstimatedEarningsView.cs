@@ -50,43 +50,24 @@ public sealed class EstimatedEarningsView : ContentView
     private void Render()
     {
         FlowDirection = AppLayout.CurrentFlowDirection;
-        var pricedTypes = _saleTypes.Where(type => type.CommissionAmount.HasValue).ToList();
-        IsVisible = pricedTypes.Count > 0;
+        var summary = SaleEstimatedAmounts.ForMonth(_month, _sales, _saleTypes);
+        IsVisible = summary.Types.Count > 0;
         if (!IsVisible) return;
 
-        DateTime end = _month.AddMonths(1);
-        decimal earnedTotal = 0, pendingTotal = 0;
         _types.Children.Clear();
         _title.Text = AppStrings.EstimatedEarnings;
         _earnedCaption.Text = AppStrings.EstimatedEarnedMonth(_month);
         _pendingCaption.Text = AppStrings.EstimatedPendingAll;
-        var typeMap = _saleTypes.ToDictionary(type => type.Id);
-        var counts = pricedTypes.ToDictionary(type => type.Id, _ => (Earned: 0, Pending: 0));
-        foreach (var record in _sales)
-        foreach (var contribution in SaleEstimatedAmounts.GetContributions(record, typeMap))
+        foreach (var total in summary.Types)
         {
-            var count = counts[contribution.TypeId];
-            if (contribution.IsPending)
-                count.Pending++;
-            else if (contribution.EarnedDate >= _month && contribution.EarnedDate < end)
-                count.Earned++;
-            counts[contribution.TypeId] = count;
-        }
-        foreach (var type in pricedTypes)
-        {
-            var (earnedCount, pendingCount) = counts[type.Id];
-            decimal amount = type.CommissionAmount!.Value;
-            decimal earned = amount * earnedCount;
-            decimal pending = amount * pendingCount;
-            earnedTotal += earned;
-            pendingTotal += pending;
+            var type = total.Type;
             var row = new Frame { Style = GetStyle("PointBreakdownCardStyle"),
                 Content = new VerticalStackLayout { Spacing = 2, Children =
                 {
                     new Label { Text = type.Name, Style = GetStyle("PointBreakdownNameStyle"),
                         FontAttributes = FontAttributes.Bold },
                     new Label { Text = AppStrings.EstimatedTypeBreakdown(
-                        earnedCount, earned, pendingCount, pending),
+                        total.EarnedCount, total.Earned, total.PendingCount, total.Pending),
                         Style = GetStyle("PointBreakdownMutedStyle") },
                     new Label { Text = AppStrings.SaleTypeCommissionEdit,
                         Style = GetStyle("PointBreakdownMutedStyle") }
@@ -96,7 +77,7 @@ public sealed class EstimatedEarningsView : ContentView
             row.GestureRecognizers.Add(tap);
             _types.Children.Add(row);
         }
-        _earnedValue.Text = AppStrings.SaleTypeMoney(earnedTotal);
-        _pendingValue.Text = AppStrings.SaleTypeMoney(pendingTotal);
+        _earnedValue.Text = AppStrings.SaleTypeMoney(summary.Earned);
+        _pendingValue.Text = AppStrings.SaleTypeMoney(summary.Pending);
     }
 }

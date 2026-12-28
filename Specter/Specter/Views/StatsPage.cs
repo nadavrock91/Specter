@@ -61,18 +61,14 @@ public class StatsPage : LocalizedContentPage
         _contentLayout.Children.Clear();
 
         int total = clients.Count;
-        var decidedClients = clients.Where(client =>
-        {
-            string outcome = AppStrings.NormalizeArchiveOutcome(client.ArchiveOutcome);
-            return outcome != ArchiveOutcomeValues.AutoNoContact &&
-                outcome != ArchiveOutcomeValues.Unknown;
-        }).ToList();
-        int sold = decidedClients.Count(IsSold);
-        int truePositives = decidedClients.Count(client => IsPredictedSale(client) && IsSold(client));
-        int falsePositives = decidedClients.Count(client => IsPredictedSale(client) && !IsSold(client));
-        int trueNegatives = decidedClients.Count(client => !IsPredictedSale(client) && !IsSold(client));
-        int falseNegatives = decidedClients.Count(client => !IsPredictedSale(client) && IsSold(client));
-        int correctPredictions = truePositives + trueNegatives;
+        var decidedClients = clients.Where(ArchivePredictionStats.IsDecided).ToList();
+        var prediction = ArchivePredictionStats.Summarize(clients);
+        int sold = prediction.Sold;
+        int truePositives = prediction.TruePositives;
+        int falsePositives = prediction.FalsePositives;
+        int trueNegatives = prediction.TrueNegatives;
+        int falseNegatives = prediction.FalseNegatives;
+        int correctPredictions = prediction.Correct;
 
         _contentLayout.Children.Add(CreateSectionTitle(
             AppStrings.OverallStats));
@@ -105,13 +101,8 @@ public class StatsPage : LocalizedContentPage
 
             foreach (var monthGroup in monthlyGroups)
             {
-                var monthClients = monthGroup.Where(client =>
-                {
-                    string outcome = AppStrings.NormalizeArchiveOutcome(client.ArchiveOutcome);
-                    return outcome != ArchiveOutcomeValues.AutoNoContact &&
-                        outcome != ArchiveOutcomeValues.Unknown;
-                }).ToList();
-                int monthSold = monthClients.Count(IsSold);
+                var monthClients = monthGroup.Where(ArchivePredictionStats.IsDecided).ToList();
+                int monthSold = monthClients.Count(ArchivePredictionStats.IsSold);
                 int monthNotSold = monthClients.Count - monthSold;
                 var monthDate = new DateTime(
                     monthGroup.Key.Year,
@@ -196,9 +187,9 @@ public class StatsPage : LocalizedContentPage
                 client.ClosingChance <= range.Maximum).ToList();
             if (clientsInRange.Count == 0) continue;
 
-            int rangeSold = clientsInRange.Count(IsSold);
+            int rangeSold = clientsInRange.Count(ArchivePredictionStats.IsSold);
             int rangeCorrect = clientsInRange.Count(client =>
-                IsPredictedSale(client) == IsSold(client));
+                ArchivePredictionStats.IsPredictedSale(client) == ArchivePredictionStats.IsSold(client));
             string rangeLabel = AppLayout.FixedText(
                 $"{range.Minimum}–{range.Maximum}%");
             string rangeValue = AppStrings.RangeStats(
@@ -250,10 +241,6 @@ public class StatsPage : LocalizedContentPage
             VerticalTextAlignment = TextAlignment.Center
         }, 1, row);
     }
-
-    private static bool IsPredictedSale(Client client) => client.ClosingChance >= 50;
-
-    private static bool IsSold(Client client) => AppStrings.IsSoldArchiveOutcome(client.ArchiveOutcome);
 
     protected override void ApplyLocalizedStrings()
     {

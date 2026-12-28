@@ -11,4 +11,8 @@
   <Project Path="SpecterTools/SpecterTools.csproj">
     <Platform Solution="*|x64" Project="x64" />
   </Project>
+  <Project Path="Specter.Tests/Specter.Tests.csproj">
+    <Platform Solution="*|AnyCPU" Project="x64" />
+    <Platform Solution="*|x64" Project="x64" />
+  </Project>
 </Solution>

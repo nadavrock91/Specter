@@ -140,7 +140,12 @@ public sealed class PointsService
 {
     private const string RevertNotePrefix = "revert:";
     private readonly UploadLockService _uploadLock;
-    public PointsService(UploadLockService uploadLock) => _uploadLock = uploadLock;
+    private readonly Action<Action> _dispatch;
+    public PointsService(UploadLockService uploadLock, Action<Action>? dispatch = null)
+    {
+        _uploadLock = uploadLock;
+        _dispatch = dispatch ?? MainThread.BeginInvokeOnMainThread;
+    }
     public event Action<string>? PointsChanged;
 
     public async Task<int> RecordActionAsync(
@@ -374,7 +379,7 @@ public sealed class PointsService
     }
 
     internal void NotifyPointsChanged(string username) =>
-        MainThread.BeginInvokeOnMainThread(() => PointsChanged?.Invoke(username));
+        _dispatch(() => PointsChanged?.Invoke(username));
 
     public void NotifyExternalChanges(string username) => NotifyPointsChanged(username);
 

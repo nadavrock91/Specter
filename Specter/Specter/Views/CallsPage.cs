@@ -142,8 +142,8 @@ public sealed class CallsPage : LocalizedContentPage
         foreach (var row in categories)
         {
             int decided = row.Sold + row.NotSold;
-            string closing = decided == 0 ? AppStrings.CallsNoRate :
-                AppStrings.CallsPercent(100d * row.Sold / decided);
+            string closing = row.ClosingPercentage is double rate
+                ? AppStrings.CallsPercent(rate) : AppStrings.CallsNoRate;
             string perHundred = row.Calls == 0 ? AppStrings.CallsNoRate :
                 AppStrings.CallsDecimal(100d * row.Sold / row.Calls);
             _periodRows.Children.Add(new Frame { BackgroundColor = Color.FromArgb("#2A2A3E"),

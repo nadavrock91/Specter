@@ -7,11 +7,16 @@ public sealed class UploadLockService : IDisposable
 {
     private const string FileName = "specter_upload.lock";
     private readonly ISpecterDataPathProvider _paths;
+    private readonly Action<string> _log;
 #if WINDOWS
     private FileSystemWatcher? _watcher;
 #endif
 
-    public UploadLockService(ISpecterDataPathProvider paths) => _paths = paths;
+    public UploadLockService(ISpecterDataPathProvider paths, Action<string>? log = null)
+    {
+        _paths = paths;
+        _log = log ?? DiagnosticLog.Write;
+    }
 
     public event Action<bool>? Changed;
 
@@ -23,12 +28,12 @@ public sealed class UploadLockService : IDisposable
             {
                 string path = Path.Combine(_paths.DataDirectory, FileName);
                 bool exists = File.Exists(path);
-                DiagnosticLog.Write($"UploadLock read path={path} exists={exists} fileHandleHeld=false");
+                _log($"UploadLock read path={path} exists={exists} fileHandleHeld=false");
                 return exists;
             }
             catch (InvalidOperationException exception)
             {
-                DiagnosticLog.Write($"UploadLock read path=<unresolved> exists=false fileHandleHeld=false exception={Describe(exception)}");
+                _log($"UploadLock read path=<unresolved> exists=false fileHandleHeld=false exception={Describe(exception)}");
                 return false; // SpecterTools has not selected a folder yet.
             }
         }
@@ -39,30 +44,30 @@ public sealed class UploadLockService : IDisposable
         string directory = _paths.DataDirectory;
         string path = Path.Combine(directory, FileName);
         bool existedBefore = File.Exists(path);
-        DiagnosticLog.Write($"UploadLock transition requested locked={locked} reason={reason} path={path} existedBefore={existedBefore} fileHandleHeld=false");
+        _log($"UploadLock transition requested locked={locked} reason={reason} path={path} existedBefore={existedBefore} fileHandleHeld=false");
         if (locked)
         {
             Directory.CreateDirectory(directory);
             string temporary = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
             try
             {
-                DiagnosticLog.Write($"UploadLock create write temporary={temporary} operationOpensAndClosesFile=true currentFileHandleHeld=false");
+                _log($"UploadLock create write temporary={temporary} operationOpensAndClosesFile=true currentFileHandleHeld=false");
                 File.WriteAllText(temporary, "locked");
-                DiagnosticLog.Write($"UploadLock create write complete temporary={temporary} fileHandleHeld=false");
-                DiagnosticLog.Write($"UploadLock create move temporary={temporary} path={path} overwrite=true fileHandleHeld=false");
+                _log($"UploadLock create write complete temporary={temporary} fileHandleHeld=false");
+                _log($"UploadLock create move temporary={temporary} path={path} overwrite=true fileHandleHeld=false");
                 File.Move(temporary, path, overwrite: true);
-                DiagnosticLog.Write($"UploadLock created path={path} existsAfter={File.Exists(path)} reason={reason} fileHandleHeld=false");
+                _log($"UploadLock created path={path} existsAfter={File.Exists(path)} reason={reason} fileHandleHeld=false");
             }
             catch (Exception exception)
             {
-                DiagnosticLog.Write($"UploadLock create failed path={path} exception={Describe(exception)} existsAfter={File.Exists(path)} fileHandleHeld=false");
+                _log($"UploadLock create failed path={path} exception={Describe(exception)} existsAfter={File.Exists(path)} fileHandleHeld=false");
                 throw;
             }
             finally
             {
                 if (File.Exists(temporary))
                 {
-                    DiagnosticLog.Write($"UploadLock temporary delete path={temporary} fileHandleHeld=false");
+                    _log($"UploadLock temporary delete path={temporary} fileHandleHeld=false");
                     File.Delete(temporary);
                 }
             }
@@ -73,14 +78,14 @@ public sealed class UploadLockService : IDisposable
             {
                 if (File.Exists(path))
                 {
-                    DiagnosticLog.Write($"UploadLock delete attempt path={path} fileHandleHeld=false");
+                    _log($"UploadLock delete attempt path={path} fileHandleHeld=false");
                     File.Delete(path);
                 }
-                DiagnosticLog.Write($"UploadLock delete result path={path} existedBefore={existedBefore} existsAfter={File.Exists(path)} reason={reason} fileHandleHeld=false");
+                _log($"UploadLock delete result path={path} existedBefore={existedBefore} existsAfter={File.Exists(path)} reason={reason} fileHandleHeld=false");
             }
             catch (Exception exception)
             {
-                DiagnosticLog.Write($"UploadLock delete failed path={path} exception={Describe(exception)} existsAfter={File.Exists(path)} fileHandleHeld=false");
+                _log($"UploadLock delete failed path={path} exception={Describe(exception)} existsAfter={File.Exists(path)} fileHandleHeld=false");
                 throw;
             }
         }
@@ -95,12 +100,12 @@ public sealed class UploadLockService : IDisposable
         try { directory = _paths.DataDirectory; }
         catch (InvalidOperationException)
         {
-            DiagnosticLog.Write("UploadLock watcher not started path=<unresolved> fileHandleHeld=false");
+            _log("UploadLock watcher not started path=<unresolved> fileHandleHeld=false");
             return;
         }
         if (!Directory.Exists(directory))
         {
-            DiagnosticLog.Write($"UploadLock watcher not started directory={directory} reason=missing fileHandleHeld=false");
+            _log($"UploadLock watcher not started directory={directory} reason=missing fileHandleHeld=false");
             return;
         }
         _watcher = new FileSystemWatcher(directory, FileName)
@@ -112,7 +117,7 @@ public sealed class UploadLockService : IDisposable
         _watcher.Deleted += HandleFileChanged;
         _watcher.Changed += HandleFileChanged;
         _watcher.Renamed += HandleFileChanged;
-        DiagnosticLog.Write($"UploadLock watcher started path={Path.Combine(directory, FileName)} watcherHoldsDirectoryHandle=true lockFileHandleHeld=false");
+        _log($"UploadLock watcher started path={Path.Combine(directory, FileName)} watcherHoldsDirectoryHandle=true lockFileHandleHeld=false");
 #endif
         NotifyChanged("watcher startup check");
     }
@@ -128,7 +133,7 @@ public sealed class UploadLockService : IDisposable
     private void HandleFileChanged(object sender, FileSystemEventArgs args)
     {
         string oldPath = args is RenamedEventArgs renamed ? $" oldPath={renamed.OldFullPath}" : "";
-        DiagnosticLog.Write($"UploadLock watcher event={args.ChangeType} path={args.FullPath}{oldPath} fileHandleHeld=false");
+        _log($"UploadLock watcher event={args.ChangeType} path={args.FullPath}{oldPath} fileHandleHeld=false");
         NotifyChanged($"watcher {args.ChangeType}");
     }
 
@@ -136,15 +141,15 @@ public sealed class UploadLockService : IDisposable
     {
         bool locked = IsLocked;
         var listeners = Changed?.GetInvocationList().Cast<Action<bool>>().ToArray() ?? [];
-        DiagnosticLog.Write($"UploadLock notify reason={reason} locked={locked} listeners={listeners.Length}");
+        _log($"UploadLock notify reason={reason} locked={locked} listeners={listeners.Length}");
         foreach (Action<bool> listener in listeners)
         {
             string target = listener.Target?.GetType().FullName ?? "<static>";
-            DiagnosticLog.Write($"UploadLock notify recipient={target} reason={reason} locked={locked}");
+            _log($"UploadLock notify recipient={target} reason={reason} locked={locked}");
             try { listener(locked); }
             catch (Exception exception)
             {
-                DiagnosticLog.Write($"UploadLock notify recipient failed={target} exception={Describe(exception)}");
+                _log($"UploadLock notify recipient failed={target} exception={Describe(exception)}");
                 Debug.WriteLine($"[UploadLock.Changed] {exception}");
             }
         }

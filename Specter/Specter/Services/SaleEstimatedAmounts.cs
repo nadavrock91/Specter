@@ -15,6 +15,12 @@ public readonly record struct SaleEstimatedSummary(decimal Earned, decimal Pendi
     public bool HasAmount => HasEarned || HasPending;
 }
 
+public sealed record SaleEstimatedTypeTotal(SaleType Type, int EarnedCount, int PendingCount,
+    decimal Earned, decimal Pending);
+
+public sealed record SaleEstimatedMonthSummary(IReadOnlyList<SaleEstimatedTypeTotal> Types,
+    decimal Earned, decimal Pending);
+
 public static class SaleEstimatedAmounts
 {
     public static List<SaleEstimatedContribution> GetContributions(SaleRecord record,
@@ -55,5 +61,33 @@ public static class SaleEstimatedAmounts
             }
         }
         return new SaleEstimatedSummary(earned, pending, hasEarned, hasPending);
+    }
+
+    public static SaleEstimatedMonthSummary ForMonth(DateTime month,
+        IReadOnlyList<SaleRecord> sales, IReadOnlyList<SaleType> saleTypes)
+    {
+        var pricedTypes = saleTypes.Where(type => type.CommissionAmount.HasValue).ToList();
+        var typeMap = saleTypes.ToDictionary(type => type.Id);
+        var counts = pricedTypes.ToDictionary(type => type.Id, _ => (Earned: 0, Pending: 0));
+        DateTime end = month.AddMonths(1);
+        foreach (var record in sales)
+        foreach (var contribution in GetContributions(record, typeMap))
+        {
+            var count = counts[contribution.TypeId];
+            if (contribution.IsPending)
+                count.Pending++;
+            else if (contribution.EarnedDate >= month && contribution.EarnedDate < end)
+                count.Earned++;
+            counts[contribution.TypeId] = count;
+        }
+        var totals = pricedTypes.Select(type =>
+        {
+            var (earnedCount, pendingCount) = counts[type.Id];
+            decimal amount = type.CommissionAmount!.Value;
+            return new SaleEstimatedTypeTotal(type, earnedCount, pendingCount,
+                amount * earnedCount, amount * pendingCount);
+        }).ToList();
+        return new SaleEstimatedMonthSummary(totals, totals.Sum(x => x.Earned),
+            totals.Sum(x => x.Pending));
     }
 }
