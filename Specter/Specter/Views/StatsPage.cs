@@ -46,6 +46,7 @@ public class StatsPage : LocalizedContentPage
     private List<Client>? _clients;
     private List<SaleRecord> _sales = new();
     private Dictionary<int, string> _conductNames = new();
+    private PointsSalesAlignment? _alignment;
 
     public StatsPage(ClientDatabaseService clientDb, string username)
     {
@@ -110,6 +111,7 @@ public class StatsPage : LocalizedContentPage
         _settingRange = false;
         _clients = await _clientDb.GetArchivedClientsAsync(_username);
         await LoadSaleConductsAsync();
+        _alignment = await new PointsSalesAlignmentService(_clientDb, _username).GetAsync();
         RenderStats(_clients);
     }
 
@@ -118,6 +120,7 @@ public class StatsPage : LocalizedContentPage
         await base.RefreshAfterSyncAsync();
         _clients = await _clientDb.GetArchivedClientsAsync(_username);
         await LoadSaleConductsAsync();
+        _alignment = await new PointsSalesAlignmentService(_clientDb, _username).GetAsync();
         RenderStats(_clients);
     }
 
@@ -179,6 +182,9 @@ public class StatsPage : LocalizedContentPage
             if (ArchivePredictionStats.CanCompare(prediction, previous))
                 _contentLayout.Children.Add(CreateComparisonCard(prediction, previous));
         }
+
+        if (_alignment != null)
+            _contentLayout.Children.Add(CreatePointsSalesSection(_alignment));
 
         var monthlyGroups = clients
             .Where(client => client.ArchivedAt.HasValue)
@@ -306,6 +312,119 @@ public class StatsPage : LocalizedContentPage
             new ColumnDefinition(GridLength.Star)
         }
     };
+
+    private static Frame CreatePointsSalesSection(PointsSalesAlignment alignment)
+    {
+        var section = new VerticalStackLayout { Spacing = 10 };
+        section.Children.Add(new Label
+        {
+            Text = AppStrings.PointsSalesTitle,
+            Style = (Style)Application.Current!.Resources["PointBreakdownNameStyle"],
+            FontAttributes = FontAttributes.Bold,
+            FontSize = 20
+        });
+        section.Children.Add(new Label
+        {
+            Text = AppStrings.PointsSalesRangeNote,
+            Style = (Style)Application.Current!.Resources["PointBreakdownMutedStyle"]
+        });
+        foreach (var window in alignment.Windows)
+        {
+            var content = new VerticalStackLayout { Spacing = 9 };
+            content.Children.Add(new Label
+            {
+                Text = window.Days == 30 ? AppStrings.StatsLast30Days : AppStrings.StatsLast90Days,
+                Style = (Style)Application.Current!.Resources["PointBreakdownNameStyle"],
+                FontAttributes = FontAttributes.Bold,
+                FontSize = 16
+            });
+            AddAlignmentMetric(content, AppStrings.PointsSalesTotalPoints,
+                AppLayout.FixedText(window.TotalPoints));
+            AddAlignmentMetric(content, AppStrings.PointsSalesSalesMade,
+                AppLayout.FixedText(window.SalesMade));
+            AddAlignmentMetric(content, AppStrings.PointsSalesPointsPerSale,
+                window.PointsPerSale is decimal perSale
+                    ? AppLayout.FixedText(perSale.ToString("0.##"))
+                    : AppStrings.PointsSalesNoSales);
+            AddAlignmentMetric(content, AppStrings.PointsSalesCorrelation,
+                AppLayout.FixedText(AppStrings.PointsSalesCorrelationValue(
+                    window.Correlation, window.CorrelationBand)));
+            AddAlignmentMetric(content, AppStrings.PointsSalesWorkingDays,
+                AppLayout.FixedText(window.WorkingDays));
+
+            foreach (var rule in window.Rules)
+            {
+                var ruleContent = new VerticalStackLayout { Spacing = 5 };
+                ruleContent.Children.Add(new Label
+                {
+                    Text = string.IsNullOrWhiteSpace(rule.Purpose)
+                        ? AppStrings.PointsSalesUnknownRule : rule.Purpose,
+                    Style = (Style)Application.Current!.Resources["PointBreakdownNameStyle"],
+                    FontAttributes = FontAttributes.Bold
+                });
+                AddAlignmentMetric(ruleContent, AppStrings.PointsSalesRulePoints,
+                    AppLayout.FixedText(rule.Points));
+                AddAlignmentMetric(ruleContent, AppStrings.PointsSalesShare,
+                    rule.SharePercent is decimal share
+                        ? AppLayout.FixedText($"{share:0.#}%") : AppStrings.StatsNoData);
+                AddAlignmentMetric(ruleContent, AppStrings.PointsSalesCorrelation,
+                    AppLayout.FixedText(AppStrings.PointsSalesCorrelationValue(
+                        rule.Correlation, rule.CorrelationBand)));
+                AddAlignmentMetric(ruleContent, AppStrings.PointsSalesPointDays,
+                    AppLayout.FixedText(rule.PointDays));
+                if (rule.Status != PointsSalesAlignmentStatus.None)
+                    ruleContent.Children.Add(new Label
+                    {
+                        Text = rule.Status == PointsSalesAlignmentStatus.Review
+                            ? AppStrings.PointsSalesReview : AppStrings.PointsSalesNotEnoughData,
+                        Style = (Style)Application.Current!.Resources["PointBreakdownMutedStyle"],
+                        FontAttributes = FontAttributes.Bold
+                    });
+                content.Children.Add(new Frame
+                {
+                    Style = (Style)Application.Current!.Resources["PointBreakdownPanelStyle"],
+                    Content = ruleContent
+                });
+            }
+            section.Children.Add(new Frame
+            {
+                Style = (Style)Application.Current!.Resources["PointBreakdownCardStyle"],
+                Content = content
+            });
+        }
+        return new Frame
+        {
+            Style = (Style)Application.Current!.Resources["PointBreakdownPanelStyle"],
+            FlowDirection = AppLayout.CurrentFlowDirection,
+            Content = section
+        };
+    }
+
+    private static void AddAlignmentMetric(VerticalStackLayout parent, string title, string value)
+    {
+        var row = new Grid
+        {
+            ColumnSpacing = 10,
+            ColumnDefinitions =
+            {
+                new ColumnDefinition(GridLength.Star),
+                new ColumnDefinition(GridLength.Auto)
+            }
+        };
+        row.Add(new Label
+        {
+            Text = title,
+            Style = (Style)Application.Current!.Resources["PointBreakdownNameStyle"]
+        }, 0, 0);
+        row.Add(new Label
+        {
+            Text = value,
+            Style = (Style)Application.Current!.Resources["PointBreakdownNameStyle"],
+            FontAttributes = FontAttributes.Bold,
+            HorizontalTextAlignment = TextAlignment.End
+        }, 1, 0);
+        parent.Children.Add(row);
+    }
 
     private static Frame CreateComparisonCard(ArchivePredictionSummary current,
         ArchivePredictionSummary previous)

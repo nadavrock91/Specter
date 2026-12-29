@@ -7,21 +7,32 @@ namespace Specter.Services;
 public sealed class PointsDiscussionService(ClientDatabaseService database, PointsService points,
     string username)
 {
-    public async Task<string> BuildPackageAsync()
+    public Task<string> BuildPackageAsync() => BuildPackageAsync(DateTime.Today,
+        AppStrings.RewardDiscussionInstruction, AppStrings.RewardAlignmentInstruction,
+        option => option.Name,
+        option => AppStrings.RewardStatMeaning(option.Code, option.UserLabel),
+        definition => definition.Values);
+
+    public async Task<string> BuildPackageAsync(DateTime localToday, string instruction,
+        string alignmentInstruction, Func<RewardStatOption, string> statName,
+        Func<RewardStatOption, string> statMeaning,
+        Func<SetupCommandDefinition, string> commandValues)
     {
+        DateTime today = localToday.Date;
         var connection = await database.GetConnectionAsync();
         var rules = await points.GetRulesAsync(database, username);
         var stats = (await points.GetStatOptionsAsync(database, username))
             .Where(x => x.IsSelectable).ToList();
         var gamePoints = await new SalesGameService(database, username).GetPointsAsync();
-        string start = DateTime.Today.AddDays(-29).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+        var alignment = await new PointsSalesAlignmentService(database, username).GetAsync(today);
+        string start = today.AddDays(-29).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
         var events = (await connection.Table<PointEvent>().Where(x => x.Username == username).ToListAsync())
             .Where(x => string.CompareOrdinal(x.LocalDate, start) >= 0).ToList();
         var occurrences = (await connection.Table<StatOccurrence>().Where(x => x.Username == username).ToListAsync())
             .Where(x => string.CompareOrdinal(x.LocalDate, start) >= 0).ToList();
         var days = Enumerable.Range(0, 30).Select(offset =>
         {
-            string date = DateTime.Today.AddDays(offset - 29).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+            string date = today.AddDays(offset - 29).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
             var dailyEvents = events.Where(x => x.LocalDate == date).ToList();
             var dailyStats = occurrences.Where(x => x.LocalDate == date).ToList();
             return new
@@ -45,15 +56,17 @@ public sealed class PointsDiscussionService(ClientDatabaseService database, Poin
                 x.MinimumPercentage, x.MaximumPercentage, x.FlatBonus, x.TargetCount,
                 x.TargetPercentage, x.GoalPoints, enabled = x.IsEnabled, purpose = x.Purpose
             }),
-            stats = stats.Select(x => new { code = x.Code, name = x.Name,
-                meaning = AppStrings.RewardStatMeaning(x.Code, x.UserLabel) }),
+            stats = stats.Select(x => new { code = x.Code, name = statName(x),
+                meaning = statMeaning(x) }),
+            alignment,
             last_30_days = days,
             sales_game_points = gamePoints.Select(x => new { x.Id, x.Text, x.Priority, x.Category }),
             reward_rule_commands = commands.Select(x => new { action = x.Code, required = x.Required,
-                optional = x.Optional, allowed_values = x.Values }),
+                optional = x.Optional, allowed_values = commandValues(x) }),
             example = JsonSerializer.Deserialize<JsonElement>("[" + commands.First(x => x.Code == "add_reward_rule").Example + "]")
         };
-        return AppStrings.RewardDiscussionInstruction + Environment.NewLine + Environment.NewLine +
+        return instruction + Environment.NewLine + alignmentInstruction +
+            Environment.NewLine + Environment.NewLine +
             JsonSerializer.Serialize(package, new JsonSerializerOptions { WriteIndented = true });
     }
 }

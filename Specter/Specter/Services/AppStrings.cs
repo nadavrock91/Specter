@@ -147,6 +147,9 @@ public static class AppStrings
         : $"פקודה {index}: {action} אינה פעולה של כלל תגמול. יש לבדוק אותה לפני ההחלה.";
     public static string RewardDiscussionInstruction =>
         "You are helping me design the points game for my phone sales work. Discuss what each rule encourages or might accidentally encourage, what behavior is missing, and suggest changes. Only use stats listed below. When I ask for final changes, reply with one JSON array of Specter commands using only the reward-rule actions and fields listed below.";
+    public static string RewardAlignmentInstruction => Language == AppLanguage.English
+        ? "Use the Alignment windows below to suggest weight changes for rules marked review. Correlation is an association, not proof of cause. Give final changes only as reward-rule Commands in the listed JSON format."
+        : "השתמש בנתוני ההתאמה שלמטה כדי להציע שינויי משקל לכללים המסומנים review. מתאם מעיד על קשר, לא על סיבתיות. הצג שינויים סופיים רק כפקודות של כללי ניקוד בפורמט ה־JSON המפורט.";
     public static string RewardStatMeaning(string code, string userLabel = "") =>
         Language == AppLanguage.English ? code switch
         {
@@ -1384,6 +1387,33 @@ public static class AppStrings
     public static string StatsCustom => Language == AppLanguage.English ? "Custom" : "מותאם אישית";
     public static string StatsStartDate => Language == AppLanguage.English ? "Start date" : "תאריך התחלה";
     public static string StatsEndDate => Language == AppLanguage.English ? "End date" : "תאריך סיום";
+    public static string PointsSalesTitle => Language == AppLanguage.English ? "Points vs sales" : "נקודות מול מכירות";
+    public static string PointsSalesRangeNote => Language == AppLanguage.English
+        ? "Always shows the last 30 and 90 days, regardless of the Stats date range."
+        : "מציג תמיד את 30 ו-90 הימים האחרונים, ללא קשר לטווח התאריכים בסטטיסטיקות.";
+    public static string PointsSalesTotalPoints => Language == AppLanguage.English ? "Total points" : "סך נקודות";
+    public static string PointsSalesSalesMade => Language == AppLanguage.English ? "Sales made" : "מכירות שבוצעו";
+    public static string PointsSalesPointsPerSale => Language == AppLanguage.English ? "Points per sale" : "נקודות למכירה";
+    public static string PointsSalesNoSales => Language == AppLanguage.English ? "No sales" : "אין מכירות";
+    public static string PointsSalesCorrelation => Language == AppLanguage.English ? "Daily correlation" : "מתאם יומי";
+    public static string PointsSalesWorkingDays => Language == AppLanguage.English ? "Working days" : "ימי עבודה";
+    public static string PointsSalesRulePoints => Language == AppLanguage.English ? "Rule points" : "נקודות מהכלל";
+    public static string PointsSalesShare => Language == AppLanguage.English ? "Share of all points" : "חלק מכלל הנקודות";
+    public static string PointsSalesPointDays => Language == AppLanguage.English ? "Days with rule points" : "ימים עם נקודות מהכלל";
+    public static string PointsSalesReview => Language == AppLanguage.English ? "Review" : "לבדיקה";
+    public static string PointsSalesNotEnoughData => Language == AppLanguage.English ? "Not enough data" : "אין מספיק נתונים";
+    public static string PointsSalesUnknownRule => Language == AppLanguage.English ? "Unnamed rule" : "כלל ללא שם";
+    public static string PointsSalesCorrelationBand(string band) => band switch
+    {
+        "negative" => Language == AppLanguage.English ? "negative" : "שלילי",
+        "none" => Language == AppLanguage.English ? "none" : "ללא קשר",
+        "weak" => Language == AppLanguage.English ? "weak" : "חלש",
+        "moderate" => Language == AppLanguage.English ? "moderate" : "בינוני",
+        "strong" => Language == AppLanguage.English ? "strong" : "חזק",
+        _ => StatsNoData
+    };
+    public static string PointsSalesCorrelationValue(double correlation, string band) =>
+        $"{correlation.ToString("0.00", CultureInfo.InvariantCulture)} ({PointsSalesCorrelationBand(band)})";
     public static string StatsPreviousPeriod => Language == AppLanguage.English
         ? "Previous period" : "התקופה הקודמת";
     public static string StatsCloseRate => Language == AppLanguage.English ? "Close rate" : "שיעור סגירה";
