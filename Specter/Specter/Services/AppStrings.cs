@@ -1571,9 +1571,53 @@ public static class AppStrings
         : $"{count} לידים שחובה להתקשר אליהם נמצאים בפגי תוקף. יש לבדוק אותם שם; הם לא הועברו אוטומטית.";
     public static string SalesTitle => Language == AppLanguage.English ? "Sales" : "מכירות";
     public static string AddSale => Language == AppLanguage.English ? "Add sale" : "הוסף מכירה";
+    public static string AddSeveralSales => Language == AppLanguage.English
+        ? "Add several sales" : "הוסף כמה מכירות";
+    public static string BatchSalesThisMonth => Language == AppLanguage.English
+        ? "This month" : "החודש הזה";
+    public static string BatchSalesLastMonth => Language == AppLanguage.English
+        ? "Last month" : "החודש הקודם";
+    public static string BatchSalesMonth => Language == AppLanguage.English
+        ? "Sale month" : "חודש המכירות";
+    public static string BatchSalesAddRow => Language == AppLanguage.English
+        ? "Add row" : "הוסף שורה";
+    public static string BatchSalesRemoveRow => Language == AppLanguage.English
+        ? "Remove row" : "הסר שורה";
+    public static string BatchSalesSaveAll => Language == AppLanguage.English
+        ? "Save all" : "שמור הכל";
+    public static string BatchSalesJustAdded => Language == AppLanguage.English
+        ? "Just added" : "נוספו כעת";
+    public static string BatchSalesRow(int number) => Language == AppLanguage.English
+        ? $"Sale {AppLayout.FixedText(number)}" : $"מכירה {AppLayout.FixedText(number)}";
+    public static string BatchSalesEmpty => Language == AppLanguage.English
+        ? "Add at least one sale row." : "יש להוסיף לפחות שורת מכירה אחת.";
+    public static string BatchSalesSaveFailed => Language == AppLanguage.English
+        ? "The sales could not be saved. No sales from this batch were added."
+        : "לא ניתן לשמור את המכירות. לא נוספה אף מכירה מהקבוצה.";
+    public static string BatchSalesConfirmationTitle(int count) => Language == AppLanguage.English
+        ? $"Save {AppLayout.FixedText(count)} sales?"
+        : $"לשמור {AppLayout.FixedText(count)} מכירות?";
+    public static string BatchSalesConfirmationRow(DateTime date, string name,
+        string types, bool connected) =>
+        $"{AppLayout.FixedText(date.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture))} · {name} · {types} · " +
+        (connected ? Connected : NotConnected);
+    public static string BatchSalesTypeNames(IEnumerable<string> names) => string.Join(", ", names);
+    public static string BatchSalesNameAndNumber(string name, string clientNumber) =>
+        $"{name} · {clientNumber}";
     public static string EditSale => Language == AppLanguage.English ? "Edit sale" : "ערוך מכירה";
     public static string SaleClientNumber => Language == AppLanguage.English ? "Client number" : "מספר לקוח";
     public static string SaleDate => Language == AppLanguage.English ? "Date" : "תאריך";
+    public static string SaleConnectedDate => Language == AppLanguage.English
+        ? "Connected date" : "תאריך חיבור";
+    public static string SaleEntryErrorMessage(SaleEntryError error) => error switch
+    {
+        SaleEntryError.NameRequired => SaleNameRequired,
+        SaleEntryError.ClientNumberRequired => SaleClientRequired,
+        SaleEntryError.TypeRequired => ChooseSaleType,
+        SaleEntryError.OutsideSelectedMonth => Language == AppLanguage.English
+            ? "Sale date must be in the selected month." : "תאריך המכירה חייב להיות בחודש שנבחר.",
+        _ => ""
+    };
     public static string SaleTypesHeading => Language == AppLanguage.English ? "Sale types" : "סוגי מכירה";
     public static string SaleTypeAmountTitle => Language == AppLanguage.English ? "Estimated commission" : "עמלה משוערת";
     public static string SaleTypeAmountPrompt => Language == AppLanguage.English

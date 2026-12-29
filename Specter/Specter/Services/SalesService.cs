@@ -328,17 +328,49 @@ public sealed class SalesService(ClientDatabaseService database)
     public async Task SaveAsync(Sale sale, IReadOnlyCollection<int> typeIds, IReadOnlyCollection<int> conductIds)
     {
         var conn = await database.GetConnectionAsync();
+        await conn.RunInTransactionAsync(db => SaveInTransaction(db, sale, typeIds, conductIds));
+        database.Points.NotifyPointsChanged(sale.Username);
+    }
+
+    public async Task<BatchSaleSaveResult> SaveBatchAsync(
+        IReadOnlyList<SaleEntryDraft> entries, DateTime selectedMonth)
+    {
+        var errors = entries.Select(entry => SaleEntryValidation.Check(entry, selectedMonth)).ToArray();
+        if (errors.Any(error => error != SaleEntryError.None) || entries.Count == 0)
+            return new(errors, []);
+        var conn = await database.GetConnectionAsync();
+        var saleIds = new List<int>();
         await conn.RunInTransactionAsync(db =>
         {
-            if (sale.Id == 0) db.Insert(sale);
-            else db.Update(sale);
-            db.Execute("DELETE FROM sale_type_links WHERE SaleId = ?", sale.Id);
-            db.Execute("DELETE FROM sale_conduct_links WHERE SaleId = ?", sale.Id);
-            foreach (int id in typeIds.Distinct()) db.Insert(new SaleTypeLink { SaleId = sale.Id, TypeId = id });
-            foreach (int id in conductIds.Distinct()) db.Insert(new SaleConductLink { SaleId = sale.Id, ConductId = id });
-            database.Points.SyncSaleOccurrences(db, sale.Username, sale.Id, sale, typeIds);
+            foreach (var entry in entries)
+            {
+                var sale = new Sale
+                {
+                    Username = entry.Username,
+                    Name = entry.Name.Trim(),
+                    ClientNumber = entry.ClientNumber.Trim(),
+                    Date = entry.Date.Date,
+                    StatusCode = entry.Connected ? SaleStatusValues.Connected : SaleStatusValues.NotConnected,
+                    ConnectedDate = entry.Connected ? (entry.ConnectedDate ?? entry.Date).Date : null
+                };
+                SaveInTransaction(db, sale, entry.TypeIds, entry.ConductIds);
+                saleIds.Add(sale.Id);
+            }
         });
-        database.Points.NotifyPointsChanged(sale.Username);
+        database.Points.NotifyPointsChanged(entries[0].Username);
+        return new(errors, saleIds);
+    }
+
+    private void SaveInTransaction(SQLiteConnection db, Sale sale,
+        IReadOnlyCollection<int> typeIds, IReadOnlyCollection<int> conductIds)
+    {
+        if (sale.Id == 0) db.Insert(sale);
+        else db.Update(sale);
+        db.Execute("DELETE FROM sale_type_links WHERE SaleId = ?", sale.Id);
+        db.Execute("DELETE FROM sale_conduct_links WHERE SaleId = ?", sale.Id);
+        foreach (int id in typeIds.Distinct()) db.Insert(new SaleTypeLink { SaleId = sale.Id, TypeId = id });
+        foreach (int id in conductIds.Distinct()) db.Insert(new SaleConductLink { SaleId = sale.Id, ConductId = id });
+        database.Points.SyncSaleOccurrences(db, sale.Username, sale.Id, sale, typeIds);
     }
 
     public async Task DeleteAsync(Sale sale)

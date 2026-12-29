@@ -1,0 +1,147 @@
+using Specter.Models;
+using Specter.Services;
+
+namespace Specter.Views;
+
+public sealed class SaleEntryForm : ContentView
+{
+    private readonly ClientDatabaseService _db;
+    private readonly string _username;
+    private readonly Page _host;
+    private readonly bool _showConnection;
+    private readonly Label _nameLabel = new() { Style = NameStyle() };
+    private readonly Label _clientLabel = new() { Style = NameStyle() };
+    private readonly Label _dateLabel = new() { Style = NameStyle() };
+    private readonly Label _connectedLabel = new() { Style = NameStyle() };
+    private readonly Label _connectedDateLabel = new() { Style = NameStyle() };
+    private readonly Entry _name = new() { Style = EntryStyle() };
+    private readonly Entry _client = new() { Style = EntryStyle() };
+    private readonly DatePicker _date = new() { Style = DateStyle(), Date = DateTime.Today };
+    private readonly DatePicker _connectedDate = new() { Style = DateStyle(), Date = DateTime.Today };
+    private readonly CheckBox _connected = new()
+    {
+        Color = (Color)Application.Current!.Resources["PointBreakdownPositive"]
+    };
+    private readonly Button _choices = new()
+    {
+        Style = (Style)Application.Current!.Resources["SaleEntryButtonStyle"]
+    };
+    private readonly HorizontalStackLayout _connectedRow;
+    private readonly VerticalStackLayout _connectedDateRow;
+    private readonly HashSet<int> _typeIds = [];
+    private readonly HashSet<int> _conductIds = [];
+    private bool _connectedDateEdited;
+    private bool _settingConnectedDate;
+    private bool _requireTypes = true;
+
+    private static Style NameStyle() => (Style)Application.Current!.Resources["PointBreakdownNameStyle"];
+    private static Style EntryStyle() => (Style)Application.Current!.Resources["DarkSearchEntryStyle"];
+    private static Style DateStyle() => (Style)Application.Current!.Resources["StatsRangeDatePickerStyle"];
+
+    public SaleEntryForm(ClientDatabaseService db, string username, Page host,
+        bool showConnection, int? initialTypeId = null)
+    {
+        _db = db;
+        _username = username;
+        _host = host;
+        _showConnection = showConnection;
+        if (initialTypeId.HasValue) _typeIds.Add(initialTypeId.Value);
+        _connectedRow = new HorizontalStackLayout { Spacing = 6,
+            Children = { _connected, _connectedLabel }, IsVisible = showConnection };
+        _connectedDateRow = new VerticalStackLayout { Spacing = 6,
+            Children = { _connectedDateLabel, _connectedDate }, IsVisible = false };
+        _connected.CheckedChanged += (_, _) =>
+        {
+            _connectedDateRow.IsVisible = _showConnection && _connected.IsChecked;
+            if (_connected.IsChecked)
+            {
+                _connectedDateEdited = false;
+                SetConnectedDate(_date.Date);
+            }
+        };
+        _connectedDate.DateSelected += (_, _) =>
+        {
+            if (!_settingConnectedDate) _connectedDateEdited = true;
+        };
+        _date.DateSelected += (_, _) =>
+        {
+            if (_connected.IsChecked && !_connectedDateEdited) SetConnectedDate(_date.Date);
+        };
+        _choices.Clicked += async (_, _) => await ChooseAsync();
+        Content = new VerticalStackLayout { Spacing = 8,
+            Children = { _nameLabel, _name, _clientLabel, _client, _dateLabel, _date,
+                _choices, _connectedRow, _connectedDateRow } };
+        ApplyLocalizedStrings();
+    }
+
+    public void SetRecord(SaleRecord record)
+    {
+        _name.Text = record.Sale.Name;
+        _client.Text = record.Sale.ClientNumber;
+        _date.Date = record.Sale.Date;
+        _typeIds.Clear(); _typeIds.UnionWith(record.TypeIds);
+        _conductIds.Clear(); _conductIds.UnionWith(record.ConductIds);
+        _requireTypes = !record.Sale.ArchivedClientId.HasValue;
+        UpdateChoices();
+    }
+
+    public void SetMonth(DateTime month, DateTime defaultDate)
+    {
+        var start = new DateTime(month.Year, month.Month, 1);
+        var end = start.AddMonths(1).AddDays(-1);
+        if (start < _date.MinimumDate)
+        {
+            _date.MinimumDate = start;
+            _date.Date = defaultDate.Date;
+            _date.MaximumDate = end;
+        }
+        else
+        {
+            _date.MaximumDate = end;
+            _date.Date = defaultDate.Date;
+            _date.MinimumDate = start;
+        }
+        _connectedDateEdited = false;
+        if (_connected.IsChecked) SetConnectedDate(_date.Date);
+    }
+
+    public SaleEntryDraft CreateDraft() => new(_username, _name.Text ?? "", _client.Text ?? "",
+        _date.Date, _typeIds.ToArray(), _conductIds.ToArray(),
+        _showConnection && _connected.IsChecked,
+        _showConnection && _connected.IsChecked ? _connectedDate.Date : null);
+
+    public SaleEntryError Validate(DateTime? month = null) =>
+        SaleEntryValidation.Check(CreateDraft(), month, _requireTypes);
+
+    public void ApplyLocalizedStrings()
+    {
+        _nameLabel.Text = AppStrings.SaleName;
+        _clientLabel.Text = AppStrings.SaleClientNumber;
+        _dateLabel.Text = AppStrings.SaleDate;
+        _connectedLabel.Text = AppStrings.Connected;
+        _connectedDateLabel.Text = AppStrings.SaleConnectedDate;
+        UpdateChoices();
+    }
+
+    private void SetConnectedDate(DateTime date)
+    {
+        _settingConnectedDate = true;
+        _connectedDate.Date = date;
+        _settingConnectedDate = false;
+    }
+
+    private async Task ChooseAsync()
+    {
+        var selector = new ConductsPromptPage(_db, _username, _typeIds, _conductIds,
+            requireTypes: _requireTypes);
+        await DiagnosticNavigation.PushAsync(_host.Navigation, selector);
+        var result = await selector.WaitForResultAsync();
+        if (result == null) return;
+        _typeIds.Clear(); _typeIds.UnionWith(result.TypeIds);
+        _conductIds.Clear(); _conductIds.UnionWith(result.ConductIds);
+        UpdateChoices();
+    }
+
+    private void UpdateChoices() =>
+        _choices.Text = AppStrings.SaleSelections(_typeIds.Count, _conductIds.Count);
+}

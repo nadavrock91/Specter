@@ -487,6 +487,19 @@
         <Setter Property="BackgroundColor" Value="{StaticResource PointBreakdownCard}" />
         <Setter Property="TextColor" Value="{StaticResource White}" />
     </Style>
+    <Style x:Key="SaleEntryButtonStyle" TargetType="Button">
+        <Setter Property="BackgroundColor" Value="{StaticResource PointBreakdownPanel}" />
+        <Setter Property="TextColor" Value="{StaticResource White}" />
+        <Setter Property="Padding" Value="8,5" />
+    </Style>
+    <Style x:Key="SaleBatchPageStyle" TargetType="ContentPage">
+        <Setter Property="BackgroundColor" Value="{StaticResource PointBreakdownPanel}" />
+    </Style>
+    <Style x:Key="SaleEntryErrorStyle" TargetType="Label">
+        <Setter Property="TextColor" Value="{StaticResource PointBreakdownNegative}" />
+        <Setter Property="FontSize" Value="12" />
+        <Setter Property="LineBreakMode" Value="WordWrap" />
+    </Style>
     <Style x:Key="SaleEstimatedRowStyle" TargetType="Grid">
         <Setter Property="BackgroundColor" Value="{StaticResource PointBreakdownCard}" />
         <Setter Property="ColumnSpacing" Value="4" />

@@ -21,6 +21,18 @@ public sealed class SalesPage : LocalizedContentPage
     private readonly Button _connectedTab = Button("#1565C0");
     private readonly Button _pendingTab = Button("#424242");
     private readonly Button _add = Button("#1565C0");
+    private readonly Button _addSeveral = new()
+    {
+        Style = (Style)Application.Current!.Resources["SaleEntryButtonStyle"]
+    };
+    private readonly Label _batchAddedHeading = new()
+    {
+        Style = (Style)Application.Current!.Resources["PointBreakdownNameStyle"],
+        FontAttributes = FontAttributes.Bold
+    };
+    private readonly VerticalStackLayout _batchAddedRows = new() { Spacing = 6 };
+    private readonly Frame _batchAddedPanel;
+    private IReadOnlyList<int> _batchAddedIds = [];
     private readonly HorizontalStackLayout _typeTabs = new() { Spacing = 6 };
     private readonly ScrollView _typeTabScroll;
     private readonly VerticalStackLayout _rows = new() { Spacing = 6 };
@@ -49,6 +61,13 @@ public sealed class SalesPage : LocalizedContentPage
         _username = username;
         _insights = new SalesInsightsView(username);
         _earnings = new EstimatedEarningsView(EditTypeAmountAsync);
+        _batchAddedPanel = new Frame
+        {
+            Style = (Style)Application.Current!.Resources["PointBreakdownPanelStyle"],
+            Content = new VerticalStackLayout { Spacing = 8,
+                Children = { _batchAddedHeading, _batchAddedRows } },
+            IsVisible = false
+        };
         _amountsPanel = new Frame
         {
             Style = (Style)Application.Current!.Resources["PointBreakdownPanelStyle"],
@@ -90,10 +109,11 @@ public sealed class SalesPage : LocalizedContentPage
             Content = searchRow
         };
         BackgroundColor = Color.FromArgb("#1A1A2E");
-        _previous.Clicked += async (_, _) => { _month = _month.AddMonths(-1); await ReloadAsync(); };
-        _next.Clicked += async (_, _) => { _month = _month.AddMonths(1); await ReloadAsync(); };
+        _previous.Clicked += async (_, _) => { _batchAddedIds = []; _month = _month.AddMonths(-1); await ReloadAsync(); };
+        _next.Clicked += async (_, _) => { _batchAddedIds = []; _month = _month.AddMonths(1); await ReloadAsync(); };
         _today.Clicked += async (_, _) =>
         {
+            _batchAddedIds = [];
             _month = new(DateTime.Today.Year, DateTime.Today.Month, 1);
             await ReloadAsync();
         };
@@ -102,6 +122,19 @@ public sealed class SalesPage : LocalizedContentPage
         _add.Clicked += async (_, _) =>
             await DiagnosticNavigation.PushAsync(Navigation, new AddSalePage(_db, _username,
                 initialTypeId: _selectedTypeId > 0 ? _selectedTypeId : null));
+        _addSeveral.Clicked += async (_, _) =>
+        {
+            var page = new BatchAddSalesPage(_db, _username);
+            await DiagnosticNavigation.PushAsync(Navigation, page);
+            var result = await page.WaitForResultAsync();
+            if (!result.HasValue) return;
+            _month = result.Value.Month;
+            _batchAddedIds = result.Value.SaleIds;
+            _selectedTypeId = 0;
+            _pending = !result.Value.FirstConnected;
+            _search.Text = string.Empty;
+            await ReloadAsync();
+        };
         _connectedTab.FontSize = 12;
         _pendingTab.FontSize = 12;
         var tabs = new Grid { ColumnSpacing = 6, ColumnDefinitions =
@@ -111,6 +144,13 @@ public sealed class SalesPage : LocalizedContentPage
         } };
         tabs.Add(_connectedTab, 0, 0);
         tabs.Add(_pendingTab, 1, 0);
+        var addRow = new Grid { ColumnSpacing = 8, ColumnDefinitions =
+        {
+            new ColumnDefinition(GridLength.Star),
+            new ColumnDefinition(GridLength.Star)
+        } };
+        addRow.Add(_add, 0, 0);
+        addRow.Add(_addSeveral, 1, 0);
         Content = new ScrollView { Content = new VerticalStackLayout
         {
             Padding = new Thickness(16), Spacing = 10,
@@ -126,7 +166,8 @@ public sealed class SalesPage : LocalizedContentPage
                     } }
                 } },
                 _amountsButton, _amountsPanel, _earnings, _insights, searchFrame, tabs,
-                _add, _typeTabScroll, _rows, _breakdownHeading, _breakdown
+                addRow, _batchAddedPanel,
+                _typeTabScroll, _rows, _breakdownHeading, _breakdown
             }
         } };
         ApplyLocalizedStrings();
@@ -173,6 +214,7 @@ public sealed class SalesPage : LocalizedContentPage
         var typeMap = saleTypes.ToDictionary(x => x.Id);
         var conductNames = saleConducts.ToDictionary(x => x.Id, x => x.Name);
         _saleTypes = saleTypes;
+        RenderBatchAdded(all, typeNames);
         if (_amountsExpanded) RenderAmountRows();
         _earnings.SetData(_month, all, saleTypes);
         _insights.SetData(_month, all, conductNames,
@@ -294,6 +336,32 @@ public sealed class SalesPage : LocalizedContentPage
     private static bool IsConnected(Sale sale) =>
         sale.StatusCode == SaleStatusValues.Connected && sale.ConnectedDate.HasValue;
 
+    private void RenderBatchAdded(IReadOnlyList<SaleRecord> all,
+        IReadOnlyDictionary<int, string> typeNames)
+    {
+        _batchAddedRows.Children.Clear();
+        var ids = _batchAddedIds.ToHashSet();
+        var records = all.Where(record => ids.Contains(record.Sale.Id)).ToList();
+        _batchAddedPanel.IsVisible = records.Count > 0;
+        foreach (var record in records)
+        {
+            var sale = record.Sale;
+            var button = new Button
+            {
+                Style = (Style)Application.Current!.Resources["SaleEntryButtonStyle"],
+                Text = AppStrings.BatchSalesConfirmationRow(sale.Date,
+                    AppStrings.BatchSalesNameAndNumber(sale.Name, sale.ClientNumber),
+                    AppStrings.BatchSalesTypeNames(record.TypeIds.Where(typeNames.ContainsKey)
+                        .Select(id => typeNames[id])), IsConnected(sale)),
+                LineBreakMode = LineBreakMode.WordWrap
+            };
+            button.Clicked += async (_, _) =>
+                await DiagnosticNavigation.PushAsync(Navigation,
+                    new SaleDetailPage(_db, _username, sale.Id));
+            _batchAddedRows.Children.Add(button);
+        }
+    }
+
     private async Task EditTypeAmountAsync(SaleType type)
     {
         if (await SaleTypeFlow.EditCommissionAsync(this, _sales, type))
@@ -360,6 +428,8 @@ public sealed class SalesPage : LocalizedContentPage
         _today.Text = AppStrings.CurrentMonth;
         _connectedTab.Text = AppStrings.Connected;
         _add.Text = AppStrings.AddSale;
+        _addSeveral.Text = AppStrings.AddSeveralSales;
+        _batchAddedHeading.Text = AppStrings.BatchSalesJustAdded;
         _search.Placeholder = AppStrings.SalesSearchPlaceholder;
         _clearSearch.Text = AppStrings.SalesSearchClearGlyph;
         SemanticProperties.SetDescription(_clearSearch, AppStrings.SalesSearchClear);

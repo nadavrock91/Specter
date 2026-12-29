@@ -66,6 +66,7 @@
     <Compile Include="..\Specter\Services\LeadLabelService.cs" Link="Services\LeadLabelService.cs" />
     <Compile Include="..\Specter\Services\MustCallLeadOrder.cs" Link="Services\MustCallLeadOrder.cs" />
     <Compile Include="..\Specter\Services\SalesService.cs" Link="Services\SalesService.cs" />
+    <Compile Include="..\Specter\Services\SaleEntryDraft.cs" Link="Services\SaleEntryDraft.cs" />
     <Compile Include="..\Specter\Services\LeadSetupSettingsService.cs" Link="Services\LeadSetupSettingsService.cs" />
     <Compile Include="..\Specter\Services\ILegacyLeadSettingsSource.cs" Link="Services\ILegacyLeadSettingsSource.cs" />
     <Compile Include="..\Specter\Services\LoginControlStyles.cs" Link="Services\LoginControlStyles.cs" />
