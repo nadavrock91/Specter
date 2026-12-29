@@ -165,9 +165,8 @@ public static class AppStrings
         ? $"Actual: {AppLayout.FixedText(points)}" : $"בפועל: {AppLayout.FixedText(points)}";
     public static string RuleSetRescored(int points) => Language == AppLanguage.English
         ? $"With set: {AppLayout.FixedText(points)}" : $"לפי הערכה: {AppLayout.FixedText(points)}";
-    public static string RuleSetPartial => Language == AppLanguage.English
-        ? "Partial — earlier source data is unavailable" : "חלקי — נתוני מקור מוקדמים אינם זמינים";
-    public static string RuleSetPartialRules(string rules) => $"{RuleSetPartial}: {rules}";
+    public static string RuleSetPartialRules(string rules) => Language == AppLanguage.English
+        ? $"Partial: {rules}" : $"חלקי: {rules}";
     public static string RuleSetPresent => Language == AppLanguage.English
         ? "present" : "היום";
     public static string RuleSetFirstAverage => Language == AppLanguage.English
@@ -184,12 +183,70 @@ public static class AppStrings
         Language == AppLanguage.English
             ? $"Set {AppLayout.FixedText(number)} · {from}–{until} · {AppLayout.FixedText(count)} rules"
             : $"ערכה {AppLayout.FixedText(number)} · {from}–{until} · {AppLayout.FixedText(count)} כללים";
-    public static string RuleSetChanges(int added, int removed, int reweighted, int changed) =>
-        Language == AppLanguage.English
-            ? $"Added {AppLayout.FixedText(added)} · Removed {AppLayout.FixedText(removed)} · Reweighted {AppLayout.FixedText(reweighted)} · Other changes {AppLayout.FixedText(changed)}"
-            : $"נוספו {AppLayout.FixedText(added)} · הוסרו {AppLayout.FixedText(removed)} · שונה משקל {AppLayout.FixedText(reweighted)} · שינויים אחרים {AppLayout.FixedText(changed)}";
     public static string RuleSetNoPrevious => Language == AppLanguage.English
         ? "First recorded set" : "הערכה הראשונה שנרשמה";
+    public static string RuleSetFallbackName(string type, string stat) =>
+        $"{type}: {stat}";
+    public static string RuleSetSetNumber(int number) => Language == AppLanguage.English
+        ? $"Set {AppLayout.FixedText(number)}" : $"ערכה {AppLayout.FixedText(number)}";
+    public static string RuleSetCompareTwo => Language == AppLanguage.English
+        ? "Compare two sets" : "השוואה בין שתי ערכות";
+    public static string RuleSetSetA => Language == AppLanguage.English
+        ? "Set A" : "ערכה א׳";
+    public static string RuleSetSetB => Language == AppLanguage.English
+        ? "Set B" : "ערכה ב׳";
+    public static string RuleSetCompareUnavailable => Language == AppLanguage.English
+        ? "Comparison becomes available after the first rule change."
+        : "השוואה תהיה זמינה לאחר השינוי הראשון בכלל ניקוד.";
+    public static string RuleSetNoDifferences => Language == AppLanguage.English
+        ? "No rule differences" : "אין הבדלים בין הכללים";
+    public static string RuleSetTotalPoints => Language == AppLanguage.English
+        ? "Re-scored points" : "נקודות בחישוב מחדש";
+    public static string RuleSetKnownSubtotal(int points) => Language == AppLanguage.English
+        ? $"Known subtotal: {AppLayout.FixedText(points)} (partial)"
+        : $"סכום חלקי ידוע: {AppLayout.FixedText(points)} (חלקי)";
+    public static string RuleSetDailyToggle(int days, bool expanded) => Language == AppLanguage.English
+        ? $"{(expanded ? "Hide" : "Show")} daily breakdown ({AppLayout.FixedText(days)} days)"
+        : $"{(expanded ? "הסתר" : "הצג")} פירוט יומי ({AppLayout.FixedText(days)} ימים)";
+    public static string RuleSetPartialExplanation => Language == AppLanguage.English
+        ? "Partial days lack earlier source data for the named rules and are excluded from working-day averages."
+        : "בימים חלקיים חסרים נתוני מקור מוקדמים עבור הכללים המצוינים, והם אינם נכללים בממוצעי ימי העבודה.";
+    public static string RuleSetChangeSummary(int added, int removed, int reweighted, int changed)
+    {
+        var parts = new List<string>();
+        if (added > 0) parts.Add(Language == AppLanguage.English
+            ? $"+{AppLayout.FixedText(added)} added" : $"+{AppLayout.FixedText(added)} נוספו");
+        if (removed > 0) parts.Add(Language == AppLanguage.English
+            ? $"{AppLayout.FixedText(removed)} removed" : $"{AppLayout.FixedText(removed)} הוסרו");
+        if (reweighted > 0) parts.Add(Language == AppLanguage.English
+            ? $"{AppLayout.FixedText(reweighted)} reweighted" : $"{AppLayout.FixedText(reweighted)} שונו במשקל");
+        if (changed > 0) parts.Add(Language == AppLanguage.English
+            ? $"{AppLayout.FixedText(changed)} changed" : $"{AppLayout.FixedText(changed)} שונו");
+        return parts.Count == 0 ? RuleSetNoDifferences : string.Join(", ", parts);
+    }
+    public static string RuleSetAddedLine(string name, string details) => Language == AppLanguage.English
+        ? $"Added: {name} — {details}" : $"נוסף: {name} — {details}";
+    public static string RuleSetRemovedLine(string name, string details) => Language == AppLanguage.English
+        ? $"Removed: {name} — {details}" : $"הוסר: {name} — {details}";
+    public static string RuleSetReweightedLine(string name, string before, string after) =>
+        Language == AppLanguage.English
+            ? $"Reweighted: {name} · {before} → {after}"
+            : $"שונה משקל: {name} · {before} → {after}";
+    public static string RuleSetChangedLine(string before, string after) => Language == AppLanguage.English
+        ? $"Changed: {before} → {after}" : $"שונה: {before} → {after}";
+    public static string RuleSetRuleDescriptor(string name, string details) =>
+        $"{name}: {details}";
+    public static string RuleSetUnavailableSaleType => Language == AppLanguage.English
+        ? "Unavailable sale type" : "סוג מכירה שאינו זמין";
+    public static string RuleSetUnavailableChecklistNumber => Language == AppLanguage.English
+        ? "Unavailable checklist number" : "ערך מספרי מרשימת בדיקה שאינו זמין";
+    public static string RuleSetUnavailableRule => Language == AppLanguage.English
+        ? "Unavailable rule" : "כלל שאינו זמין";
+    public static string RuleSetUnavailableStat => Language == AppLanguage.English
+        ? "Unavailable stat" : "נתון שאינו זמין";
+    public static string RuleSetRuleWithOrder(string details, int position) => Language == AppLanguage.English
+        ? $"{details} · position {AppLayout.FixedText(position)}"
+        : $"{details} · מיקום {AppLayout.FixedText(position)}";
     public static string RewardStatMeaning(string code, string userLabel = "") =>
         Language == AppLanguage.English ? code switch
         {
