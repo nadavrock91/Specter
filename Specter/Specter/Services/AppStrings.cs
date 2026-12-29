@@ -1587,6 +1587,55 @@ public static class AppStrings
         ? "Save all" : "שמור הכל";
     public static string BatchSalesJustAdded => Language == AppLanguage.English
         ? "Just added" : "נוספו כעת";
+    public static string SaleImportCopyPrompt => Language == AppLanguage.English
+        ? "Copy LLM prompt" : "העתק הנחיה למודל שפה";
+    public static string SaleImportPasteSales => Language == AppLanguage.English
+        ? "Paste sales" : "הדבק מכירות";
+    public static string SaleImportPasteBox => Language == AppLanguage.English
+        ? "Paste sales JSON" : "הדבק JSON של מכירות";
+    public static string SaleImportPromptPreview => Language == AppLanguage.English
+        ? "Sales prompt preview" : "תצוגה מקדימה של הנחיית המכירות";
+    public static string SaleImportPromptInstruction => Language == AppLanguage.English
+        ? "Turn the sales in the notes below into the exact JSON format shown. Output only the JSON array. Invent nothing. Leave unknown text, date and list fields empty. Set connected to true only when connection is stated; otherwise use false. Use only the listed sale type and conduct names."
+        : "הפוך את המכירות בהערות שלמטה למבנה ה־JSON המדויק שמוצג. החזר רק מערך JSON. אין להמציא פרטים. השאר שדות טקסט, תאריך ורשימות ריקים כשאין מידע. קבע connected כ־true רק אם צוין שנוצר קשר; אחרת השתמש ב־false. השתמש רק בשמות סוגי המכירה והפעולות המופיעים ברשימות.";
+    public static string SaleImportPromptFormat => Language == AppLanguage.English
+        ? "Exact format: one object per sale. Dates use yyyy-MM-dd; connected_date is empty when not stated."
+        : "מבנה מדויק: אובייקט אחד לכל מכירה. תאריכים בפורמט yyyy-MM-dd; connected_date ריק כשלא צוין.";
+    public static string SaleImportAllowedTypes => Language == AppLanguage.English
+        ? "Allowed sale type names:" : "שמות סוגי מכירה מותרים:";
+    public static string SaleImportAllowedConducts => Language == AppLanguage.English
+        ? "Allowed conduct names:" : "שמות פעולות מותרות:";
+    public static string SaleImportExample => Language == AppLanguage.English
+        ? "Example (use the available names above):" : "דוגמה (עם השמות הזמינים למעלה):";
+    public static string SaleImportExampleName => Language == AppLanguage.English
+        ? "Example customer" : "לקוח לדוגמה";
+    public static string SaleImportExampleNumber => "0000000000";
+    public static string SaleImportNotesMarker => Language == AppLanguage.English
+        ? "PASTE YOUR SALES NOTES BELOW:\n"
+        : "הדבק כאן למטה את ההערות שלך על המכירות:\n";
+    public static string SaleImportInvalidJson => Language == AppLanguage.English
+        ? "Invalid sales JSON. Paste a JSON array of sale objects. No rows were added."
+        : "JSON המכירות אינו תקין. יש להדביק מערך JSON של מכירות. לא נוספו שורות.";
+    public static string SaleImportNoRows => Language == AppLanguage.English
+        ? "The JSON array has no sales to add." : "מערך ה־JSON אינו מכיל מכירות להוספה.";
+    public static string SaleImportMissingDate => Language == AppLanguage.English
+        ? "Sale date is missing. Choose a date." : "חסר תאריך מכירה. יש לבחור תאריך.";
+    public static string SaleImportInvalidDate(string value) => Language == AppLanguage.English
+        ? $"Invalid sale date: {value}. Choose a date."
+        : $"תאריך מכירה לא תקין: {value}. יש לבחור תאריך.";
+    public static string SaleImportUnknownType(string value) => Language == AppLanguage.English
+        ? $"Unknown sale type: {value}. Choose a saved type."
+        : $"סוג מכירה לא מוכר: {value}. יש לבחור סוג שמור.";
+    public static string SaleImportUnknownConduct(string value) => Language == AppLanguage.English
+        ? $"Unknown conduct: {value}. Choose a saved conduct."
+        : $"פעולה לא מוכרת: {value}. יש לבחור פעולה שמורה.";
+    public static string SaleImportConnectedDateDefaulted => Language == AppLanguage.English
+        ? "Connected date was missing or invalid. Review the shown date before saving."
+        : "תאריך החיבור היה חסר או לא תקין. יש לבדוק את התאריך המוצג לפני השמירה.";
+    public static string SaleImportAcceptConnectedDate => Language == AppLanguage.English
+        ? "Use shown connected date" : "השתמש בתאריך החיבור המוצג";
+    public static string SaleImportAcceptSaleDate => Language == AppLanguage.English
+        ? "Use shown sale date" : "השתמש בתאריך המכירה המוצג";
     public static string BatchSalesRow(int number) => Language == AppLanguage.English
         ? $"Sale {AppLayout.FixedText(number)}" : $"מכירה {AppLayout.FixedText(number)}";
     public static string BatchSalesEmpty => Language == AppLanguage.English

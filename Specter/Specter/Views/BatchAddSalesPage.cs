@@ -1,5 +1,6 @@
 using Specter.Models;
 using Specter.Services;
+using Microsoft.Maui.Layouts;
 
 namespace Specter.Views;
 
@@ -9,13 +10,17 @@ public readonly record struct BatchSaleResult(DateTime Month, IReadOnlyList<int>
 public sealed class BatchAddSalesPage : LocalizedContentPage
 {
     private sealed class Row(SaleEntryForm form, Frame card, Label heading,
-        Label error, Button remove)
+        Label error, Button remove, Button acceptSaleDate, Button acceptConnectedDate)
     {
         public SaleEntryForm Form { get; } = form;
         public Frame Card { get; } = card;
         public Label Heading { get; } = heading;
         public Label Error { get; } = error;
         public Button Remove { get; } = remove;
+        public Button AcceptSaleDate { get; } = acceptSaleDate;
+        public Button AcceptConnectedDate { get; } = acceptConnectedDate;
+        public List<SaleImportIssue> Issues { get; } = [];
+        public bool WasValidated { get; set; }
     }
 
     private readonly ClientDatabaseService _db;
@@ -43,10 +48,19 @@ public sealed class BatchAddSalesPage : LocalizedContentPage
     {
         Style = (Style)Application.Current!.Resources["SaleEntryButtonStyle"]
     };
+    private readonly Button _copyPrompt = new()
+    {
+        Style = (Style)Application.Current!.Resources["SaleEntryButtonStyle"]
+    };
+    private readonly Button _pasteSales = new()
+    {
+        Style = (Style)Application.Current!.Resources["SaleEntryButtonStyle"]
+    };
     private readonly List<Row> _rows = [];
     private DateTime _month = new(DateTime.Today.Year, DateTime.Today.Month, 1);
     private bool _settingPicker;
     private bool _saving;
+    private bool _importing;
 
     public BatchAddSalesPage(ClientDatabaseService db, string username)
     {
@@ -63,7 +77,10 @@ public sealed class BatchAddSalesPage : LocalizedContentPage
         Content = new ScrollView { Content = new VerticalStackLayout
         {
             Padding = new Thickness(16), Spacing = 12,
-            Children = { monthPanel, _rowCards, _addRow,
+            Children = { monthPanel,
+                new FlexLayout { Direction = FlexDirection.Row, Wrap = FlexWrap.Wrap,
+                    Children = { _copyPrompt, _pasteSales } },
+                _rowCards, _addRow,
                 new HorizontalStackLayout { Spacing = 8, Children = { _saveAll, _cancel } } }
         } };
         _monthPicker.SelectedIndexChanged += (_, _) =>
@@ -74,11 +91,15 @@ public sealed class BatchAddSalesPage : LocalizedContentPage
                 : new DateTime(DateTime.Today.Year, DateTime.Today.Month, 1).AddMonths(-1);
             foreach (var row in _rows)
             {
+                if (!row.Form.CreateDraft().LimitToSelectedMonth) continue;
                 row.Form.SetMonth(_month, DefaultDate());
-                row.Error.IsVisible = false;
+                row.WasValidated = false;
+                RenderRowError(row);
             }
         };
         _addRow.Clicked += (_, _) => AddRow();
+        _copyPrompt.Clicked += async (_, _) => await CopyPromptAsync();
+        _pasteSales.Clicked += async (_, _) => await PasteSalesAsync();
         _saveAll.Clicked += async (_, _) => await SaveAsync();
         _cancel.Clicked += async (_, _) => await _result.CompleteAsync(Navigation, null);
         AddRow();
@@ -91,10 +112,11 @@ public sealed class BatchAddSalesPage : LocalizedContentPage
         _month.Month == DateTime.Today.Month
         ? DateTime.Today : _month.AddMonths(1).AddDays(-1);
 
-    private void AddRow()
+    private void AddRow(SaleImportRow? imported = null)
     {
         var form = new SaleEntryForm(_db, _username, this, true);
         form.SetMonth(_month, DefaultDate());
+        if (imported != null) form.SetImported(imported, DefaultDate());
         var heading = new Label
         {
             Style = (Style)Application.Current!.Resources["PointBreakdownNameStyle"],
@@ -109,13 +131,60 @@ public sealed class BatchAddSalesPage : LocalizedContentPage
         {
             Style = (Style)Application.Current.Resources["SaleEntryButtonStyle"]
         };
+        var acceptSaleDate = new Button
+        {
+            Style = (Style)Application.Current.Resources["SaleEntryButtonStyle"],
+            IsVisible = false
+        };
+        var acceptConnectedDate = new Button
+        {
+            Style = (Style)Application.Current.Resources["SaleEntryButtonStyle"],
+            IsVisible = false
+        };
         var card = new Frame
         {
             Style = (Style)Application.Current.Resources["PointBreakdownCardStyle"],
             Content = new VerticalStackLayout { Spacing = 8,
-                Children = { heading, form, error, remove } }
+                Children = { heading, form, error, acceptSaleDate, acceptConnectedDate, remove } }
         };
-        var row = new Row(form, card, heading, error, remove);
+        var row = new Row(form, card, heading, error, remove,
+            acceptSaleDate, acceptConnectedDate);
+        if (imported != null) row.Issues.AddRange(imported.Issues);
+        row.WasValidated = imported != null;
+        form.DateEdited += () =>
+        {
+            row.Issues.RemoveAll(issue => issue.Kind is SaleImportIssueKind.MissingDate or
+                SaleImportIssueKind.InvalidDate);
+            RenderRowError(row);
+        };
+        form.SelectionsEdited += () =>
+        {
+            row.Issues.RemoveAll(issue => issue.Kind is SaleImportIssueKind.UnknownSaleType or
+                SaleImportIssueKind.UnknownConduct);
+            RenderRowError(row);
+        };
+        form.ConnectedDateEdited += () =>
+        {
+            row.Issues.RemoveAll(issue => issue.Kind == SaleImportIssueKind.ConnectedDateDefaulted);
+            RenderRowError(row);
+        };
+        form.ConnectedEdited += () =>
+        {
+            if (!form.CreateDraft().Connected)
+                row.Issues.RemoveAll(issue => issue.Kind == SaleImportIssueKind.ConnectedDateDefaulted);
+            RenderRowError(row);
+        };
+        acceptSaleDate.Clicked += (_, _) =>
+        {
+            row.Issues.RemoveAll(issue => issue.Kind is SaleImportIssueKind.MissingDate or
+                SaleImportIssueKind.InvalidDate);
+            RenderRowError(row);
+        };
+        acceptConnectedDate.Clicked += (_, _) =>
+        {
+            row.Issues.RemoveAll(issue => issue.Kind == SaleImportIssueKind.ConnectedDateDefaulted);
+            RenderRowError(row);
+        };
         remove.Clicked += (_, _) =>
         {
             _rows.Remove(row);
@@ -125,6 +194,7 @@ public sealed class BatchAddSalesPage : LocalizedContentPage
         _rows.Add(row);
         _rowCards.Children.Add(card);
         UpdateRows();
+        RenderRowError(row);
     }
 
     private void UpdateRows()
@@ -133,7 +203,36 @@ public sealed class BatchAddSalesPage : LocalizedContentPage
         {
             _rows[index].Heading.Text = AppStrings.BatchSalesRow(index + 1);
             _rows[index].Remove.Text = AppStrings.BatchSalesRemoveRow;
+            _rows[index].AcceptSaleDate.Text = AppStrings.SaleImportAcceptSaleDate;
+            _rows[index].AcceptConnectedDate.Text = AppStrings.SaleImportAcceptConnectedDate;
         }
+    }
+
+    private static string IssueText(SaleImportIssue issue) => issue.Kind switch
+    {
+        SaleImportIssueKind.MissingDate => AppStrings.SaleImportMissingDate,
+        SaleImportIssueKind.InvalidDate => AppStrings.SaleImportInvalidDate(issue.Value),
+        SaleImportIssueKind.UnknownSaleType => AppStrings.SaleImportUnknownType(issue.Value),
+        SaleImportIssueKind.UnknownConduct => AppStrings.SaleImportUnknownConduct(issue.Value),
+        _ => AppStrings.SaleImportConnectedDateDefaulted
+    };
+
+    private void RenderRowError(Row row, SaleEntryError? validation = null)
+    {
+        var messages = new List<string>();
+        if (row.WasValidated)
+        {
+            var error = validation ?? row.Form.Validate(_month);
+            if (error != SaleEntryError.None)
+                messages.Add(AppStrings.SaleEntryErrorMessage(error));
+        }
+        messages.AddRange(row.Issues.Select(IssueText));
+        row.Error.Text = string.Join(Environment.NewLine, messages);
+        row.Error.IsVisible = messages.Count > 0;
+        row.AcceptSaleDate.IsVisible = row.Issues.Any(issue =>
+            issue.Kind is SaleImportIssueKind.MissingDate or SaleImportIssueKind.InvalidDate);
+        row.AcceptConnectedDate.IsVisible = row.Issues.Any(issue =>
+            issue.Kind == SaleImportIssueKind.ConnectedDateDefaulted);
     }
 
     private bool ShowValidation(IReadOnlyList<SaleEntryError> errors)
@@ -142,11 +241,73 @@ public sealed class BatchAddSalesPage : LocalizedContentPage
         for (int index = 0; index < _rows.Count; index++)
         {
             var error = errors[index];
-            _rows[index].Error.IsVisible = error != SaleEntryError.None;
-            _rows[index].Error.Text = AppStrings.SaleEntryErrorMessage(error);
-            valid &= error == SaleEntryError.None;
+            _rows[index].WasValidated = true;
+            RenderRowError(_rows[index], error);
+            valid &= error == SaleEntryError.None && _rows[index].Issues.Count == 0;
         }
         return valid;
+    }
+
+    private async Task CopyPromptAsync()
+    {
+        var types = await _sales.GetTypesAsync(_username);
+        var conducts = await _sales.GetConductsAsync(_username);
+        var text = new SaleImportPromptText(AppStrings.SaleImportPromptInstruction,
+            AppStrings.SaleImportPromptFormat, AppStrings.SaleImportAllowedTypes,
+            AppStrings.SaleImportAllowedConducts, AppStrings.SaleImportExample,
+            AppStrings.SaleImportExampleName, AppStrings.SaleImportExampleNumber,
+            AppStrings.SaleImportNotesMarker);
+        string prompt = SaleLlmExchange.BuildPrompt(types, conducts, DateTime.Today, text);
+        string? copied = await SalesGameTextPage.ShowAsync(Navigation,
+            () => AppStrings.SaleImportPromptPreview, prompt, true,
+            () => AppStrings.SaleImportCopyPrompt);
+        if (copied == null) return;
+        await Clipboard.Default.SetTextAsync(copied);
+        await DisplayAlert(AppStrings.AddSeveralSales, AppStrings.SalesGameCopied, AppStrings.Ok);
+    }
+
+    private async Task PasteSalesAsync()
+    {
+        if (_importing || _saving) return;
+        _importing = true;
+        _pasteSales.IsEnabled = false;
+        try
+        {
+            string? json;
+            try { json = await Clipboard.Default.GetTextAsync(); }
+            catch { json = null; }
+            if (string.IsNullOrWhiteSpace(json))
+                json = await SalesGameTextPage.ShowAsync(Navigation,
+                    () => AppStrings.SaleImportPasteBox, "", false,
+                    () => AppStrings.SaleImportPasteSales);
+            if (json == null) return;
+            var types = await _sales.GetTypesAsync(_username);
+            var conducts = await _sales.GetConductsAsync(_username);
+            if (!SaleLlmExchange.TryParse(json, types, conducts, out var imported))
+            {
+                await DisplayAlert(AppStrings.AddSeveralSales, AppStrings.SaleImportInvalidJson,
+                    AppStrings.Ok);
+                return;
+            }
+            if (imported.Count == 0)
+            {
+                await DisplayAlert(AppStrings.AddSeveralSales, AppStrings.SaleImportNoRows,
+                    AppStrings.Ok);
+                return;
+            }
+            foreach (var row in _rows.Where(row => row.Form.IsEmpty).ToList())
+            {
+                _rows.Remove(row);
+                _rowCards.Children.Remove(row.Card);
+            }
+            foreach (var item in imported) AddRow(item);
+            UpdateRows();
+        }
+        finally
+        {
+            _importing = false;
+            _pasteSales.IsEnabled = true;
+        }
     }
 
     private async Task SaveAsync()
@@ -175,6 +336,8 @@ public sealed class BatchAddSalesPage : LocalizedContentPage
         _monthPicker.IsEnabled = false;
         _addRow.IsEnabled = false;
         _cancel.IsEnabled = false;
+        _copyPrompt.IsEnabled = false;
+        _pasteSales.IsEnabled = false;
         try
         {
             BatchSaleSaveResult saved;
@@ -190,8 +353,10 @@ public sealed class BatchAddSalesPage : LocalizedContentPage
             }
             errors = saved.Errors.ToArray();
             if (!ShowValidation(errors)) return;
+            DateTime latest = entries.Max(entry => entry.Date);
             await _result.CompleteAsync(Navigation,
-                new BatchSaleResult(_month, saved.SaleIds, entries[0].Connected));
+                new BatchSaleResult(new DateTime(latest.Year, latest.Month, 1),
+                    saved.SaleIds, entries[0].Connected));
         }
         finally
         {
@@ -201,6 +366,8 @@ public sealed class BatchAddSalesPage : LocalizedContentPage
             _monthPicker.IsEnabled = true;
             _addRow.IsEnabled = true;
             _cancel.IsEnabled = true;
+            _copyPrompt.IsEnabled = true;
+            _pasteSales.IsEnabled = true;
         }
     }
 
@@ -219,11 +386,12 @@ public sealed class BatchAddSalesPage : LocalizedContentPage
         _addRow.Text = AppStrings.BatchSalesAddRow;
         _saveAll.Text = AppStrings.BatchSalesSaveAll;
         _cancel.Text = AppStrings.Cancel;
+        _copyPrompt.Text = AppStrings.SaleImportCopyPrompt;
+        _pasteSales.Text = AppStrings.SaleImportPasteSales;
         foreach (var row in _rows)
         {
             row.Form.ApplyLocalizedStrings();
-            if (row.Error.IsVisible)
-                row.Error.Text = AppStrings.SaleEntryErrorMessage(row.Form.Validate(_month));
+            if (row.Error.IsVisible) RenderRowError(row);
         }
         UpdateRows();
     }

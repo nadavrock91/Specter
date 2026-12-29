@@ -60,6 +60,32 @@ public sealed class BatchSalesTests
     }
 
     [Fact]
+    public async Task ImportedRowsAcrossMonthsKeepTheirOwnSaleAndConnectionDates()
+    {
+        await using var test = new TestDatabase();
+        var type = await test.Sales.AddTypeAsync(TestDatabase.Username, "Type");
+        var result = await test.Sales.SaveBatchAsync(
+        [Entry("May", new DateTime(2025, 5, 2), type.Id),
+            Entry("March", new DateTime(2025, 3, 31), type.Id,
+                connectedDate: new DateTime(2025, 4, 2)) with { LimitToSelectedMonth = false }],
+            new DateTime(2025, 5, 1));
+
+        Assert.All(result.Errors, error => Assert.Equal(SaleEntryError.None, error));
+        Assert.Equal(2, result.SaleIds.Count);
+        var sales = await test.Sales.GetMonthAsync(TestDatabase.Username, null);
+        Assert.Equal(new DateTime(2025, 3, 31), sales.Single(s => s.Sale.Name == "March").Sale.Date);
+        Assert.Equal(new DateTime(2025, 4, 2), sales.Single(s => s.Sale.Name == "March").Sale.ConnectedDate);
+        var connection = await test.Clients.GetConnectionAsync();
+        var occurrences = await connection.Table<StatOccurrence>().ToListAsync();
+        Assert.Contains(occurrences, item => item.StatCode == RewardStatCodes.SaleMade &&
+            item.LocalDate == "2025-03-31");
+        Assert.Contains(occurrences, item => item.StatCode == RewardStatCodes.SaleConnected &&
+            item.LocalDate == "2025-04-02");
+        Assert.Contains(occurrences, item => item.StatCode == RewardStatCodes.SaleMade &&
+            item.LocalDate == "2025-05-02");
+    }
+
+    [Fact]
     public async Task BatchDatesStatsAndPointsByEachSaleAndConnectionDate()
     {
         await using var test = new TestDatabase();

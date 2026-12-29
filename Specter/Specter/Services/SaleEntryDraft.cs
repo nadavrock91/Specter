@@ -2,7 +2,8 @@ namespace Specter.Services;
 
 public sealed record SaleEntryDraft(string Username, string Name, string ClientNumber,
     DateTime Date, IReadOnlyCollection<int> TypeIds, IReadOnlyCollection<int> ConductIds,
-    bool Connected = false, DateTime? ConnectedDate = null);
+    bool Connected = false, DateTime? ConnectedDate = null,
+    bool LimitToSelectedMonth = true);
 
 public sealed record BatchSaleSaveResult(IReadOnlyList<SaleEntryError> Errors,
     IReadOnlyList<int> SaleIds);
@@ -24,7 +25,8 @@ public static class SaleEntryValidation
         if (string.IsNullOrWhiteSpace(entry.Name)) return SaleEntryError.NameRequired;
         if (string.IsNullOrWhiteSpace(entry.ClientNumber)) return SaleEntryError.ClientNumberRequired;
         if (requireType && entry.TypeIds.Count == 0) return SaleEntryError.TypeRequired;
-        if (selectedMonth.HasValue && (entry.Date.Year != selectedMonth.Value.Year ||
+        if (entry.LimitToSelectedMonth && selectedMonth.HasValue &&
+            (entry.Date.Year != selectedMonth.Value.Year ||
             entry.Date.Month != selectedMonth.Value.Month))
             return SaleEntryError.OutsideSelectedMonth;
         return SaleEntryError.None;

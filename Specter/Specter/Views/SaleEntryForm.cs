@@ -32,7 +32,16 @@ public sealed class SaleEntryForm : ContentView
     private readonly HashSet<int> _conductIds = [];
     private bool _connectedDateEdited;
     private bool _settingConnectedDate;
+    private bool _settingValues;
     private bool _requireTypes = true;
+    private bool _limitToSelectedMonth = true;
+    private readonly DateTime _defaultMinimumDate;
+    private readonly DateTime _defaultMaximumDate;
+
+    public event Action? DateEdited;
+    public event Action? SelectionsEdited;
+    public event Action? ConnectedDateEdited;
+    public event Action? ConnectedEdited;
 
     private static Style NameStyle() => (Style)Application.Current!.Resources["PointBreakdownNameStyle"];
     private static Style EntryStyle() => (Style)Application.Current!.Resources["DarkSearchEntryStyle"];
@@ -45,6 +54,8 @@ public sealed class SaleEntryForm : ContentView
         _username = username;
         _host = host;
         _showConnection = showConnection;
+        _defaultMinimumDate = _date.MinimumDate;
+        _defaultMaximumDate = _date.MaximumDate;
         if (initialTypeId.HasValue) _typeIds.Add(initialTypeId.Value);
         _connectedRow = new HorizontalStackLayout { Spacing = 6,
             Children = { _connected, _connectedLabel }, IsVisible = showConnection };
@@ -53,19 +64,25 @@ public sealed class SaleEntryForm : ContentView
         _connected.CheckedChanged += (_, _) =>
         {
             _connectedDateRow.IsVisible = _showConnection && _connected.IsChecked;
+            if (_settingValues) return;
             if (_connected.IsChecked)
             {
                 _connectedDateEdited = false;
                 SetConnectedDate(_date.Date);
             }
+            ConnectedEdited?.Invoke();
         };
         _connectedDate.DateSelected += (_, _) =>
         {
-            if (!_settingConnectedDate) _connectedDateEdited = true;
+            if (_settingValues || _settingConnectedDate) return;
+            _connectedDateEdited = true;
+            ConnectedDateEdited?.Invoke();
         };
         _date.DateSelected += (_, _) =>
         {
+            if (_settingValues) return;
             if (_connected.IsChecked && !_connectedDateEdited) SetConnectedDate(_date.Date);
+            DateEdited?.Invoke();
         };
         _choices.Clicked += async (_, _) => await ChooseAsync();
         Content = new VerticalStackLayout { Spacing = 8,
@@ -87,6 +104,7 @@ public sealed class SaleEntryForm : ContentView
 
     public void SetMonth(DateTime month, DateTime defaultDate)
     {
+        _limitToSelectedMonth = true;
         var start = new DateTime(month.Year, month.Month, 1);
         var end = start.AddMonths(1).AddDays(-1);
         if (start < _date.MinimumDate)
@@ -105,10 +123,35 @@ public sealed class SaleEntryForm : ContentView
         if (_connected.IsChecked) SetConnectedDate(_date.Date);
     }
 
+    public void SetImported(SaleImportRow row, DateTime fallbackDate)
+    {
+        _settingValues = true;
+        _limitToSelectedMonth = false;
+        _name.Text = row.Name;
+        _client.Text = row.ClientNumber;
+        DateTime date = row.Date ?? fallbackDate.Date;
+        _date.MinimumDate = date < _defaultMinimumDate ? date : _defaultMinimumDate;
+        _date.MaximumDate = date > _defaultMaximumDate ? date : _defaultMaximumDate;
+        _date.Date = date;
+        _typeIds.Clear(); _typeIds.UnionWith(row.TypeIds);
+        _conductIds.Clear(); _conductIds.UnionWith(row.ConductIds);
+        _connected.IsChecked = row.Connected;
+        _connectedDateRow.IsVisible = row.Connected;
+        SetConnectedDate(row.ConnectedDate ?? date);
+        _connectedDateEdited = false;
+        _settingValues = false;
+        UpdateChoices();
+    }
+
+    public bool IsEmpty => string.IsNullOrWhiteSpace(_name.Text) &&
+        string.IsNullOrWhiteSpace(_client.Text) && _typeIds.Count == 0 &&
+        _conductIds.Count == 0 && !_connected.IsChecked;
+
     public SaleEntryDraft CreateDraft() => new(_username, _name.Text ?? "", _client.Text ?? "",
         _date.Date, _typeIds.ToArray(), _conductIds.ToArray(),
         _showConnection && _connected.IsChecked,
-        _showConnection && _connected.IsChecked ? _connectedDate.Date : null);
+        _showConnection && _connected.IsChecked ? _connectedDate.Date : null,
+        _limitToSelectedMonth);
 
     public SaleEntryError Validate(DateTime? month = null) =>
         SaleEntryValidation.Check(CreateDraft(), month, _requireTypes);
@@ -140,6 +183,7 @@ public sealed class SaleEntryForm : ContentView
         _typeIds.Clear(); _typeIds.UnionWith(result.TypeIds);
         _conductIds.Clear(); _conductIds.UnionWith(result.ConductIds);
         UpdateChoices();
+        SelectionsEdited?.Invoke();
     }
 
     private void UpdateChoices() =>
