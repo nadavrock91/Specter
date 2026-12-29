@@ -13,11 +13,14 @@ public sealed class DatabaseTests
         var connection = await test.Clients.GetConnectionAsync();
         Assert.True(File.Exists(test.DatabasePath));
         foreach (string table in new[] { "clients", "sales", "sale_types", "sale_type_links",
-            "lead_color_labels", "client_categories", "reward_rules", "stat_occurrences" })
+            "lead_color_labels", "client_categories", "reward_rules", "reward_rule_sets",
+            "stat_occurrences" })
             Assert.Equal(1, await connection.ExecuteScalarAsync<int>(
                 "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = ?", table));
         Assert.Contains((await connection.GetTableInfoAsync("sale_types")),
             column => column.Name == nameof(SaleType.CommissionAmount));
+        Assert.Equal(3, await connection.ExecuteScalarAsync<int>(
+            "SELECT COUNT(*) FROM sqlite_master WHERE type = 'trigger' AND tbl_name = 'reward_rule_sets'"));
         Assert.False(await SQLiteConnectionSetup.CheckPasswordAsync(
             test.DatabasePath, "incorrect-test-password", readOnly: true));
     }
@@ -45,6 +48,8 @@ public sealed class DatabaseTests
             column => column.Name == nameof(Client.AutoArchiveResetAt));
         Assert.Equal(1, await connection.ExecuteScalarAsync<int>(
             "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = 'sales'"));
+        Assert.Equal(1, await connection.ExecuteScalarAsync<int>(
+            "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = 'reward_rule_sets'"));
         await test.Clients.CloseConnectionAsync();
         connection = await test.Clients.GetConnectionAsync();
         Assert.Equal(1, await connection.ExecuteScalarAsync<int>("SELECT COUNT(*) FROM clients"));

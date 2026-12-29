@@ -262,6 +262,8 @@ public class ClientDatabaseService
                     conn.Execute("UPDATE reward_rules SET RuleType = 'per_unit' WHERE RuleType = ''");
                 }
                 conn.CreateTable<RewardRule>();
+                conn.CreateTable<RewardRuleSet>();
+                conn.Execute("CREATE UNIQUE INDEX IF NOT EXISTS IX_reward_rule_sets_user_number ON reward_rule_sets (Username, Number)");
                 var occurrenceColumns = conn.GetTableInfo("stat_occurrences");
                 if (occurrenceColumns.Count > 0)
                 {
@@ -475,7 +477,7 @@ public class ClientDatabaseService
             typeof(ShiftChecklistSectionStyle), typeof(Objection),
             typeof(ObjectionCall), typeof(ObjectionResponse), typeof(ObjectionEvent),
             typeof(ScoringVersion), typeof(ScoringRule), typeof(PointEvent),
-            typeof(RewardRule), typeof(StatOccurrence),
+            typeof(RewardRule), typeof(RewardRuleSet), typeof(StatOccurrence),
             typeof(ToolbarItemSetting), typeof(HomeQuickAccessSetting),
             typeof(SalesGameInterview), typeof(SalesGamePoint),
             typeof(SalesGameExport), typeof(SalesGamePriority), typeof(SalesGameFocus),

@@ -150,6 +150,46 @@ public static class AppStrings
     public static string RewardAlignmentInstruction => Language == AppLanguage.English
         ? "Use the Alignment windows below to suggest weight changes for rules marked review. Correlation is an association, not proof of cause. Give final changes only as reward-rule Commands in the listed JSON format."
         : "השתמש בנתוני ההתאמה שלמטה כדי להציע שינויי משקל לכללים המסומנים review. מתאם מעיד על קשר, לא על סיבתיות. הצג שינויים סופיים רק כפקודות של כללי ניקוד בפורמט ה־JSON המפורט.";
+    public static string RewardRuleSetMissing => Language == AppLanguage.English
+        ? "The rule set is no longer available." : "ערכת הכללים אינה זמינה עוד.";
+    public static string RewardRuleSetCurrent(int number) => Language == AppLanguage.English
+        ? $"Current rule set: {AppLayout.FixedText(number)}"
+        : $"ערכת כללים נוכחית: {AppLayout.FixedText(number)}";
+    public static string RuleSetCompareTitle => Language == AppLanguage.English
+        ? "Compare with a rule set" : "השוואה לפי ערכת כללים";
+    public static string RuleSetChoose => Language == AppLanguage.English
+        ? "Rule set" : "ערכת כללים";
+    public static string RuleSetAllTime => Language == AppLanguage.English
+        ? "All time" : "כל הזמנים";
+    public static string RuleSetActual(int points) => Language == AppLanguage.English
+        ? $"Actual: {AppLayout.FixedText(points)}" : $"בפועל: {AppLayout.FixedText(points)}";
+    public static string RuleSetRescored(int points) => Language == AppLanguage.English
+        ? $"With set: {AppLayout.FixedText(points)}" : $"לפי הערכה: {AppLayout.FixedText(points)}";
+    public static string RuleSetPartial => Language == AppLanguage.English
+        ? "Partial — earlier source data is unavailable" : "חלקי — נתוני מקור מוקדמים אינם זמינים";
+    public static string RuleSetPartialRules(string rules) => $"{RuleSetPartial}: {rules}";
+    public static string RuleSetPresent => Language == AppLanguage.English
+        ? "present" : "היום";
+    public static string RuleSetFirstAverage => Language == AppLanguage.English
+        ? "First-half points per working day" : "נקודות ליום עבודה בחצי הראשון";
+    public static string RuleSetSecondAverage => Language == AppLanguage.English
+        ? "Second-half points per working day" : "נקודות ליום עבודה בחצי השני";
+    public static string RuleSetAverageChange => Language == AppLanguage.English
+        ? "Change" : "שינוי";
+    public static string RuleSetNoAverage => Language == AppLanguage.English
+        ? "No comparable working days" : "אין ימי עבודה בני השוואה";
+    public static string RuleSetHistoryTitle => Language == AppLanguage.English
+        ? "Rule sets" : "ערכות כללים";
+    public static string RuleSetSummary(int number, string from, string until, int count) =>
+        Language == AppLanguage.English
+            ? $"Set {AppLayout.FixedText(number)} · {from}–{until} · {AppLayout.FixedText(count)} rules"
+            : $"ערכה {AppLayout.FixedText(number)} · {from}–{until} · {AppLayout.FixedText(count)} כללים";
+    public static string RuleSetChanges(int added, int removed, int reweighted, int changed) =>
+        Language == AppLanguage.English
+            ? $"Added {AppLayout.FixedText(added)} · Removed {AppLayout.FixedText(removed)} · Reweighted {AppLayout.FixedText(reweighted)} · Other changes {AppLayout.FixedText(changed)}"
+            : $"נוספו {AppLayout.FixedText(added)} · הוסרו {AppLayout.FixedText(removed)} · שונה משקל {AppLayout.FixedText(reweighted)} · שינויים אחרים {AppLayout.FixedText(changed)}";
+    public static string RuleSetNoPrevious => Language == AppLanguage.English
+        ? "First recorded set" : "הערכה הראשונה שנרשמה";
     public static string RewardStatMeaning(string code, string userLabel = "") =>
         Language == AppLanguage.English ? code switch
         {
@@ -475,8 +515,12 @@ public static class AppStrings
     private const string ArchiveOutcomeSoldByAnotherHebrew = " נמכר ע\"י אחר";
 
     public static AppLanguage Language { get; private set; } = AppLanguage.English;
-    public static bool PrivacyMode { get; private set; } =
-        Microsoft.Maui.Storage.Preferences.Get("privacy_mode", false);
+    private static bool? _privacyMode;
+    public static bool PrivacyMode
+    {
+        get => _privacyMode ??= Microsoft.Maui.Storage.Preferences.Get("privacy_mode", false);
+        private set => _privacyMode = value;
+    }
     public static event Action? LanguageChanged;
     private static ISharedLanguageStore? _sharedLanguageStore;
 

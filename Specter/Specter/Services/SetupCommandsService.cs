@@ -88,6 +88,7 @@ public sealed class SetupCommandsService
 
     public async Task<SetupCommandPreview> PreviewAsync(string text, bool flagNonRewardRules = false)
     {
+        await _points.GetRulesAsync(_database, _username);
         var changes = new List<string>();
         var deletions = new List<string>();
         var errors = new List<string>();
@@ -138,6 +139,7 @@ public sealed class SetupCommandsService
             long marker = db.ExecuteScalar<long>("SELECT ChangeCounter FROM sync_change_marker WHERE Id = 1");
             if (marker != preview.ChangeCounter)
                 throw new InvalidOperationException(AppStrings.CommandSetupChanged);
+            RewardRuleSetService.EnsureInitial(db, _username);
             var state = Load(db);
             var changes = new List<string>();
             var deletions = new List<string>();
@@ -151,6 +153,7 @@ public sealed class SetupCommandsService
             foreach (string section in state.TouchedChecklists)
                 _database.UpdateShiftChecklistCompletion(db, _username, section,
                     DateTime.Today.ToString("yyyy-MM-dd", Invariant), true);
+            RewardRuleSetService.CaptureChange(db, _username);
         });
         await LeadSetupSettingsService.ReloadAsync();
         AppToolbarConfiguration.NotifyReload();
@@ -160,6 +163,9 @@ public sealed class SetupCommandsService
 
     public async Task<string> BuildReferenceAsync()
     {
+        await _points.GetRulesAsync(_database, _username);
+        var currentRuleSet = (await new RewardRuleSetService(_database, _username)
+            .GetSetsAsync()).Last();
         var state = await LoadAsync(await _database.GetConnectionAsync());
         EnsureToolbar(state, null);
         var builder = new StringBuilder();
@@ -186,6 +192,7 @@ public sealed class SetupCommandsService
                 (item.ItemType == ShiftChecklistItemTypes.Number
                     ? $" [{RewardStatCodes.ForChecklistNumber(item.Id)}]" : ""));
         builder.AppendLine("## " + AppStrings.RewardRules);
+        builder.AppendLine(AppStrings.RewardRuleSetCurrent(currentRuleSet.Number));
         foreach (var rule in state.Rules.OrderBy(r => r.SortOrder))
             builder.AppendLine($"- {rule.Id}: {RuleName(rule, state)} [{rule.TriggerCode}, {rule.ChecklistSection}, {(rule.IsEnabled ? "enabled" : "disabled")}] {AppStrings.RewardPurpose}: {rule.Purpose}");
         builder.AppendLine("## " + AppStrings.ToolbarSettingsHeading);

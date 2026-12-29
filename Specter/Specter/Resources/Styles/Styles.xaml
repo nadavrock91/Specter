@@ -548,6 +548,12 @@
         <Setter Property="BackgroundColor" Value="{StaticResource PointBreakdownTrack}" />
         <Setter Property="HeightRequest" Value="6" />
     </Style>
+    <Style x:Key="RuleSetActualBarStyle" TargetType="ProgressBar" BasedOn="{StaticResource PointBreakdownProgressStyle}">
+        <Setter Property="ProgressColor" Value="{StaticResource RuleSetActual}" />
+    </Style>
+    <Style x:Key="RuleSetRescoredBarStyle" TargetType="ProgressBar" BasedOn="{StaticResource PointBreakdownProgressStyle}">
+        <Setter Property="ProgressColor" Value="{StaticResource RuleSetRescored}" />
+    </Style>
     <Style x:Key="PointBreakdownToggleStyle" TargetType="Button">
         <Setter Property="BackgroundColor" Value="{StaticResource PointBreakdownPanel}" />
         <Setter Property="TextColor" Value="{StaticResource White}" />

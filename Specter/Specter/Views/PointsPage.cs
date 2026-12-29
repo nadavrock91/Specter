@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text.Json;
 using Microsoft.Maui.Layouts;
 using Specter.Models;
 using Specter.Services;
@@ -26,6 +27,21 @@ public sealed class PointsPage : LocalizedContentPage
     private readonly Button _pasteDiscussionButton;
     private readonly VerticalStackLayout _ruleList;
     private readonly PointsBreakdownView _breakdownView;
+    private readonly Picker _ruleSetPicker;
+    private readonly Button _ruleSetThirtyButton;
+    private readonly Button _ruleSetNinetyButton;
+    private readonly Button _ruleSetAllButton;
+    private readonly Label _ruleSetHeading;
+    private readonly Label _ruleSetChooseLabel;
+    private readonly Label _ruleSetHistoryHeading;
+    private readonly VerticalStackLayout _ruleSetChart;
+    private readonly VerticalStackLayout _ruleSetHistory;
+    private readonly VerticalStackLayout _ruleSetAverages;
+    private IReadOnlyList<RewardRuleSet> _ruleSets = [];
+    private RuleSetComparison? _ruleSetComparison;
+    private string _ruleSetPeriod = RuleSetPeriods.Last30Days;
+    private int _selectedRuleSetId;
+    private bool _settingRuleSetPicker;
     private ChartRange _range = ChartRange.ThirtyDays;
     private IReadOnlyList<DailyPointTotal> _chartData = [];
     private IReadOnlyList<MonthlyPointAverage> _monthlyAverages = [];
@@ -65,6 +81,39 @@ public sealed class PointsPage : LocalizedContentPage
         _pasteDiscussionButton.Clicked += async (_, _) => await PasteDiscussionAsync();
         _ruleList = new VerticalStackLayout { Spacing = 10 };
         _breakdownView = new PointsBreakdownView(collapsible: false);
+        _ruleSetHeading = new Label { Style = (Style)Application.Current!.Resources["PointBreakdownNameStyle"],
+            FontAttributes = FontAttributes.Bold, FontSize = 20 };
+        _ruleSetChooseLabel = new Label { Style = (Style)Application.Current!.Resources["PointBreakdownNameStyle"] };
+        _ruleSetHistoryHeading = new Label { Style = (Style)Application.Current!.Resources["PointBreakdownNameStyle"],
+            FontAttributes = FontAttributes.Bold, FontSize = 16 };
+        _ruleSetPicker = new Picker { Style = (Style)Application.Current!.Resources["StatsRangePickerStyle"] };
+        _ruleSetThirtyButton = new Button { Style = (Style)Application.Current!.Resources["PointBreakdownToggleStyle"] };
+        _ruleSetNinetyButton = new Button { Style = (Style)Application.Current!.Resources["PointBreakdownToggleStyle"] };
+        _ruleSetAllButton = new Button { Style = (Style)Application.Current!.Resources["PointBreakdownToggleStyle"] };
+        _ruleSetThirtyButton.Clicked += async (_, _) => await ChangeRuleSetPeriodAsync(RuleSetPeriods.Last30Days);
+        _ruleSetNinetyButton.Clicked += async (_, _) => await ChangeRuleSetPeriodAsync(RuleSetPeriods.Last90Days);
+        _ruleSetAllButton.Clicked += async (_, _) => await ChangeRuleSetPeriodAsync(RuleSetPeriods.AllTime);
+        _ruleSetPicker.SelectedIndexChanged += async (_, _) =>
+        {
+            if (_settingRuleSetPicker || _ruleSetPicker.SelectedIndex < 0 ||
+                _ruleSetPicker.SelectedIndex >= _ruleSets.Count) return;
+            _selectedRuleSetId = _ruleSets[_ruleSetPicker.SelectedIndex].Id;
+            await LoadRuleSetComparisonAsync();
+        };
+        _ruleSetChart = new VerticalStackLayout { Spacing = 6 };
+        _ruleSetHistory = new VerticalStackLayout { Spacing = 6 };
+        _ruleSetAverages = new VerticalStackLayout { Spacing = 5 };
+        var ruleSetPanel = new Frame
+        {
+            Style = (Style)Application.Current!.Resources["PointBreakdownPanelStyle"],
+            Content = new VerticalStackLayout { Spacing = 9, Children =
+            {
+                _ruleSetHeading, _ruleSetChooseLabel, _ruleSetPicker,
+                new FlexLayout { Direction = FlexDirection.Row, Wrap = FlexWrap.Wrap,
+                    Children = { _ruleSetThirtyButton, _ruleSetNinetyButton, _ruleSetAllButton } },
+                _ruleSetAverages, _ruleSetChart, _ruleSetHistoryHeading, _ruleSetHistory
+            } }
+        };
 
         Content = new ScrollView
         {
@@ -86,6 +135,7 @@ public sealed class PointsPage : LocalizedContentPage
                         }
                     },
                     _chart,
+                    ruleSetPanel,
                     _monthlyHeading,
                     new ScrollView
                     {
@@ -109,6 +159,8 @@ public sealed class PointsPage : LocalizedContentPage
     {
         base.OnAppearing();
         if (!await WaitForAppearingNavigationAsync()) return;
+        _selectedRuleSetId = 0;
+        _ruleSetPeriod = RuleSetPeriods.Last30Days;
         if (!_isListening)
         {
             _points.PointsChanged += HandlePointsChanged;
@@ -147,6 +199,15 @@ public sealed class PointsPage : LocalizedContentPage
         _pasteDiscussionButton.Text = AppStrings.RewardDiscussionPaste;
         _addRuleButton.Text = AppStrings.RewardAddRule;
         _breakdownView.ApplyLocalizedStrings();
+        _ruleSetHeading.Text = AppStrings.RuleSetCompareTitle;
+        _ruleSetChooseLabel.Text = AppStrings.RuleSetChoose;
+        _ruleSetThirtyButton.Text = AppStrings.PointRangeThirtyDays;
+        _ruleSetNinetyButton.Text = AppStrings.PointRangeNinetyDays;
+        _ruleSetAllButton.Text = AppStrings.RuleSetAllTime;
+        _ruleSetHistoryHeading.Text = AppStrings.RuleSetHistoryTitle;
+        UpdateRuleSetButtons();
+        RenderRuleSetPicker();
+        RenderRuleSetComparison();
         UpdateRangeButtons();
         RenderMonthlyTable();
         RenderRules();
@@ -158,9 +219,179 @@ public sealed class PointsPage : LocalizedContentPage
         _monthlyAverages = await _points.GetMonthlyAveragesAsync(_clientDb, _username);
         _statOptions = await _points.GetStatOptionsAsync(_clientDb, _username);
         _rules = await _points.GetRulesAsync(_clientDb, _username);
+        _ruleSets = await new RewardRuleSetService(_clientDb, _username).GetSetsAsync();
+        if (_selectedRuleSetId == 0 || _ruleSets.All(item => item.Id != _selectedRuleSetId))
+            _selectedRuleSetId = _ruleSets.Last().Id;
+        RenderRuleSetPicker();
+        await LoadRuleSetComparisonAsync();
         await _breakdownView.LoadAsync(_clientDb, _points, _username, DateTime.Today);
         RenderMonthlyTable();
         RenderRules();
+    }
+
+    private void RenderRuleSetPicker()
+    {
+        if (_ruleSetPicker == null) return;
+        _settingRuleSetPicker = true;
+        _ruleSetPicker.Items.Clear();
+        foreach (var set in _ruleSets)
+            _ruleSetPicker.Items.Add(AppStrings.RewardRuleSetCurrent(set.Number));
+        _ruleSetPicker.SelectedIndex = _ruleSets.ToList().FindIndex(item => item.Id == _selectedRuleSetId);
+        _settingRuleSetPicker = false;
+    }
+
+    private async Task ChangeRuleSetPeriodAsync(string period)
+    {
+        if (_ruleSetPeriod == period) return;
+        _ruleSetPeriod = period;
+        UpdateRuleSetButtons();
+        await LoadRuleSetComparisonAsync();
+    }
+
+    private void UpdateRuleSetButtons()
+    {
+        Color selected = (Color)Application.Current!.Resources["RuleSetSelectedButton"];
+        Color normal = (Color)Application.Current!.Resources["PointBreakdownPanel"];
+        _ruleSetThirtyButton.BackgroundColor = _ruleSetPeriod == RuleSetPeriods.Last30Days ? selected : normal;
+        _ruleSetNinetyButton.BackgroundColor = _ruleSetPeriod == RuleSetPeriods.Last90Days ? selected : normal;
+        _ruleSetAllButton.BackgroundColor = _ruleSetPeriod == RuleSetPeriods.AllTime ? selected : normal;
+    }
+
+    private async Task LoadRuleSetComparisonAsync()
+    {
+        if (_selectedRuleSetId == 0) return;
+        _ruleSetComparison = await new RewardRuleSetService(_clientDb, _username)
+            .CompareAsync(_selectedRuleSetId, _ruleSetPeriod);
+        RenderRuleSetComparison();
+    }
+
+    private void RenderRuleSetComparison()
+    {
+        if (_ruleSetChart == null) return;
+        _ruleSetChart.Children.Clear();
+        _ruleSetAverages.Children.Clear();
+        _ruleSetHistory.Children.Clear();
+        if (_ruleSetComparison != null)
+        {
+            string Average(decimal? value) => value.HasValue
+                ? AppLayout.FixedText(value.Value.ToString("0.##", CultureInfo.InvariantCulture))
+                : AppStrings.RuleSetNoAverage;
+            AddRuleSetValue(_ruleSetAverages, AppStrings.RuleSetFirstAverage,
+                Average(_ruleSetComparison.FirstAverage));
+            AddRuleSetValue(_ruleSetAverages, AppStrings.RuleSetSecondAverage,
+                Average(_ruleSetComparison.SecondAverage));
+            AddRuleSetValue(_ruleSetAverages, AppStrings.RuleSetAverageChange,
+                Average(_ruleSetComparison.Change));
+            var days = _ruleSetComparison.Days;
+            bool weekly = _ruleSetPeriod != RuleSetPeriods.Last30Days;
+            var groups = days.Select((day, index) => (day, index))
+                .GroupBy(item => weekly ? item.index / 7 : item.index)
+                .Select(group => new
+                {
+                    First = group.First().day.Date,
+                    Last = group.Last().day.Date,
+                    Actual = group.Sum(item => item.day.ActualPoints),
+                    Rescored = group.All(item => item.day.RescoredPoints.HasValue)
+                        ? (int?)group.Sum(item => item.day.RescoredPoints!.Value) : null,
+                    PartialIds = group.SelectMany(item => item.day.PartialRuleIds).Distinct().ToList()
+                }).ToList();
+            int maximum = groups.SelectMany(item => new[] { item.Actual, item.Rescored ?? 0 })
+                .DefaultIfEmpty(0).Max();
+            maximum = Math.Max(1, maximum);
+            foreach (var group in groups)
+            {
+                string date = group.First.ToString("d", CultureInfo.CurrentCulture);
+                if (group.First != group.Last)
+                    date += "–" + group.Last.ToString("d", CultureInfo.CurrentCulture);
+                var item = new VerticalStackLayout { Spacing = 4 };
+                item.Children.Add(new Label { Text = AppLayout.FixedText(date),
+                    Style = (Style)Application.Current!.Resources["PointBreakdownNameStyle"],
+                    FontAttributes = FontAttributes.Bold });
+                var actual = new VerticalStackLayout { Spacing = 3 };
+                actual.Children.Add(new Label { Text = AppStrings.RuleSetActual(group.Actual),
+                    Style = (Style)Application.Current!.Resources["PointBreakdownMutedStyle"] });
+                actual.Children.Add(new ProgressBar { Progress = Math.Clamp((double)group.Actual / maximum, 0, 1),
+                    Style = (Style)Application.Current!.Resources["RuleSetActualBarStyle"] });
+                var rescored = new VerticalStackLayout { Spacing = 3 };
+                if (group.Rescored.HasValue)
+                {
+                    rescored.Children.Add(new Label { Text = AppStrings.RuleSetRescored(group.Rescored.Value),
+                        Style = (Style)Application.Current!.Resources["PointBreakdownMutedStyle"] });
+                    rescored.Children.Add(new ProgressBar { Progress = Math.Clamp((double)group.Rescored.Value / maximum, 0, 1),
+                        Style = (Style)Application.Current!.Resources["RuleSetRescoredBarStyle"] });
+                }
+                else
+                {
+                    string names = string.Join(", ", group.PartialIds.Select(id =>
+                        _ruleSetComparison.Set.Rules.FirstOrDefault(rule => rule.Id == id)?.Purpose is string purpose &&
+                        !string.IsNullOrWhiteSpace(purpose) ? purpose : AppLayout.FixedText(id)));
+                    rescored.Children.Add(new Label { Text = AppStrings.RuleSetPartialRules(names),
+                        Style = (Style)Application.Current!.Resources["PointBreakdownMutedStyle"] });
+                }
+                var bars = new Grid { ColumnSpacing = 8,
+                    ColumnDefinitions = { new ColumnDefinition(GridLength.Star),
+                        new ColumnDefinition(GridLength.Star) } };
+                bars.Add(actual, 0, 0);
+                bars.Add(rescored, 1, 0);
+                item.Children.Add(bars);
+                _ruleSetChart.Children.Add(new Frame { Style = (Style)Application.Current!.Resources["PointBreakdownCardStyle"],
+                    Content = item });
+            }
+        }
+        for (int index = 0; index < _ruleSets.Count; index++)
+        {
+            var set = _ruleSets[index];
+            RewardRuleSet? previous = index > 0 ? _ruleSets[index - 1] : null;
+            RewardRuleSet? next = index + 1 < _ruleSets.Count ? _ruleSets[index + 1] : null;
+            string from = DateTime.TryParseExact(set.ActiveFromLocalDate, "yyyy-MM-dd", CultureInfo.InvariantCulture,
+                DateTimeStyles.None, out var startDate)
+                ? startDate.ToString("d", CultureInfo.CurrentCulture) : set.ActiveFromLocalDate;
+            string until = next == null ? AppStrings.RuleSetPresent
+                : DateTime.TryParseExact(next.ActiveFromLocalDate, "yyyy-MM-dd", CultureInfo.InvariantCulture,
+                    DateTimeStyles.None, out var nextDate)
+                    ? (nextDate > startDate ? nextDate.AddDays(-1) : nextDate)
+                        .ToString("d", CultureInfo.CurrentCulture)
+                    : next.ActiveFromLocalDate;
+            var card = new VerticalStackLayout { Spacing = 3 };
+            card.Children.Add(new Label { Text = AppStrings.RuleSetSummary(set.Number, from, until, set.Rules.Count),
+                Style = (Style)Application.Current!.Resources["PointBreakdownNameStyle"],
+                FontAttributes = FontAttributes.Bold });
+            card.Children.Add(new Label { Text = previous == null ? AppStrings.RuleSetNoPrevious
+                    : DescribeRuleSetChanges(previous, set),
+                Style = (Style)Application.Current!.Resources["PointBreakdownMutedStyle"] });
+            _ruleSetHistory.Children.Add(new Frame { Style = (Style)Application.Current!.Resources["PointBreakdownCardStyle"],
+                Content = card });
+        }
+    }
+
+    private static void AddRuleSetValue(VerticalStackLayout target, string title, string value)
+    {
+        target.Children.Add(new Label { Text = title + ": " + value,
+            Style = (Style)Application.Current!.Resources["PointBreakdownNameStyle"] });
+    }
+
+    private static string DescribeRuleSetChanges(RewardRuleSet previous, RewardRuleSet current)
+    {
+        var oldRules = previous.Rules.ToDictionary(rule => rule.Id);
+        var newRules = current.Rules.ToDictionary(rule => rule.Id);
+        int added = newRules.Keys.Except(oldRules.Keys).Count();
+        int removed = oldRules.Keys.Except(newRules.Keys).Count();
+        int reweighted = 0, changed = 0;
+        foreach (int id in newRules.Keys.Intersect(oldRules.Keys))
+        {
+            var oldRule = oldRules[id];
+            var newRule = newRules[id];
+            bool weightChanged = oldRule.PointsPerUnit != newRule.PointsPerUnit ||
+                oldRule.Percentage != newRule.Percentage ||
+                oldRule.PointsPerPercentagePoint != newRule.PointsPerPercentagePoint ||
+                oldRule.MinimumPercentage != newRule.MinimumPercentage ||
+                oldRule.MaximumPercentage != newRule.MaximumPercentage ||
+                oldRule.FlatBonus != newRule.FlatBonus || oldRule.TargetCount != newRule.TargetCount ||
+                oldRule.TargetPercentage != newRule.TargetPercentage || oldRule.GoalPoints != newRule.GoalPoints;
+            if (weightChanged) reweighted++;
+            else if (JsonSerializer.Serialize(oldRule) != JsonSerializer.Serialize(newRule)) changed++;
+        }
+        return AppStrings.RuleSetChanges(added, removed, reweighted, changed);
     }
 
     private async Task LoadChartAsync()

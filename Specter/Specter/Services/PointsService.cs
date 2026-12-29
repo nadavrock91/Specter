@@ -672,9 +672,11 @@ public sealed class PointsService
     internal void DisableRulesUsingNumberItem(SQLiteConnection database,
         string username, int itemId)
     {
+        EnsureRewardRules(database, username);
         string statCode = RewardStatCodes.ForChecklistNumber(itemId);
         database.Execute("UPDATE reward_rules SET IsEnabled = 0 WHERE Username = ? AND (StatCode = ? OR DenominatorStatCode = ?)",
             username, statCode, statCode);
+        RewardRuleSetService.CaptureChange(database, username);
     }
 
     public async Task AddRuleAsync(ClientDatabaseService clientDatabase,
@@ -701,6 +703,7 @@ public sealed class PointsService
             rule.IsEnabled = true;
             rule.SortOrder = rules.Count == 0 ? 0 : rules.Max(item => item.SortOrder) + 1;
             database.Insert(rule);
+            RewardRuleSetService.CaptureChange(database, username);
         });
         NotifyPointsChanged(username);
     }
@@ -712,6 +715,7 @@ public sealed class PointsService
         await connection.RunInTransactionAsync(database =>
         {
             ValidateRule(database, username, updated);
+            EnsureRewardRules(database, username);
             var existing = database.Table<RewardRule>()
                 .FirstOrDefault(rule => rule.Id == updated.Id && rule.Username == username && !rule.IsDeleted)
                 ?? throw new InvalidOperationException(AppStrings.RewardRuleMissing);
@@ -733,6 +737,7 @@ public sealed class PointsService
             existing.GoalPoints = updated.GoalPoints;
             existing.IsEnabled = updated.IsEnabled;
             database.Update(existing);
+            RewardRuleSetService.CaptureChange(database, username);
         });
         NotifyPointsChanged(username);
     }
@@ -741,9 +746,14 @@ public sealed class PointsService
         string username, int ruleId)
     {
         var connection = await clientDatabase.GetConnectionAsync();
-        await connection.ExecuteAsync(
-            "UPDATE reward_rules SET IsDeleted = 1, IsEnabled = 0 WHERE Id = ? AND Username = ?",
-            ruleId, username);
+        await connection.RunInTransactionAsync(database =>
+        {
+            EnsureRewardRules(database, username);
+            database.Execute(
+                "UPDATE reward_rules SET IsDeleted = 1, IsEnabled = 0 WHERE Id = ? AND Username = ?",
+                ruleId, username);
+            RewardRuleSetService.CaptureChange(database, username);
+        });
         NotifyPointsChanged(username);
     }
 
@@ -765,6 +775,7 @@ public sealed class PointsService
                 rules[order].SortOrder = order;
                 database.Update(rules[order]);
             }
+            RewardRuleSetService.CaptureChange(database, username);
         });
         NotifyPointsChanged(username);
     }
@@ -981,7 +992,7 @@ public sealed class PointsService
         return checked(pointEvent.Points - prior);
     }
 
-    private static (int Points, string RatioPercent) CalculateAward(
+    internal static (int Points, string RatioPercent) CalculateAward(
         RewardRule rule, int units, int denominator)
     {
         decimal points;
@@ -1082,7 +1093,11 @@ public sealed class PointsService
         var version = EnsureActiveVersion(database, username);
         var rules = database.Table<RewardRule>()
             .Where(rule => rule.Username == username).ToList();
-        if (rules.Count > 0) return rules;
+        if (rules.Count > 0)
+        {
+            RewardRuleSetService.EnsureInitial(database, username);
+            return rules;
+        }
         int points = database.Table<ScoringRule>()
             .FirstOrDefault(rule => rule.VersionId == version.Id &&
                 rule.ActionCode == PointActionCodes.CallAttempt)?.Points ?? 1;
@@ -1093,6 +1108,7 @@ public sealed class PointsService
             IsEnabled = true, SortOrder = 0
         };
         database.Insert(defaultRule);
+        RewardRuleSetService.EnsureInitial(database, username);
         return [defaultRule];
     }
 

@@ -42,6 +42,7 @@
     <Compile Include="..\Specter\Models\SalesGame.cs" Link="Models\SalesGame.cs" />
     <Compile Include="..\Specter\Models\ObjectionTracking.cs" Link="Models\ObjectionTracking.cs" />
     <Compile Include="..\Specter\Models\Scoring.cs" Link="Models\Scoring.cs" />
+    <Compile Include="..\Specter\Models\RewardRuleSet.cs" Link="Models\RewardRuleSet.cs" />
     <Compile Include="..\Specter\Models\ShiftChecklistCheck.cs" Link="Models\ShiftChecklistCheck.cs" />
     <Compile Include="..\Specter\Models\ShiftChecklistCompletion.cs" Link="Models\ShiftChecklistCompletion.cs" />
     <Compile Include="..\Specter\Models\ShiftChecklistItem.cs" Link="Models\ShiftChecklistItem.cs" />
@@ -72,6 +73,7 @@
     <Compile Include="..\Specter\Services\LoginControlStyles.cs" Link="Services\LoginControlStyles.cs" />
     <Compile Include="..\Specter\Services\ObjectionSearch.cs" Link="Services\ObjectionSearch.cs" />
     <Compile Include="..\Specter\Services\PointsService.cs" Link="Services\PointsService.cs" />
+    <Compile Include="..\Specter\Services\RewardRuleSetService.cs" Link="Services\RewardRuleSetService.cs" />
     <Compile Include="..\Specter\Services\SyncChangeTracker.cs" Link="Services\SyncChangeTracker.cs" />
     <Compile Include="..\Specter\Services\SharedLanguageStore.cs" Link="Services\SharedLanguageStore.cs" />
     <Compile Include="..\Specter\Services\UploadLockService.cs" Link="Services\UploadLockService.cs" />
