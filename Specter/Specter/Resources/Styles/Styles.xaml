@@ -495,6 +495,13 @@
     <Style x:Key="SaleBatchPageStyle" TargetType="ContentPage">
         <Setter Property="BackgroundColor" Value="{StaticResource PointBreakdownPanel}" />
     </Style>
+    <Style x:Key="SaleBatchHeaderStyle" TargetType="VerticalStackLayout">
+        <Setter Property="BackgroundColor" Value="{StaticResource PointBreakdownCard}" />
+        <Setter Property="Padding" Value="16,16,16,8" />
+    </Style>
+    <Style x:Key="SaleBatchRowsScrollStyle" TargetType="ScrollView">
+        <Setter Property="BackgroundColor" Value="{StaticResource PointBreakdownPanel}" />
+    </Style>
     <Style x:Key="SaleEntryErrorStyle" TargetType="Label">
         <Setter Property="TextColor" Value="{StaticResource PointBreakdownNegative}" />
         <Setter Property="FontSize" Value="12" />

@@ -1585,6 +1585,11 @@ public static class AppStrings
         ? "Remove row" : "הסר שורה";
     public static string BatchSalesSaveAll => Language == AppLanguage.English
         ? "Save all" : "שמור הכל";
+    public static string BatchSalesProblemSummary(int rows, int problems) => Language == AppLanguage.English
+        ? $"{AppLayout.FixedText(rows)} {(rows == 1 ? "sale" : "sales")} · {AppLayout.FixedText(problems)} {(problems == 1 ? "problem" : "problems")}"
+        : $"{AppLayout.FixedText(rows)} {(rows == 1 ? "מכירה" : "מכירות")} · {AppLayout.FixedText(problems)} {(problems == 1 ? "בעיה" : "בעיות")}";
+    public static string BatchSalesNextProblem => Language == AppLanguage.English
+        ? "Go to next problem" : "עבור לבעיה הבאה";
     public static string BatchSalesJustAdded => Language == AppLanguage.English
         ? "Just added" : "נוספו כעת";
     public static string SaleImportCopyPrompt => Language == AppLanguage.English

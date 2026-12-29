@@ -39,6 +39,7 @@ public sealed class SaleEntryForm : ContentView
     private readonly DateTime _defaultMaximumDate;
 
     public event Action? DateEdited;
+    public event Action? TextEdited;
     public event Action? SelectionsEdited;
     public event Action? ConnectedDateEdited;
     public event Action? ConnectedEdited;
@@ -83,6 +84,14 @@ public sealed class SaleEntryForm : ContentView
             if (_settingValues) return;
             if (_connected.IsChecked && !_connectedDateEdited) SetConnectedDate(_date.Date);
             DateEdited?.Invoke();
+        };
+        _name.TextChanged += (_, _) =>
+        {
+            if (!_settingValues) TextEdited?.Invoke();
+        };
+        _client.TextChanged += (_, _) =>
+        {
+            if (!_settingValues) TextEdited?.Invoke();
         };
         _choices.Clicked += async (_, _) => await ChooseAsync();
         Content = new VerticalStackLayout { Spacing = 8,

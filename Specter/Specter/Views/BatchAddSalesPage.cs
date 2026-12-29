@@ -36,6 +36,17 @@ public sealed class BatchAddSalesPage : LocalizedContentPage
         Style = (Style)Application.Current!.Resources["StatsRangePickerStyle"]
     };
     private readonly VerticalStackLayout _rowCards = new() { Spacing = 10 };
+    private readonly ScrollView _rowsScroll = new();
+    private readonly Label _problemSummary = new()
+    {
+        Style = (Style)Application.Current!.Resources["PointBreakdownNameStyle"],
+        FontAttributes = FontAttributes.Bold
+    };
+    private readonly Button _nextProblem = new()
+    {
+        Style = (Style)Application.Current!.Resources["SaleEntryButtonStyle"],
+        IsVisible = false, Margin = new Thickness(0, 0, 8, 6)
+    };
     private readonly Button _addRow = new()
     {
         Style = (Style)Application.Current!.Resources["SaleEntryButtonStyle"]
@@ -61,6 +72,7 @@ public sealed class BatchAddSalesPage : LocalizedContentPage
     private bool _settingPicker;
     private bool _saving;
     private bool _importing;
+    private int _lastProblemIndex = -1;
 
     public BatchAddSalesPage(ClientDatabaseService db, string username)
     {
@@ -74,15 +86,40 @@ public sealed class BatchAddSalesPage : LocalizedContentPage
             Content = new VerticalStackLayout { Spacing = 6,
                 Children = { _monthHeading, _monthPicker } }
         };
-        Content = new ScrollView { Content = new VerticalStackLayout
+        var actionBar = new Frame
         {
-            Padding = new Thickness(16), Spacing = 12,
+            Style = (Style)Application.Current.Resources["PointBreakdownPanelStyle"],
+            Content = new VerticalStackLayout { Spacing = 6, Children =
+            {
+                _problemSummary,
+                new FlexLayout { Direction = FlexDirection.Row, Wrap = FlexWrap.Wrap,
+                    Children = { _saveAll, _cancel, _nextProblem } }
+            } }
+        };
+        _saveAll.Margin = new Thickness(0, 0, 8, 6);
+        _cancel.Margin = new Thickness(0, 0, 8, 6);
+        var fixedHeader = new VerticalStackLayout
+        {
+            Style = (Style)Application.Current.Resources["SaleBatchHeaderStyle"],
+            Spacing = 8,
             Children = { monthPanel,
                 new FlexLayout { Direction = FlexDirection.Row, Wrap = FlexWrap.Wrap,
                     Children = { _copyPrompt, _pasteSales } },
-                _rowCards, _addRow,
-                new HorizontalStackLayout { Spacing = 8, Children = { _saveAll, _cancel } } }
+                actionBar }
+        };
+        _rowsScroll.Style = (Style)Application.Current.Resources["SaleBatchRowsScrollStyle"];
+        _rowsScroll.Content = new VerticalStackLayout
+        {
+            Padding = new Thickness(16), Spacing = 12,
+            Children = { _rowCards, _addRow }
+        };
+        var body = new Grid { RowDefinitions =
+        {
+            new RowDefinition(GridLength.Auto), new RowDefinition(GridLength.Star)
         } };
+        body.Add(fixedHeader, 0, 0);
+        body.Add(_rowsScroll, 0, 1);
+        Content = body;
         _monthPicker.SelectedIndexChanged += (_, _) =>
         {
             if (_settingPicker || _monthPicker.SelectedIndex < 0) return;
@@ -100,6 +137,7 @@ public sealed class BatchAddSalesPage : LocalizedContentPage
         _addRow.Clicked += (_, _) => AddRow();
         _copyPrompt.Clicked += async (_, _) => await CopyPromptAsync();
         _pasteSales.Clicked += async (_, _) => await PasteSalesAsync();
+        _nextProblem.Clicked += async (_, _) => await ScrollToProblemAsync(false);
         _saveAll.Clicked += async (_, _) => await SaveAsync();
         _cancel.Clicked += async (_, _) => await _result.CompleteAsync(Navigation, null);
         AddRow();
@@ -151,6 +189,7 @@ public sealed class BatchAddSalesPage : LocalizedContentPage
             acceptSaleDate, acceptConnectedDate);
         if (imported != null) row.Issues.AddRange(imported.Issues);
         row.WasValidated = imported != null;
+        form.TextEdited += () => RenderRowError(row);
         form.DateEdited += () =>
         {
             row.Issues.RemoveAll(issue => issue.Kind is SaleImportIssueKind.MissingDate or
@@ -190,6 +229,7 @@ public sealed class BatchAddSalesPage : LocalizedContentPage
             _rows.Remove(row);
             _rowCards.Children.Remove(card);
             UpdateRows();
+            UpdateProblemSummary();
         };
         _rows.Add(row);
         _rowCards.Children.Add(card);
@@ -233,6 +273,27 @@ public sealed class BatchAddSalesPage : LocalizedContentPage
             issue.Kind is SaleImportIssueKind.MissingDate or SaleImportIssueKind.InvalidDate);
         row.AcceptConnectedDate.IsVisible = row.Issues.Any(issue =>
             issue.Kind == SaleImportIssueKind.ConnectedDateDefaulted);
+        UpdateProblemSummary();
+    }
+
+    private void UpdateProblemSummary()
+    {
+        int problems = _rows.Count(row => row.Error.IsVisible);
+        _problemSummary.Text = AppStrings.BatchSalesProblemSummary(_rows.Count, problems);
+        _nextProblem.IsVisible = problems > 0;
+    }
+
+    private async Task ScrollToProblemAsync(bool first)
+    {
+        var indices = Enumerable.Range(0, _rows.Count)
+            .Where(index => _rows[index].Error.IsVisible).ToList();
+        if (indices.Count == 0) return;
+        int target = first ? indices[0]
+            : indices.Where(index => index > _lastProblemIndex)
+                .DefaultIfEmpty(indices[0]).First();
+        _lastProblemIndex = target;
+        await Task.Yield();
+        await _rowsScroll.ScrollToAsync(_rows[target].Card, ScrollToPosition.Start, true);
     }
 
     private bool ShowValidation(IReadOnlyList<SaleEntryError> errors)
@@ -302,6 +363,8 @@ public sealed class BatchAddSalesPage : LocalizedContentPage
             }
             foreach (var item in imported) AddRow(item);
             UpdateRows();
+            _lastProblemIndex = -1;
+            await _rowsScroll.ScrollToAsync(0, 0, false);
         }
         finally
         {
@@ -320,7 +383,11 @@ public sealed class BatchAddSalesPage : LocalizedContentPage
         }
         var entries = _rows.Select(row => row.Form.CreateDraft()).ToArray();
         var errors = entries.Select(entry => SaleEntryValidation.Check(entry, _month)).ToArray();
-        if (!ShowValidation(errors)) return;
+        if (!ShowValidation(errors))
+        {
+            await ScrollToProblemAsync(true);
+            return;
+        }
         var names = (await _sales.GetTypesAsync(_username)).ToDictionary(type => type.Id, type => type.Name);
         var lines = entries.Select(entry => AppStrings.BatchSalesConfirmationRow(entry.Date,
             string.IsNullOrWhiteSpace(entry.Name) ? entry.ClientNumber : entry.Name,
@@ -352,7 +419,11 @@ public sealed class BatchAddSalesPage : LocalizedContentPage
                 return;
             }
             errors = saved.Errors.ToArray();
-            if (!ShowValidation(errors)) return;
+            if (!ShowValidation(errors))
+            {
+                await ScrollToProblemAsync(true);
+                return;
+            }
             DateTime latest = entries.Max(entry => entry.Date);
             await _result.CompleteAsync(Navigation,
                 new BatchSaleResult(new DateTime(latest.Year, latest.Month, 1),
@@ -388,11 +459,13 @@ public sealed class BatchAddSalesPage : LocalizedContentPage
         _cancel.Text = AppStrings.Cancel;
         _copyPrompt.Text = AppStrings.SaleImportCopyPrompt;
         _pasteSales.Text = AppStrings.SaleImportPasteSales;
+        _nextProblem.Text = AppStrings.BatchSalesNextProblem;
         foreach (var row in _rows)
         {
             row.Form.ApplyLocalizedStrings();
             if (row.Error.IsVisible) RenderRowError(row);
         }
         UpdateRows();
+        UpdateProblemSummary();
     }
 }
