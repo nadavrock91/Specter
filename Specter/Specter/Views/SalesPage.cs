@@ -206,7 +206,7 @@ public sealed class SalesPage : LocalizedContentPage
         var saleTypes = await _sales.GetTypesAsync(_username);
         var saleConducts = await _sales.GetConductsAsync(_username);
         var categories = await _db.GetCategoriesAsync(_username);
-        var leadCategories = await _sales.GetLinkedLeadCategoryIdsAsync(_username,
+        var linkedLeads = await _sales.GetLinkedLeadsAsync(_username,
             all.Where(x => x.Sale.ArchivedClientId.HasValue)
                 .Select(x => x.Sale.ArchivedClientId!.Value).Distinct().ToArray());
         if (version != _reloadVersion) return;
@@ -218,9 +218,11 @@ public sealed class SalesPage : LocalizedContentPage
         if (_amountsExpanded) RenderAmountRows();
         _earnings.SetData(_month, all, saleTypes);
         _insights.SetData(_month, all, conductNames,
-            categories.ToDictionary(x => x.Id, x => x.Name), leadCategories);
+            categories.ToDictionary(x => x.Id, x => x.Name),
+            linkedLeads.ToDictionary(x => x.Key, x => x.Value.CategoryId));
         var matched = searching
-            ? all.Where(x => MatchesSearch(x, query, typeNames, conductNames)).ToList()
+            ? all.Where(x => SaleSearch.Matches(x, query, typeNames,
+                conductNames, linkedLeads)).ToList()
             : all;
         var monthlyConnected = all.Where(x => IsConnected(x.Sale) &&
             x.Sale.ConnectedDate!.Value.Year == _month.Year &&
@@ -400,15 +402,6 @@ public sealed class SalesPage : LocalizedContentPage
             _amountsRows.Children.Add(row);
         }
     }
-
-    private static bool MatchesSearch(SaleRecord record, string query,
-        IReadOnlyDictionary<int, string> typeNames, IReadOnlyDictionary<int, string> conductNames) =>
-        record.Sale.Name.Contains(query, StringComparison.OrdinalIgnoreCase) ||
-        record.Sale.ClientNumber.Contains(query, StringComparison.OrdinalIgnoreCase) ||
-        record.TypeIds.Any(id => typeNames.TryGetValue(id, out var name) &&
-            name.Contains(query, StringComparison.OrdinalIgnoreCase)) ||
-        record.ConductIds.Any(id => conductNames.TryGetValue(id, out var name) &&
-            name.Contains(query, StringComparison.OrdinalIgnoreCase));
 
     private void AddTypeTab(int id, string text)
     {

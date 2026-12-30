@@ -1949,8 +1949,8 @@ public static class AppStrings
     public static string NotConnectedYetCount(int count) => Language == AppLanguage.English
         ? $"Not connected yet ({count})" : $"עדיין לא נוצר קשר ({count})";
     public static string SalesSearchPlaceholder => Language == AppLanguage.English
-        ? "Search name, client number, sale type or conduct"
-        : "חיפוש שם, מספר לקוח, סוג מכירה או פעולה";
+        ? "Search name, phone, client number, title, notes, sale type or conduct"
+        : "חיפוש שם, טלפון, מספר לקוח, כותרת, הערות, סוג מכירה או פעולה";
     public static string SalesSearchClear => Language == AppLanguage.English
         ? "Clear sales search" : "נקה חיפוש מכירות";
     public static string SalesSearchClearGlyph => "✕";
