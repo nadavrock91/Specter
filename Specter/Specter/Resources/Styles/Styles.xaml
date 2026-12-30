@@ -539,6 +539,25 @@
         <Setter Property="FontSize" Value="13" />
         <Setter Property="VerticalTextAlignment" Value="Center" />
     </Style>
+    <Style x:Key="ChecklistItemPointsBadgeStyle" TargetType="Label">
+        <Setter Property="BackgroundColor" Value="{StaticResource PointBreakdownCard}" />
+        <Setter Property="TextColor" Value="{StaticResource PointBreakdownTotal}" />
+        <Setter Property="FontSize" Value="12" />
+        <Setter Property="Padding" Value="6,2" />
+        <Setter Property="VerticalTextAlignment" Value="Center" />
+    </Style>
+    <Style x:Key="ChecklistEditorPageStyle" TargetType="ContentPage">
+        <Setter Property="BackgroundColor" Value="{StaticResource PointBreakdownPanel}" />
+    </Style>
+    <Style x:Key="ChecklistEditorEntryStyle" TargetType="Entry">
+        <Setter Property="BackgroundColor" Value="{StaticResource DarkInputBackground}" />
+        <Setter Property="TextColor" Value="{StaticResource White}" />
+        <Setter Property="PlaceholderColor" Value="{StaticResource PointBreakdownMuted}" />
+    </Style>
+    <Style x:Key="ChecklistEditorPickerStyle" TargetType="Picker">
+        <Setter Property="BackgroundColor" Value="{StaticResource DarkInputBackground}" />
+        <Setter Property="TextColor" Value="{StaticResource White}" />
+    </Style>
     <Style x:Key="LeadCardCopyButtonStyle" TargetType="Button">
         <Setter Property="BackgroundColor" Value="{StaticResource PointBreakdownPanel}" />
         <Setter Property="TextColor" Value="{StaticResource White}" />

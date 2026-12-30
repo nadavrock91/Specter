@@ -1,0 +1,153 @@
+using System.Globalization;
+using System.Text.Json;
+using Specter.Models;
+using Specter.Services;
+
+namespace Specter.Tests;
+
+public sealed class ChecklistItemPointsTests
+{
+    private static string Code(DateTime date) => date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+
+    private static async Task<ShiftChecklistItem> AddItemAsync(TestDatabase test,
+        string section = ShiftChecklistSections.Start,
+        string type = ShiftChecklistItemTypes.Tick)
+    {
+        await test.Clients.AddShiftChecklistItemAsync(TestDatabase.Username, section,
+            "Review calls", type);
+        return Assert.Single(await test.Clients.GetShiftChecklistItemsAsync(TestDatabase.Username));
+    }
+
+    [Fact]
+    public async Task TickAndUntickKeepOneDailyOccurrenceAndMatchingPoints()
+    {
+        await using var test = new TestDatabase();
+        var item = await AddItemAsync(test);
+        await test.Points.SetChecklistItemPointsAsync(test.Clients, TestDatabase.Username, item.Id, 10);
+        DateTime day = DateTime.Today;
+        await test.Clients.SetShiftChecklistItemCheckedAsync(item.Id, TestDatabase.Username, day, true);
+        await test.Clients.SetShiftChecklistItemCheckedAsync(item.Id, TestDatabase.Username, day, true);
+        var connection = await test.Clients.GetConnectionAsync();
+        string stat = RewardStatCodes.ForChecklistItem(item.Id);
+        Assert.Equal(1, await connection.ExecuteScalarAsync<int>(
+            "SELECT COUNT(*) FROM stat_occurrences WHERE Username = ? AND StatCode = ? AND LocalDate = ?",
+            TestDatabase.Username, stat, Code(day)));
+        Assert.Equal(10, await connection.ExecuteScalarAsync<int>(
+            "SELECT COALESCE(SUM(Points), 0) FROM point_events WHERE Username = ? AND StatCode = ? AND LocalDate = ?",
+            TestDatabase.Username, stat, Code(day)));
+        await test.Clients.SetShiftChecklistItemCheckedAsync(item.Id, TestDatabase.Username, day, false);
+        Assert.Equal(0, await connection.ExecuteScalarAsync<int>(
+            "SELECT COUNT(*) FROM stat_occurrences WHERE Username = ? AND StatCode = ? AND LocalDate = ?",
+            TestDatabase.Username, stat, Code(day)));
+        Assert.Equal(0, await connection.ExecuteScalarAsync<int>(
+            "SELECT COUNT(*) FROM point_events WHERE Username = ? AND StatCode = ? AND LocalDate = ?",
+            TestDatabase.Username, stat, Code(day)));
+    }
+
+    [Fact]
+    public async Task ItemPointsCreateEnabledRuleAndClearingDisablesIt()
+    {
+        await using var test = new TestDatabase();
+        var item = await AddItemAsync(test, ShiftChecklistSections.End);
+        await test.Points.SetChecklistItemPointsAsync(test.Clients, TestDatabase.Username, item.Id, 7);
+        var rule = Assert.Single(await test.Points.GetRulesUsingChecklistItemAsync(
+            test.Clients, TestDatabase.Username, item.Id));
+        Assert.True(rule.IsEnabled);
+        Assert.Equal(RewardRuleTypes.PerUnit, rule.RuleType);
+        Assert.Equal(RewardTriggerCodes.Live, rule.TriggerCode);
+        Assert.Equal(7, rule.PointsPerUnit);
+        Assert.Equal(item.Text, rule.Purpose);
+        await test.Points.SetChecklistItemPointsAsync(test.Clients, TestDatabase.Username, item.Id, null);
+        var disabled = Assert.Single(await test.Points.GetRulesUsingChecklistItemAsync(
+            test.Clients, TestDatabase.Username, item.Id));
+        Assert.Equal(rule.Id, disabled.Id);
+        Assert.False(disabled.IsEnabled);
+    }
+
+    [Fact]
+    public async Task NumberEntryAlsoProducesItemOccurrenceAndPackageUsesNumberValue()
+    {
+        await using var test = new TestDatabase();
+        var item = await AddItemAsync(test, type: ShiftChecklistItemTypes.Number);
+        await test.Clients.SetShiftChecklistNumberAsync(item.Id, TestDatabase.Username,
+            DateTime.Today, 3);
+        var connection = await test.Clients.GetConnectionAsync();
+        Assert.Equal(1, await connection.ExecuteScalarAsync<int>(
+            "SELECT COUNT(*) FROM stat_occurrences WHERE Username = ? AND StatCode = ? AND LocalDate = ?",
+            TestDatabase.Username, RewardStatCodes.ForChecklistItem(item.Id), Code(DateTime.Today)));
+        string package = await new PointsDiscussionService(test.Clients, test.Points,
+            TestDatabase.Username).BuildPackageAsync(DateTime.Today, "Instruction", "Alignment",
+                stat => stat.Name, stat => stat.Name, definition => definition.Values);
+        using var document = JsonDocument.Parse(package[package.IndexOf('{')..]);
+        var stats = document.RootElement.GetProperty("stats").EnumerateArray().ToList();
+        Assert.Contains(stats, stat => stat.GetProperty("code").GetString() ==
+            RewardStatCodes.ForChecklistItem(item.Id) &&
+            stat.GetProperty("checklist").GetString() == ShiftChecklistSections.Start &&
+            stat.GetProperty("item_text").GetString() == item.Text);
+        var today = document.RootElement.GetProperty("last_30_days")[29]
+            .GetProperty("stat_counts");
+        Assert.Equal(1, today.GetProperty(RewardStatCodes.ForChecklistItem(item.Id)).GetInt32());
+        Assert.Equal(3, today.GetProperty(RewardStatCodes.ForChecklistNumber(item.Id)).GetInt32());
+        await test.Clients.SetShiftChecklistNumberAsync(item.Id, TestDatabase.Username,
+            DateTime.Today, null);
+        Assert.Equal(0, await connection.ExecuteScalarAsync<int>(
+            "SELECT COUNT(*) FROM stat_occurrences WHERE Username = ? AND StatCode = ? AND LocalDate = ?",
+            TestDatabase.Username, RewardStatCodes.ForChecklistItem(item.Id), Code(DateTime.Today)));
+    }
+
+    [Fact]
+    public async Task CommandsAcceptItemStatAndDeletionDisablesRule()
+    {
+        await using var test = new TestDatabase();
+        var item = await AddItemAsync(test);
+        var commands = new SetupCommandsService(test.Clients, test.Points, TestDatabase.Username);
+        string text = "[{\"action\":\"add_reward_rule\",\"type\":\"per_unit\",\"trigger\":\"live\",\"stat\":\"" +
+            RewardStatCodes.ForChecklistItem(item.Id) + "\",\"points_per_unit\":5}]";
+        var preview = await commands.PreviewAsync(text);
+        Assert.True(preview.IsValid, string.Join("; ", preview.Errors));
+        await commands.ApplyAsync(preview, text);
+        var added = Assert.Single(await test.Points.GetRulesUsingChecklistItemAsync(
+            test.Clients, TestDatabase.Username, item.Id));
+        Assert.True(added.IsEnabled);
+        string editText = "[{\"action\":\"edit_reward_rule\",\"rule\":" + added.Id +
+            ",\"stat\":\"" + RewardStatCodes.ForChecklistItem(item.Id) +
+            "\",\"points_per_unit\":6}]";
+        var editPreview = await commands.PreviewAsync(editText);
+        Assert.True(editPreview.IsValid, string.Join("; ", editPreview.Errors));
+        await commands.ApplyAsync(editPreview, editText);
+        await test.Clients.SetShiftChecklistItemCheckedAsync(item.Id,
+            TestDatabase.Username, DateTime.Today, true);
+        var connection = await test.Clients.GetConnectionAsync();
+        int oldEventCount = await connection.ExecuteScalarAsync<int>(
+            "SELECT COUNT(*) FROM point_events WHERE Username = ? AND StatCode = ?",
+            TestDatabase.Username, RewardStatCodes.ForChecklistItem(item.Id));
+        Assert.True(oldEventCount > 0);
+        await test.Clients.DeleteShiftChecklistItemAsync(item.Id, TestDatabase.Username);
+        Assert.False(Assert.Single(await test.Points.GetRulesUsingChecklistItemAsync(
+            test.Clients, TestDatabase.Username, item.Id)).IsEnabled);
+        Assert.Equal(oldEventCount, await connection.ExecuteScalarAsync<int>(
+            "SELECT COUNT(*) FROM point_events WHERE Username = ? AND StatCode = ?",
+            TestDatabase.Username, RewardStatCodes.ForChecklistItem(item.Id)));
+    }
+
+    [Fact]
+    public async Task PastDayCanBeRescoredFromItemOccurrence()
+    {
+        await using var test = new TestDatabase();
+        var defaultRule = Assert.Single(await test.Points.GetRulesAsync(
+            test.Clients, TestDatabase.Username));
+        defaultRule.IsEnabled = false;
+        await test.Points.UpdateRuleAsync(test.Clients, TestDatabase.Username, defaultRule);
+        var item = await AddItemAsync(test);
+        await test.Points.SetChecklistItemPointsAsync(test.Clients, TestDatabase.Username, item.Id, 8);
+        DateTime pastDay = DateTime.Today.AddDays(-1);
+        await test.Clients.SetShiftChecklistItemCheckedAsync(item.Id, TestDatabase.Username,
+            pastDay, true);
+        var sets = await new RewardRuleSetService(test.Clients, TestDatabase.Username).GetSetsAsync();
+        var comparison = await new RewardRuleSetService(test.Clients, TestDatabase.Username)
+            .CompareAsync(sets.Last().Id, RuleSetPeriods.Last30Days, DateTime.Today);
+        var day = Assert.Single(comparison.Days.Where(value => value.Date == pastDay));
+        Assert.Equal(8, day.RescoredPoints);
+        Assert.Equal(8, day.ActualPoints);
+    }
+}

@@ -566,6 +566,8 @@ public sealed class PointsPage : LocalizedContentPage
             return AppStrings.RuleSetUnavailableSaleType;
         if (RewardStatCodes.TryGetChecklistNumberId(code, out _))
             return AppStrings.RuleSetUnavailableChecklistNumber;
+        if (RewardStatCodes.TryGetChecklistItemId(code, out _))
+            return AppStrings.RuleSetUnavailableChecklistItem;
         return RewardStatCodes.Available.Contains(code)
             ? AppStrings.RewardStatName(code) : AppStrings.RuleSetUnavailableStat;
     }
@@ -753,6 +755,7 @@ public sealed class PointsPage : LocalizedContentPage
     }
 
     private string StatName(string code) =>
+        RewardStatCodes.TryGetChecklistItemId(code, out _) ||
         RewardStatCodes.TryGetChecklistNumberId(code, out _) ||
         RewardStatCodes.TryGetSaleTypeId(code, out _)
             ? _statOptions.FirstOrDefault(option => option.Code == code)?.Name ?? code

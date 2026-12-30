@@ -189,6 +189,7 @@ public class ShiftChecklistSectionPage : LocalizedContentPage
     private readonly VerticalStackLayout _rewards;
     private IReadOnlyList<ChecklistRulePreview> _rewardPreview = [];
     private IReadOnlyList<RewardStatOption> _statOptions = [];
+    private IReadOnlyList<RewardRule> _rules = [];
     private Dictionary<int, int> _numberValues = new();
     private readonly HashSet<int> _savingNumberItemIds = [];
     private readonly Entry _addEntry;
@@ -297,6 +298,7 @@ public class ShiftChecklistSectionPage : LocalizedContentPage
         _rewardPreview = await _points.GetChecklistPreviewAsync(
             _clientDb, _username, _section);
         _statOptions = await _points.GetStatOptionsAsync(_clientDb, _username);
+        _rules = await _points.GetRulesAsync(_clientDb, _username);
         RenderRewards();
         RenderList();
     }
@@ -350,6 +352,27 @@ public class ShiftChecklistSectionPage : LocalizedContentPage
             VerticalTextAlignment = TextAlignment.Center,
             LineBreakMode = LineBreakMode.WordWrap
         };
+        string itemCode = RewardStatCodes.ForChecklistItem(item.Id);
+        var itemRules = _rules.Where(rule => rule.StatCode == itemCode ||
+            rule.DenominatorStatCode == itemCode).ToList();
+        var pointsBadge = new Label
+        {
+            Style = (Style)Application.Current!.Resources["ChecklistItemPointsBadgeStyle"],
+            Text = itemRules.Count > 1 ? AppStrings.ChecklistItemSeveralRules :
+                itemRules.SingleOrDefault() is { IsEnabled: true,
+                    RuleType: RewardRuleTypes.PerUnit, TriggerCode: RewardTriggerCodes.Live } pointRule
+                    ? AppStrings.ChecklistItemPointsBadge(pointRule.PointsPerUnit) : "",
+            IsVisible = itemRules.Count > 1 || itemRules.SingleOrDefault() is
+                { IsEnabled: true, RuleType: RewardRuleTypes.PerUnit,
+                    TriggerCode: RewardTriggerCodes.Live },
+            Margin = new Thickness(4, 0)
+        };
+        var titleRow = new FlexLayout
+        {
+            Direction = FlexDirection.Row, Wrap = FlexWrap.Wrap,
+            AlignItems = FlexAlignItems.Center,
+            Children = { textLabel, pointsBadge }
+        };
 
         var upButton = CreateItemButton(AppStrings.MoveUp);
         upButton.Clicked += async (_, _) =>
@@ -390,11 +413,11 @@ public class ShiftChecklistSectionPage : LocalizedContentPage
             row.ColumnDefinitions[0].Width = GridLength.Auto;
             row.ColumnDefinitions[1].Width = GridLength.Star;
             row.Add(checkBox, 0, 0);
-            row.Add(textLabel, 1, 0);
+            row.Add(titleRow, 1, 0);
         }
         else
         {
-            row.Add(textLabel, 0, 0);
+            row.Add(titleRow, 0, 0);
             var numberEntry = AppLayout.KeepLeftToRight(new Entry
             {
                 WidthRequest = 108,
@@ -428,19 +451,20 @@ public class ShiftChecklistSectionPage : LocalizedContentPage
 
     private async Task EditItemAsync(ShiftChecklistItem item)
     {
-        string? updatedText = await DisplayPromptAsync(
-            AppStrings.EditChecklistItem,
-            AppStrings.ChecklistItemText,
-            AppStrings.Save,
-            AppStrings.Cancel,
-            initialValue: item.Text);
-        if (updatedText == null) return;
-        string? type = await ChooseItemTypeAsync();
-        if (type == null) return;
-        if (item.ItemType == ShiftChecklistItemTypes.Number && type != item.ItemType &&
-            !await ConfirmAffectedRulesAsync(item, AppStrings.Save)) return;
-        await _clientDb.UpdateShiftChecklistItemAsync(item.Id, _username, updatedText, type);
-        await LoadAsync();
+        var rules = await _points.GetRulesUsingChecklistItemAsync(_clientDb, _username, item.Id);
+        var editor = new ChecklistItemEditorPage(item, rules,
+            async (text, type, points) =>
+            {
+                if (item.ItemType == ShiftChecklistItemTypes.Number && type != item.ItemType &&
+                    !await ConfirmAffectedRulesAsync(item, AppStrings.Save)) return false;
+                await _clientDb.UpdateShiftChecklistItemAsync(item.Id, _username, text, type);
+                if (rules.Count <= 1)
+                    await _points.SetChecklistItemPointsAsync(_clientDb, _username, item.Id, points);
+                return true;
+            },
+            () => DiagnosticNavigation.PushAsync(Navigation,
+                new PointsPage(_clientDb, _points, _username)));
+        await DiagnosticNavigation.PushAsync(Navigation, editor);
     }
 
     private async Task<string?> ChooseItemTypeAsync()
@@ -563,6 +587,7 @@ public class ShiftChecklistSectionPage : LocalizedContentPage
     }
 
     private string StatName(string code) =>
+        RewardStatCodes.TryGetChecklistItemId(code, out _) ||
         RewardStatCodes.TryGetChecklistNumberId(code, out _)
             ? _statOptions.FirstOrDefault(option => option.Code == code)?.Name ?? code
             : AppStrings.RewardStatName(code);

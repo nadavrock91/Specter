@@ -30,11 +30,16 @@ public sealed class PointsDiscussionService(ClientDatabaseService database, Poin
             .Where(x => string.CompareOrdinal(x.LocalDate, start) >= 0).ToList();
         var occurrences = (await connection.Table<StatOccurrence>().Where(x => x.Username == username).ToListAsync())
             .Where(x => string.CompareOrdinal(x.LocalDate, start) >= 0).ToList();
+        var numbers = (await connection.Table<ShiftChecklistNumber>()
+            .Where(x => x.Username == username).ToListAsync())
+            .Where(x => string.CompareOrdinal(x.LocalDate, start) >= 0).ToList();
         var days = Enumerable.Range(0, 30).Select(offset =>
         {
             string date = today.AddDays(offset - 29).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
             var dailyEvents = events.Where(x => x.LocalDate == date).ToList();
             var dailyStats = occurrences.Where(x => x.LocalDate == date).ToList();
+            var dailyNumbers = numbers.Where(x => x.LocalDate == date)
+                .ToDictionary(x => x.ChecklistItemId, x => x.Value);
             return new
             {
                 date,
@@ -42,7 +47,9 @@ public sealed class PointsDiscussionService(ClientDatabaseService database, Poin
                 points_by_rule = dailyEvents.GroupBy(x => x.RuleId?.ToString(CultureInfo.InvariantCulture) ?? "unassigned")
                     .ToDictionary(x => x.Key, x => x.Sum(y => y.Points)),
                 stat_counts = stats.ToDictionary(x => x.Code,
-                    x => dailyStats.Count(y => y.StatCode == x.Code))
+                    x => RewardStatCodes.TryGetChecklistNumberId(x.Code, out int itemId)
+                        ? dailyNumbers.GetValueOrDefault(itemId)
+                        : dailyStats.Count(y => y.StatCode == x.Code))
             };
         }).ToArray();
         var commands = SetupCommandsService.RewardRuleActions;
@@ -57,6 +64,7 @@ public sealed class PointsDiscussionService(ClientDatabaseService database, Poin
                 x.TargetPercentage, x.GoalPoints, enabled = x.IsEnabled, purpose = x.Purpose
             }),
             stats = stats.Select(x => new { code = x.Code, name = statName(x),
+                checklist = x.ChecklistSection, item_text = x.ChecklistSection.Length == 0 ? "" : x.UserLabel,
                 meaning = statMeaning(x) }),
             alignment,
             last_30_days = days,

@@ -11,6 +11,7 @@ public static class PointActionCodes
 
 public static class RewardStatCodes
 {
+    public const string ChecklistItemPrefix = "checklist_item:";
     public const string ChecklistNumberPrefix = "checklist_number:";
     public const string SaleTypePrefix = "sale_type:";
     public const string SaleConnectedTypePrefix = "sale_connected_type:";
@@ -28,6 +29,15 @@ public static class RewardStatCodes
     }
     public static string ForChecklistNumber(int itemId) => ChecklistNumberPrefix +
         itemId.ToString(CultureInfo.InvariantCulture);
+    public static string ForChecklistItem(int itemId) => ChecklistItemPrefix +
+        itemId.ToString(CultureInfo.InvariantCulture);
+    public static bool TryGetChecklistItemId(string code, out int itemId)
+    {
+        itemId = 0;
+        return code.StartsWith(ChecklistItemPrefix, StringComparison.Ordinal) &&
+            int.TryParse(code[ChecklistItemPrefix.Length..], NumberStyles.None,
+                CultureInfo.InvariantCulture, out itemId) && itemId > 0;
+    }
     public static bool TryGetChecklistNumberId(string code, out int itemId)
     {
         itemId = 0;
@@ -104,15 +114,20 @@ public sealed record TodayRuleProgress(RewardRule Rule, int Units,
     int DenominatorCount, string RatioPercent, string GoalProgressPercent,
     int CalculatedPoints, int AwardedPoints);
 
-public sealed record RewardStatOption(string Code, string UserLabel, bool IsSelectable)
+public sealed record RewardStatOption(string Code, string UserLabel, bool IsSelectable,
+    string ChecklistSection = "")
 {
-    public string Name => RewardStatCodes.TryGetChecklistNumberId(Code, out _)
+    public string Name => RewardStatCodes.TryGetChecklistItemId(Code, out _)
+        ? AppStrings.ChecklistItemStatName(UserLabel, ChecklistSection)
+        : RewardStatCodes.TryGetChecklistNumberId(Code, out _)
         ? UserLabel
         : RewardStatCodes.TryGetSaleTypeId(Code, out _)
             ? AppStrings.RewardSaleTypeStatName(UserLabel,
                 Code.StartsWith(RewardStatCodes.SaleConnectedTypePrefix, StringComparison.Ordinal))
             : AppStrings.RewardStatName(Code);
-    public string PickerName => RewardStatCodes.TryGetChecklistNumberId(Code, out int itemId)
+    public string PickerName => RewardStatCodes.TryGetChecklistItemId(Code, out int checklistItemId)
+        ? AppStrings.ChecklistItemStatPickerName(UserLabel, ChecklistSection, checklistItemId)
+        : RewardStatCodes.TryGetChecklistNumberId(Code, out int itemId)
         ? AppStrings.ChecklistNumberStatName(UserLabel, itemId)
         : Name;
 }
@@ -648,6 +663,9 @@ public sealed class PointsService
         return RewardStatCodes.Available
             .Select(code => new RewardStatOption(code, "", true))
             .Concat(items.OrderBy(item => item.Id).Select(item =>
+                new RewardStatOption(RewardStatCodes.ForChecklistItem(item.Id), item.Text,
+                    !item.IsDeleted, item.Section)))
+            .Concat(items.OrderBy(item => item.Id).Select(item =>
                 new RewardStatOption(RewardStatCodes.ForChecklistNumber(item.Id),
                     item.Text,
                     !item.IsDeleted && item.ItemType == ShiftChecklistItemTypes.Number)))
@@ -940,6 +958,108 @@ public sealed class PointsService
             ReconcileChecklistAwards(database, username, completion.Section, date, true);
     }
 
+    internal void ReconcileChecklistItemStat(SQLiteConnection database, string username,
+        int itemId, string date, bool isChecked)
+    {
+        string code = RewardStatCodes.ForChecklistItem(itemId);
+        database.Execute("DELETE FROM stat_occurrences WHERE Username = ? AND StatCode = ? AND LocalDate = ?",
+            username, code, date);
+        if (isChecked)
+            database.Insert(new StatOccurrence
+            {
+                Username = username, StatCode = code, LocalDate = date,
+                OccurredAt = DateTime.UtcNow, SourceKind = code, SourceId = itemId
+            });
+        RefreshChecklistItemAwards(database, username, itemId, date);
+    }
+
+    private void RefreshChecklistItemAwards(SQLiteConnection database, string username,
+        int itemId, string date)
+    {
+        string code = RewardStatCodes.ForChecklistItem(itemId);
+        database.Execute("DELETE FROM point_events WHERE Username = ? AND StatCode = ? AND LocalDate = ? AND TriggerCode = ?",
+            username, code, date, RewardTriggerCodes.Live);
+        int units = GetDailyStatCount(database, username, code, date);
+        var rules = EnsureRewardRules(database, username);
+        if (units > 0)
+            foreach (var rule in rules.Where(rule => !rule.IsDeleted && rule.IsEnabled &&
+                rule.TriggerCode == RewardTriggerCodes.Live &&
+                rule.RuleType == RewardRuleTypes.PerUnit && rule.StatCode == code))
+                database.Insert(new PointEvent
+                {
+                    Username = username, RuleId = rule.Id, ActionCode = code, StatCode = code,
+                    LocalDate = date, OccurredAt = DateTime.UtcNow, Units = units,
+                    PointsPerUnit = rule.PointsPerUnit,
+                    Points = checked(units * rule.PointsPerUnit),
+                    TriggerCode = RewardTriggerCodes.Live
+                });
+        foreach (var rule in rules.Where(rule => !rule.IsDeleted && rule.IsEnabled &&
+            rule.TriggerCode == RewardTriggerCodes.Live &&
+            rule.RuleType != RewardRuleTypes.PerUnit &&
+            (rule.StatCode == code || rule.DenominatorStatCode == code)))
+            ReconcileDailyAward(database, username, rule, date, DateTime.UtcNow);
+        foreach (var completion in database.Table<ShiftChecklistCompletion>().Where(item =>
+            item.Username == username && item.LocalDate == date).ToList())
+            ReconcileChecklistAwards(database, username, completion.Section, date, true);
+    }
+
+    public async Task<IReadOnlyList<RewardRule>> GetRulesUsingChecklistItemAsync(
+        ClientDatabaseService clientDatabase, string username, int itemId)
+    {
+        string code = RewardStatCodes.ForChecklistItem(itemId);
+        return (await GetRulesAsync(clientDatabase, username))
+            .Where(rule => rule.StatCode == code || rule.DenominatorStatCode == code).ToList();
+    }
+
+    public async Task SetChecklistItemPointsAsync(ClientDatabaseService clientDatabase,
+        string username, int itemId, int? points)
+    {
+        var connection = await clientDatabase.GetConnectionAsync();
+        await connection.RunInTransactionAsync(database =>
+        {
+            var item = database.Table<ShiftChecklistItem>().FirstOrDefault(candidate =>
+                candidate.Id == itemId && candidate.Username == username && !candidate.IsDeleted)
+                ?? throw new InvalidOperationException(AppStrings.RewardRuleInvalid);
+            var rules = EnsureRewardRules(database, username);
+            string code = RewardStatCodes.ForChecklistItem(itemId);
+            var rule = rules.FirstOrDefault(candidate => !candidate.IsDeleted &&
+                candidate.StatCode == code && candidate.RuleType == RewardRuleTypes.PerUnit &&
+                candidate.TriggerCode == RewardTriggerCodes.Live);
+            if (rule == null && points.HasValue)
+            {
+                rule = new RewardRule
+                {
+                    Username = username, StatCode = code, RuleType = RewardRuleTypes.PerUnit,
+                    TriggerCode = RewardTriggerCodes.Live, IsEnabled = true,
+                    PointsPerUnit = points.Value,
+                    Purpose = item.Text,
+                    SortOrder = rules.Count == 0 ? 0 : rules.Max(candidate => candidate.SortOrder) + 1
+                };
+                database.Insert(rule);
+            }
+            else if (rule != null)
+            {
+                rule.IsEnabled = points.HasValue;
+                if (points.HasValue) rule.PointsPerUnit = points.Value;
+                rule.Purpose = item.Text;
+                database.Update(rule);
+            }
+            RewardRuleSetService.CaptureChange(database, username);
+            string today = DateTime.Today.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+            RefreshChecklistItemAwards(database, username, itemId, today);
+        });
+        NotifyPointsChanged(username);
+    }
+
+    internal void DisableRulesUsingChecklistItem(SQLiteConnection database,
+        string username, int itemId)
+    {
+        string code = RewardStatCodes.ForChecklistItem(itemId);
+        database.Execute("UPDATE reward_rules SET IsEnabled = 0 WHERE Username = ? AND (StatCode = ? OR DenominatorStatCode = ?)",
+            username, code, code);
+        RewardRuleSetService.CaptureChange(database, username);
+    }
+
     private static int ReconcileDailyAward(SQLiteConnection database, string username,
         RewardRule rule, string date, DateTime utc)
     {
@@ -1061,6 +1181,9 @@ public sealed class PointsService
     private static bool IsValidStat(SQLiteConnection database, string username, string code)
     {
         if (RewardStatCodes.Available.Contains(code)) return true;
+        if (RewardStatCodes.TryGetChecklistItemId(code, out int checklistItemId))
+            return database.Table<ShiftChecklistItem>().Any(item =>
+                item.Id == checklistItemId && item.Username == username && !item.IsDeleted);
         if (RewardStatCodes.TryGetSaleTypeId(code, out int typeId))
             return database.Table<SaleType>().Any(item => item.Id == typeId && item.Username == username);
         return RewardStatCodes.TryGetChecklistNumberId(code, out int itemId) &&

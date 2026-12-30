@@ -1,5 +1,6 @@
 using System;
 using System.Globalization;
+using Specter.Models;
 
 namespace Specter.Services;
 
@@ -91,7 +92,7 @@ public static class AppStrings
             "add_reward_rule" => $"type: per_unit|percent_of_stat|ratio|daily_goal; trigger: live|checklist; " +
                 (Language == AppLanguage.English ? "Fields by type" : "שדות לפי סוג") +
                 ": per_unit(stat,points_per_unit); percent_of_stat(stat,percentage); ratio(numerator,denominator,points_per_percent); daily_goal(stat,target,target_percent,goal_points); checklist(checklist); " +
-                $"stat: {string.Join("|", RewardStatCodes.Available)}|call_attempts|checklist_number:<ID>|sale_type:<ID>|sale_connected_type:<ID>",
+                $"stat: {string.Join("|", RewardStatCodes.Available)}|call_attempts|checklist_item:<ID>|checklist_number:<ID>|sale_type:<ID>|sale_connected_type:<ID>",
             "edit_reward_rule" => $"rule: {reference}; {CommandAllowedValuesFor("add_reward_rule")}",
             "enable_reward_rule" or "disable_reward_rule" => $"rule: {reference}",
             "delete_reward_rule" => $"rule|match: {reference}",
@@ -145,8 +146,9 @@ public static class AppStrings
     public static string RewardDiscussionOtherAction(int index, string action) => Language == AppLanguage.English
         ? $"Command {index}: {action} is not a reward-rule action. Review it before applying."
         : $"פקודה {index}: {action} אינה פעולה של כלל תגמול. יש לבדוק אותה לפני ההחלה.";
-    public static string RewardDiscussionInstruction =>
-        "You are helping me design the points game for my phone sales work. Discuss what each rule encourages or might accidentally encourage, what behavior is missing, and suggest changes. Only use stats listed below. When I ask for final changes, reply with one JSON array of Specter commands using only the reward-rule actions and fields listed below.";
+    public static string RewardDiscussionInstruction => Language == AppLanguage.English
+        ? "You are helping me design the points game for my phone sales work. Discuss what each rule encourages or might accidentally encourage, what behavior is missing, and suggest changes. You may suggest rules on specific checklist items. Only use stats listed below. When I ask for final changes, reply with one JSON array of Specter commands using only the reward-rule actions and fields listed below."
+        : "עזור לי לתכנן את משחק הנקודות לעבודת המכירות הטלפונית שלי. דון במה שכל כלל מעודד, בהשפעות לא רצויות ובמה שחסר, והצע שינויים. אפשר להציע כללים לפריטי רשימת בדיקה מסוימים. השתמש רק בנתונים שלמטה. כשאבקש שינויים סופיים, השב במערך JSON אחד של פקודות Specter, ורק בפעולות ובשדות של כללי ניקוד המפורטים למטה.";
     public static string RewardAlignmentInstruction => Language == AppLanguage.English
         ? "Use the Alignment windows below to suggest weight changes for rules marked review. Correlation is an association, not proof of cause. Give final changes only as reward-rule Commands in the listed JSON format."
         : "השתמש בנתוני ההתאמה שלמטה כדי להציע שינויי משקל לכללים המסומנים review. מתאם מעיד על קשר, לא על סיבתיות. הצג שינויים סופיים רק כפקודות של כללי ניקוד בפורמט ה־JSON המפורט.";
@@ -272,6 +274,8 @@ public static class AppStrings
                 $"A sale of type {userLabel}, on its sale date.",
             _ when RewardStatCodes.TryGetChecklistNumberId(code, out _) =>
                 $"The number entered for checklist item: {userLabel}.",
+            _ when RewardStatCodes.TryGetChecklistItemId(code, out _) =>
+                $"One tick or entered number for checklist item: {userLabel}, on that day.",
             _ => code
         } : code switch
         {
@@ -297,6 +301,8 @@ public static class AppStrings
                 $"מכירה מסוג {userLabel}, בתאריך המכירה.",
             _ when RewardStatCodes.TryGetChecklistNumberId(code, out _) =>
                 $"המספר שהוזן בפריט רשימת הבדיקה: {userLabel}.",
+            _ when RewardStatCodes.TryGetChecklistItemId(code, out _) =>
+                $"סימון אחד או מספר שהוזן בפריט רשימת הבדיקה: {userLabel}, באותו יום.",
             _ => code
         };
     public static string RewardAddRule => Language == AppLanguage.English ? "Add rule" : "הוסף כלל";
@@ -320,6 +326,21 @@ public static class AppStrings
     public static string RewardMaximumPercentage => Language == AppLanguage.English ? "Maximum percentage (optional; blank means no cap)" : "אחוז מרבי (רשות; ריק פירושו ללא תקרה)";
     public static string ChecklistNumberStatName(string label, int id) => Language == AppLanguage.English
         ? $"{label} (number #{id})" : $"{label} (מספר #{AppLayout.FixedText(id)})";
+    public static string ChecklistItemStatName(string label, string section) => Language == AppLanguage.English
+        ? $"{(section == ShiftChecklistSections.Start ? "Start" : "End")}: {label}"
+        : $"{(section == ShiftChecklistSections.Start ? "תחילת משמרת" : "סוף משמרת")}: {label}";
+    public static string ChecklistItemStatPickerName(string label, string section, int id) =>
+        $"{ChecklistItemStatName(label, section)} (#{AppLayout.FixedText(id)})";
+    public static string ChecklistItemPoints => Language == AppLanguage.English ? "Points (optional)" : "נקודות (רשות)";
+    public static string ChecklistItemSeveralRules => Language == AppLanguage.English ? "Several rules" : "כמה כללים";
+    public static string ChecklistItemOpenRules => Language == AppLanguage.English ? "Open points rules" : "פתח כללי ניקוד";
+    public static string ChecklistItemSeveralRulesAction => Language == AppLanguage.English
+        ? "Several rules · Open points rules" : "כמה כללים · פתח כללי ניקוד";
+    public static string ChecklistItemPointsBadge(int points) => $"+{AppLayout.FixedText(points)}";
+    public static string ChecklistItemPointsInvalid => Language == AppLanguage.English
+        ? "Enter a whole number of points or leave it blank." : "יש להזין מספר שלם של נקודות או להשאיר ריק.";
+    public static string RuleSetUnavailableChecklistItem => Language == AppLanguage.English
+        ? "Removed checklist item" : "פריט רשימת בדיקה שהוסר";
     public static string ChecklistChooseItemType => Language == AppLanguage.English ? "Choose item type" : "בחר סוג פריט";
     public static string ChecklistTickItem => Language == AppLanguage.English ? "Tick item" : "פריט סימון";
     public static string ChecklistNumberItem => Language == AppLanguage.English ? "Number item" : "פריט מספרי";

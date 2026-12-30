@@ -1421,6 +1421,8 @@ public class ClientDatabaseService
                 itemType == ShiftChecklistItemTypes.Number)
                 db.Execute("DELETE FROM shift_checklist_checks WHERE ChecklistItemId = ? AND Username = ? AND LocalDate = ?",
                     itemId, username, dateCode);
+            if (item.ItemType != itemType)
+                _points.ReconcileChecklistItemStat(db, username, itemId, dateCode, false);
             item.Text = text;
             item.ItemType = itemType;
             db.Update(item);
@@ -1495,6 +1497,7 @@ public class ClientDatabaseService
         {
             if (item.ItemType == ShiftChecklistItemTypes.Number)
                 _points.DisableRulesUsingNumberItem(db, username, itemId);
+            _points.DisableRulesUsingChecklistItem(db, username, itemId);
             db.Execute("UPDATE shift_checklist_items SET IsDeleted = 1 WHERE Id = ? AND Username = ?",
                 itemId, username);
             UpdateShiftChecklistCompletion(db, username, item.Section, dateCode, true);
@@ -1567,6 +1570,7 @@ public class ClientDatabaseService
                     LocalDate = dateCode
                 });
             }
+            _points.ReconcileChecklistItemStat(db, username, itemId, dateCode, isChecked);
             UpdateShiftChecklistCompletion(db, username, item.Section, dateCode, true);
         });
         _points.NotifyPointsChanged(username);
@@ -1603,6 +1607,7 @@ public class ClientDatabaseService
             }
             else if (existing != null)
                 db.Delete(existing);
+            _points.ReconcileChecklistItemStat(db, username, itemId, dateCode, value.HasValue);
             UpdateShiftChecklistCompletion(db, username, item.Section, dateCode, true);
             _points.ReconcileNumberStat(db, username, itemId, dateCode);
         });

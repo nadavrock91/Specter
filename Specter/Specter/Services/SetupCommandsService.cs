@@ -181,6 +181,9 @@ public sealed class SetupCommandsService
             builder.AppendLine("```json").AppendLine("[" + action.Example + "]").AppendLine("```").AppendLine();
         }
         builder.AppendLine(AppStrings.CommandStatCodes + ": " + string.Join(", ", RewardStatCodes.Available.Concat(
+            state.Items.Select(x => RewardStatCodes.ForChecklistItem(x.Id))).Concat(
+            state.Items.Where(x => x.ItemType == ShiftChecklistItemTypes.Number)
+                .Select(x => RewardStatCodes.ForChecklistNumber(x.Id))).Concat(
             state.SaleTypes.SelectMany(x => new[] { RewardStatCodes.ForSaleType(x.Id),
                 RewardStatCodes.ForConnectedSaleType(x.Id) }))));
         builder.AppendLine(AppStrings.CommandChecklistCodes + ": start_of_shift, end_of_shift");
@@ -188,7 +191,7 @@ public sealed class SetupCommandsService
         builder.AppendLine().AppendLine("# " + AppStrings.CommandCurrentSetup);
         builder.AppendLine("## " + AppStrings.CommandChecklistItems);
         foreach (var item in state.Items.OrderBy(i => i.Section).ThenBy(i => i.SortOrder))
-            builder.AppendLine($"- {item.Id}: {item.Section}, {item.ItemType}, {item.Text}" +
+            builder.AppendLine($"- {item.Id}: {item.Section}, {item.ItemType}, {item.Text} [{RewardStatCodes.ForChecklistItem(item.Id)}]" +
                 (item.ItemType == ShiftChecklistItemTypes.Number
                     ? $" [{RewardStatCodes.ForChecklistNumber(item.Id)}]" : ""));
         builder.AppendLine("## " + AppStrings.RewardRules);
@@ -405,6 +408,7 @@ public sealed class SetupCommandsService
                 if (code == "delete_checklist_item")
                 {
                     if (item.ItemType == ShiftChecklistItemTypes.Number) DisableNumberRules(state, db, item, changes);
+                    DisableChecklistItemRules(state, db, item, changes);
                     item.IsDeleted = true; state.Items.Remove(item); deletions.Add(AppStrings.CommandDeleted(item.Text));
                 }
                 else changes.Add(code switch
@@ -806,6 +810,18 @@ public sealed class SetupCommandsService
         }
     }
 
+    private void DisableChecklistItemRules(State state, SQLiteConnection? db,
+        ShiftChecklistItem item, List<string> changes)
+    {
+        string code = RewardStatCodes.ForChecklistItem(item.Id);
+        foreach (var rule in state.Rules.Where(x => x.IsEnabled &&
+            (x.StatCode == code || x.DenominatorStatCode == code)))
+        {
+            rule.IsEnabled = false; db?.Update(rule);
+            changes.Add(AppStrings.CommandRuleDisabled(RuleName(rule, state)));
+        }
+    }
+
     private static ToolbarItemSetting ResolveDestination(State state, JsonElement reference)
     {
         if (reference.ValueKind == JsonValueKind.String &&
@@ -932,12 +948,16 @@ public sealed class SetupCommandsService
     private static void ValidateRule(State state, RewardRule rule)
     {
         bool statValid = RewardStatCodes.Available.Contains(rule.StatCode) ||
+            (RewardStatCodes.TryGetChecklistItemId(rule.StatCode, out int checklistItemId) &&
+                state.Items.Any(x => x.Id == checklistItemId)) ||
             (RewardStatCodes.TryGetSaleTypeId(rule.StatCode, out int saleTypeId) &&
                 state.SaleTypes.Any(x => x.Id == saleTypeId)) ||
             (RewardStatCodes.TryGetChecklistNumberId(rule.StatCode, out int numberId) &&
                 state.Items.Any(x => x.Id == numberId && x.ItemType == ShiftChecklistItemTypes.Number));
         bool denominatorValid = rule.RuleType != RewardRuleTypes.Ratio ||
             RewardStatCodes.Available.Contains(rule.DenominatorStatCode) ||
+            (RewardStatCodes.TryGetChecklistItemId(rule.DenominatorStatCode, out int denominatorItemId) &&
+                state.Items.Any(x => x.Id == denominatorItemId)) ||
             (RewardStatCodes.TryGetSaleTypeId(rule.DenominatorStatCode, out int denominatorTypeId) &&
                 state.SaleTypes.Any(x => x.Id == denominatorTypeId)) ||
             (RewardStatCodes.TryGetChecklistNumberId(rule.DenominatorStatCode, out int denominatorId) &&
@@ -977,6 +997,9 @@ public sealed class SetupCommandsService
     {
         string name(string code) => RewardStatCodes.TryGetChecklistNumberId(code, out int id)
             ? state.Items.FirstOrDefault(x => x.Id == id)?.Text ?? code
+            : RewardStatCodes.TryGetChecklistItemId(code, out int checklistItemId)
+                ? state.Items.FirstOrDefault(x => x.Id == checklistItemId) is { } item
+                    ? AppStrings.ChecklistItemStatName(item.Text, item.Section) : code
             : RewardStatCodes.TryGetSaleTypeId(code, out int saleTypeId)
                 ? AppStrings.RewardSaleTypeStatName(state.SaleTypes.FirstOrDefault(x => x.Id == saleTypeId)?.Name ?? code,
                     code.StartsWith(RewardStatCodes.SaleConnectedTypePrefix, StringComparison.Ordinal))
