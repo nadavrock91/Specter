@@ -11,4 +11,5 @@ public sealed class LeadSetupSettings
     public int ExpiryDays { get; set; } = 30;
     public bool AutoArchiveNewLeads { get; set; }
     public int AutoArchiveDefaultDays { get; set; } = 30;
+    public bool AskPointsWhenCreatingChecklistItems { get; set; } = true;
 }

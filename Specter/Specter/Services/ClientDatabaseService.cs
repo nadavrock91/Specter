@@ -309,6 +309,11 @@ public class ClientDatabaseService
                 conn.CreateTable<ToolbarItemSetting>();
                 conn.CreateTable<HomeQuickAccessSetting>();
                 conn.Execute("CREATE UNIQUE INDEX IF NOT EXISTS IX_home_quick_access_user_code ON home_quick_access_settings (Username, ButtonCode)");
+                var leadSettingsColumns = conn.GetTableInfo("lead_setup_settings");
+                if (leadSettingsColumns.Count > 0 &&
+                    !leadSettingsColumns.Any(column => column.Name ==
+                        nameof(LeadSetupSettings.AskPointsWhenCreatingChecklistItems)))
+                    conn.Execute("ALTER TABLE lead_setup_settings ADD COLUMN AskPointsWhenCreatingChecklistItems INTEGER NOT NULL DEFAULT 1");
                 conn.CreateTable<LeadSetupSettings>();
                 conn.Execute("CREATE UNIQUE INDEX IF NOT EXISTS IX_toolbar_items_user_code ON toolbar_items (Username, DestinationCode)");
                 conn.Execute("CREATE UNIQUE INDEX IF NOT EXISTS IX_scoring_versions_active_user ON scoring_versions (Username) WHERE IsActive = 1");
@@ -1376,7 +1381,7 @@ public class ClientDatabaseService
             .ToListAsync();
     }
 
-    public async Task AddShiftChecklistItemAsync(
+    public async Task<int> AddShiftChecklistItemAsync(
         string username,
         string section,
         string text,
@@ -1385,18 +1390,22 @@ public class ClientDatabaseService
         var conn = await GetConnectionAsync();
         string dateCode = DateTime.Today.ToString(
             "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
+        int createdId = 0;
         await conn.RunInTransactionAsync(db =>
         {
             var sectionItems = db.Table<ShiftChecklistItem>()
                 .Where(item => item.Username == username && item.Section == section && !item.IsDeleted).ToList();
-            db.Insert(new ShiftChecklistItem
+            var created = new ShiftChecklistItem
             {
                 Username = username, Section = section, Text = text, ItemType = itemType,
                 SortOrder = sectionItems.Count == 0 ? 0 : sectionItems.Max(item => item.SortOrder) + 1
-            });
+            };
+            db.Insert(created);
+            createdId = created.Id;
             UpdateShiftChecklistCompletion(db, username, section, dateCode, true);
         });
         _points.NotifyPointsChanged(username);
+        return createdId;
     }
 
     public async Task UpdateShiftChecklistItemAsync(

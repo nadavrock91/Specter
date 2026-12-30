@@ -22,6 +22,9 @@ public sealed record SetupCommandDefinition(string Code, string[] Required,
 
 public sealed class SetupCommandsService
 {
+    public const string SetChecklistPointsPromptActionCode = AppStrings.SetChecklistPointsPromptActionCode;
+    public const string ChecklistPointsPromptSettingCode =
+        "ask_points_when_creating_checklist_items";
     private readonly ClientDatabaseService _database;
     private readonly PointsService _points;
     private readonly string _username;
@@ -75,7 +78,8 @@ public sealed class SetupCommandsService
         new("edit_sales_game_point", ["point"], ["text", "category"], "{\"action\":\"edit_sales_game_point\",\"point\":1,\"text\":\"I follow up every morning\"}"),
         new("set_sales_game_priority", ["point", "priority"], [], "{\"action\":\"set_sales_game_priority\",\"point\":1,\"priority\":5}"),
         new("archive_sales_game_point", ["point"], [], "{\"action\":\"archive_sales_game_point\",\"point\":1}"),
-        new("set_setting", ["name", "value"], [], "{\"action\":\"set_setting\",\"name\":\"auto_archive_default_days\",\"value\":30}")
+        new("set_setting", ["name", "value"], [], "{\"action\":\"set_setting\",\"name\":\"auto_archive_default_days\",\"value\":30}"),
+        new(SetChecklistPointsPromptActionCode, ["enabled"], [], "{\"action\":\"set_checklist_points_prompt\",\"enabled\":false}")
     ];
 
     public static IReadOnlyList<SetupCommandDefinition> RewardRuleActions =>
@@ -231,6 +235,7 @@ public sealed class SetupCommandsService
         builder.AppendLine($"- expiry_days: {settings.ExpiryDays}");
         builder.AppendLine($"- auto_archive_new_leads: {settings.AutoArchiveNewLeads.ToString().ToLowerInvariant()}");
         builder.AppendLine($"- auto_archive_default_days: {settings.AutoArchiveDefaultDays}");
+        builder.AppendLine($"- {ChecklistPointsPromptSettingCode}: {settings.AskPointsWhenCreatingChecklistItems.ToString().ToLowerInvariant()}");
         builder.AppendLine(AppStrings.CommandUnavailableDeviceSettings);
         return builder.ToString();
     }
@@ -772,6 +777,16 @@ public sealed class SetupCommandsService
                         _ => AppStrings.CommandAdded(item.Name)
                     });
                 }
+                break;
+            }
+            case SetChecklistPointsPromptActionCode:
+            {
+                state.Settings.AskPointsWhenCreatingChecklistItems =
+                    Boolean(Required(element, "enabled"));
+                if (db != null) db.InsertOrReplace(state.Settings);
+                changes.Add(AppStrings.CommandSettingValue(
+                    ChecklistPointsPromptSettingCode,
+                    state.Settings.AskPointsWhenCreatingChecklistItems.ToString().ToLowerInvariant()));
                 break;
             }
             case "set_setting":

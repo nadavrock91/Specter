@@ -19,6 +19,8 @@ public class SettingsPage : LocalizedContentPage
     private readonly Entry _autoArchiveDaysEntry;
     private readonly Label _autoArchiveNewLeadsLabel;
     private readonly Switch _autoArchiveNewLeadsSwitch;
+    private readonly Label _askChecklistPointsLabel;
+    private readonly Switch _askChecklistPointsSwitch;
     private readonly Button _applyAutoArchiveButton;
     private readonly Label _stylePresetsHeading;
     private readonly Button _addStylePresetButton;
@@ -225,6 +227,29 @@ public class SettingsPage : LocalizedContentPage
             }
         };
 
+        _askChecklistPointsLabel = new Label
+        {
+            Style = (Style)Application.Current!.Resources["PointBreakdownNameStyle"],
+            VerticalTextAlignment = TextAlignment.Center
+        };
+        _askChecklistPointsSwitch = new Switch
+        {
+            IsToggled = LeadSetupSettingsService.Current.AskPointsWhenCreatingChecklistItems,
+            VerticalOptions = LayoutOptions.Center
+        };
+        _askChecklistPointsSwitch.Toggled += async (_, e) =>
+        {
+            if (!_isRefreshingLeadSettings)
+                await LeadSetupSettingsService.SaveFieldAsync(
+                    nameof(LeadSetupSettings.AskPointsWhenCreatingChecklistItems), e.Value);
+        };
+        var checklistPointsSection = new Frame
+        {
+            Style = (Style)Application.Current.Resources["PointBreakdownPanelStyle"],
+            Content = CreateAutoArchiveSettingRow(
+                _askChecklistPointsLabel, _askChecklistPointsSwitch)
+        };
+
         _stylePresetsHeading = new Label
         {
             FontSize = 22,
@@ -368,6 +393,7 @@ public class SettingsPage : LocalizedContentPage
                     _syncButton,
                     calendarExpirySection,
                     autoArchiveSection,
+                    checklistPointsSection,
                     _toolbarHeading,
                     _buttonsDescription,
                     buttonPlaceTabs,
@@ -433,6 +459,7 @@ public class SettingsPage : LocalizedContentPage
         _calendarExpiryLabel.Text = AppStrings.ExpireOverdueCalendarLeads;
         _autoArchiveDaysLabel.Text = AppStrings.AutoArchiveDefaultDays;
         _autoArchiveNewLeadsLabel.Text = AppStrings.AutoArchiveNewLeads;
+        _askChecklistPointsLabel.Text = AppStrings.AskChecklistItemPointsSetting;
         _applyAutoArchiveButton.Text = AppStrings.ApplyAutoArchiveToAllActive;
         _stylePresetsHeading.Text = AppStrings.StylePresetsHeading;
         _addStylePresetButton.Text = AppStrings.AddStylePreset;
@@ -920,6 +947,8 @@ public class SettingsPage : LocalizedContentPage
             _calendarExpiryDaysEntry.Text = expiry.Days.ToString();
             _calendarExpiryDaysEntry.IsEnabled = expiry.ExpireOverdueLeads;
             _autoArchiveNewLeadsSwitch.IsToggled = archive.EnabledForNewLeads;
+            _askChecklistPointsSwitch.IsToggled =
+                LeadSetupSettingsService.Current.AskPointsWhenCreatingChecklistItems;
             _autoArchiveDaysEntry.Text = archive.DefaultDays.ToString();
             UpdateCalendarExpiryStatus();
         }

@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text.Json;
 using Specter.Models;
 using Specter.Services;
+using Specter.Views;
 
 namespace Specter.Tests;
 
@@ -149,5 +150,101 @@ public sealed class ChecklistItemPointsTests
         var day = Assert.Single(comparison.Days.Where(value => value.Date == pastDay));
         Assert.Equal(8, day.RescoredPoints);
         Assert.Equal(8, day.ActualPoints);
+    }
+
+    [Theory]
+    [InlineData(ShiftChecklistSections.Start, ShiftChecklistItemTypes.Tick)]
+    [InlineData(ShiftChecklistSections.End, ShiftChecklistItemTypes.Number)]
+    public async Task CreatingWithPointsUsesTheExistingEnabledItemRulePath(
+        string section, string itemType)
+    {
+        await using var test = new TestDatabase();
+        var creation = new ChecklistItemCreationService(test.Clients, test.Points);
+        Assert.True(await creation.OffersPointsAsync(TestDatabase.Username));
+        int id = await creation.CreateAsync(TestDatabase.Username, section,
+            "Review calls", itemType, 9, false);
+        var rule = Assert.Single(await test.Points.GetRulesUsingChecklistItemAsync(
+            test.Clients, TestDatabase.Username, id));
+        Assert.True(rule.IsEnabled);
+        Assert.Equal(RewardRuleTypes.PerUnit, rule.RuleType);
+        Assert.Equal(RewardTriggerCodes.Live, rule.TriggerCode);
+        Assert.Equal(9, rule.PointsPerUnit);
+    }
+
+    [Fact]
+    public async Task CreatingWithoutPointsCreatesNoItemRule()
+    {
+        await using var test = new TestDatabase();
+        var creation = new ChecklistItemCreationService(test.Clients, test.Points);
+        int id = await creation.CreateAsync(TestDatabase.Username,
+            ShiftChecklistSections.Start, "Review calls", ShiftChecklistItemTypes.Tick,
+            null, false);
+        Assert.Empty(await test.Points.GetRulesUsingChecklistItemAsync(
+            test.Clients, TestDatabase.Username, id));
+    }
+
+    [Fact]
+    public async Task OptOutHidesPointsAndIgnoresPointsOnLaterCreations()
+    {
+        await using var test = new TestDatabase();
+        var creation = new ChecklistItemCreationService(test.Clients, test.Points);
+        int first = await creation.CreateAsync(TestDatabase.Username,
+            ShiftChecklistSections.Start, "First", ShiftChecklistItemTypes.Tick, 5, true);
+        Assert.Single(await test.Points.GetRulesUsingChecklistItemAsync(
+            test.Clients, TestDatabase.Username, first));
+        Assert.False(await creation.OffersPointsAsync(TestDatabase.Username));
+        int second = await creation.CreateAsync(TestDatabase.Username,
+            ShiftChecklistSections.End, "Second", ShiftChecklistItemTypes.Tick, 9, false);
+        Assert.Empty(await test.Points.GetRulesUsingChecklistItemAsync(
+            test.Clients, TestDatabase.Username, second));
+    }
+
+    [Fact]
+    public async Task CommandTurnsChecklistPointsPromptOffAndBackOn()
+    {
+        await using var test = new TestDatabase();
+        var creation = new ChecklistItemCreationService(test.Clients, test.Points);
+        var commands = new SetupCommandsService(test.Clients, test.Points,
+            TestDatabase.Username);
+        foreach (bool enabled in new[] { false, true })
+        {
+            string text = "[{\"action\":\"set_checklist_points_prompt\",\"enabled\":" +
+                enabled.ToString().ToLowerInvariant() + "}]";
+            var preview = await commands.PreviewAsync(text);
+            Assert.True(preview.IsValid, string.Join("; ", preview.Errors));
+            await commands.ApplyAsync(preview, text);
+            Assert.Equal(enabled, await creation.OffersPointsAsync(TestDatabase.Username));
+            string reference = await commands.BuildReferenceAsync();
+            Assert.Contains("ask_points_when_creating_checklist_items: " +
+                enabled.ToString().ToLowerInvariant(), reference);
+        }
+    }
+
+    [Fact]
+    public void CreateFieldFollowsOptOutButEditingAlwaysShowsIt()
+    {
+        Assert.Equal(-1, ChecklistItemEditorPage.InitialTypeIndex(true,
+            ShiftChecklistItemTypes.Tick));
+        Assert.Equal(1, ChecklistItemEditorPage.InitialTypeIndex(false,
+            ShiftChecklistItemTypes.Number));
+        Assert.True(ChecklistItemEditorPage.ShowsPointsField(true, true, 0));
+        Assert.False(ChecklistItemEditorPage.ShowsPointsField(true, false, 0));
+        Assert.True(ChecklistItemEditorPage.ShowsPointsField(false, false, 0));
+        Assert.False(ChecklistItemEditorPage.ShowsPointsField(false, true, 2));
+    }
+
+    [Fact]
+    public async Task SettingsSwitchAndCreationReadTheSamePerUserValue()
+    {
+        await using var test = new TestDatabase();
+        await test.InitializeLeadSettingsAsync(false);
+        var creation = new ChecklistItemCreationService(test.Clients, test.Points);
+        Assert.True(await creation.OffersPointsAsync(TestDatabase.Username));
+        await LeadSetupSettingsService.SaveFieldAsync(
+            nameof(LeadSetupSettings.AskPointsWhenCreatingChecklistItems), false);
+        Assert.False(await creation.OffersPointsAsync(TestDatabase.Username));
+        await LeadSetupSettingsService.SaveFieldAsync(
+            nameof(LeadSetupSettings.AskPointsWhenCreatingChecklistItems), true);
+        Assert.True(await creation.OffersPointsAsync(TestDatabase.Username));
     }
 }

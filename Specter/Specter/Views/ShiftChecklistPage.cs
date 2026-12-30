@@ -305,12 +305,23 @@ public class ShiftChecklistSectionPage : LocalizedContentPage
 
     private async Task AddItemAsync()
     {
-        string? type = await ChooseItemTypeAsync();
-        if (type == null) return;
-        await _clientDb.AddShiftChecklistItemAsync(_username, _section,
-            _addEntry.Text ?? "", type);
-        _addEntry.Text = "";
-        await LoadAsync();
+        var creation = new ChecklistItemCreationService(_clientDb, _points);
+        bool askPoints = await creation.OffersPointsAsync(_username);
+        var draft = new ShiftChecklistItem
+        {
+            Username = _username, Section = _section,
+            Text = _addEntry.Text ?? "", ItemType = ShiftChecklistItemTypes.Tick
+        };
+        var editor = new ChecklistItemEditorPage(draft, [],
+            async (text, type, points, doNotAskAgain) =>
+            {
+                await creation.CreateAsync(_username, _section, text, type,
+                    points, doNotAskAgain);
+                _addEntry.Text = "";
+                return true;
+            },
+            () => Task.CompletedTask, isNew: true, askPointsOnCreate: askPoints);
+        await DiagnosticNavigation.PushAsync(Navigation, editor);
     }
 
     private void RenderList()
@@ -453,7 +464,7 @@ public class ShiftChecklistSectionPage : LocalizedContentPage
     {
         var rules = await _points.GetRulesUsingChecklistItemAsync(_clientDb, _username, item.Id);
         var editor = new ChecklistItemEditorPage(item, rules,
-            async (text, type, points) =>
+            async (text, type, points, _) =>
             {
                 if (item.ItemType == ShiftChecklistItemTypes.Number && type != item.ItemType &&
                     !await ConfirmAffectedRulesAsync(item, AppStrings.Save)) return false;
@@ -465,16 +476,6 @@ public class ShiftChecklistSectionPage : LocalizedContentPage
             () => DiagnosticNavigation.PushAsync(Navigation,
                 new PointsPage(_clientDb, _points, _username)));
         await DiagnosticNavigation.PushAsync(Navigation, editor);
-    }
-
-    private async Task<string?> ChooseItemTypeAsync()
-    {
-        string tick = AppStrings.ChecklistTickItem;
-        string number = AppStrings.ChecklistNumberItem;
-        string? chosen = await DisplayActionSheet(AppStrings.ChecklistChooseItemType,
-            AppStrings.Cancel, null, tick, number);
-        return chosen == tick ? ShiftChecklistItemTypes.Tick
-            : chosen == number ? ShiftChecklistItemTypes.Number : null;
     }
 
     private async Task DeleteItemAsync(ShiftChecklistItem item)

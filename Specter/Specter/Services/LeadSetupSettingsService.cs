@@ -32,7 +32,7 @@ public static class LeadSetupSettingsService
                 foreach (string accountUsername in accountUsernames
                     .Where(name => !string.IsNullOrWhiteSpace(name))
                     .Distinct(StringComparer.Ordinal))
-                    db.Execute("INSERT OR IGNORE INTO lead_setup_settings (Username, ExpiryEnabled, ExpiryDays, AutoArchiveNewLeads, AutoArchiveDefaultDays) VALUES (?, ?, ?, ?, ?)",
+                    db.Execute("INSERT OR IGNORE INTO lead_setup_settings (Username, ExpiryEnabled, ExpiryDays, AutoArchiveNewLeads, AutoArchiveDefaultDays, AskPointsWhenCreatingChecklistItems) VALUES (?, ?, ?, ?, ?, 1)",
                         accountUsername, legacy.ExpiryEnabled, legacy.ExpiryDays,
                         legacy.AutoArchiveNewLeads, legacy.AutoArchiveDefaultDays);
             }
@@ -63,9 +63,10 @@ public static class LeadSetupSettingsService
             lock (Gate) retained = Copy(_current);
             retained.Username = username;
             await connection.ExecuteAsync(
-                "INSERT OR IGNORE INTO lead_setup_settings (Username, ExpiryEnabled, ExpiryDays, AutoArchiveNewLeads, AutoArchiveDefaultDays) VALUES (?, ?, ?, ?, ?)",
+                "INSERT OR IGNORE INTO lead_setup_settings (Username, ExpiryEnabled, ExpiryDays, AutoArchiveNewLeads, AutoArchiveDefaultDays, AskPointsWhenCreatingChecklistItems) VALUES (?, ?, ?, ?, ?, ?)",
                 retained.Username, retained.ExpiryEnabled, retained.ExpiryDays,
-                retained.AutoArchiveNewLeads, retained.AutoArchiveDefaultDays);
+                retained.AutoArchiveNewLeads, retained.AutoArchiveDefaultDays,
+                retained.AskPointsWhenCreatingChecklistItems);
             row = await connection.FindAsync<LeadSetupSettings>(username)
                 ?? throw new InvalidOperationException(AppStrings.LeadSettingsUnavailable);
         }
@@ -81,12 +82,15 @@ public static class LeadSetupSettingsService
             database = _database ?? throw new InvalidOperationException(AppStrings.LeadSettingsNotInitialized);
             username = _username;
         }
+        await ReloadAsync();
         string column = field switch
         {
             nameof(LeadSetupSettings.ExpiryEnabled) => nameof(LeadSetupSettings.ExpiryEnabled),
             nameof(LeadSetupSettings.ExpiryDays) => nameof(LeadSetupSettings.ExpiryDays),
             nameof(LeadSetupSettings.AutoArchiveNewLeads) => nameof(LeadSetupSettings.AutoArchiveNewLeads),
             nameof(LeadSetupSettings.AutoArchiveDefaultDays) => nameof(LeadSetupSettings.AutoArchiveDefaultDays),
+            nameof(LeadSetupSettings.AskPointsWhenCreatingChecklistItems) =>
+                nameof(LeadSetupSettings.AskPointsWhenCreatingChecklistItems),
             _ => throw new ArgumentOutOfRangeException(nameof(field))
         };
         var connection = await database.GetConnectionAsync();
@@ -107,6 +111,7 @@ public static class LeadSetupSettingsService
         ExpiryEnabled = source.ExpiryEnabled,
         ExpiryDays = source.ExpiryDays,
         AutoArchiveNewLeads = source.AutoArchiveNewLeads,
-        AutoArchiveDefaultDays = source.AutoArchiveDefaultDays
+        AutoArchiveDefaultDays = source.AutoArchiveDefaultDays,
+        AskPointsWhenCreatingChecklistItems = source.AskPointsWhenCreatingChecklistItems
     };
 }

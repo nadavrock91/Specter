@@ -557,6 +557,7 @@
     <Style x:Key="ChecklistEditorPickerStyle" TargetType="Picker">
         <Setter Property="BackgroundColor" Value="{StaticResource DarkInputBackground}" />
         <Setter Property="TextColor" Value="{StaticResource White}" />
+        <Setter Property="TitleColor" Value="{StaticResource PointBreakdownMuted}" />
     </Style>
     <Style x:Key="LeadCardCopyButtonStyle" TargetType="Button">
         <Setter Property="BackgroundColor" Value="{StaticResource PointBreakdownPanel}" />

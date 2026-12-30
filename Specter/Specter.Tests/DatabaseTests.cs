@@ -7,6 +7,24 @@ namespace Specter.Tests;
 public sealed class DatabaseTests
 {
     [Fact]
+    public async Task ExistingChecklistPromptSettingMigratesToEnabled()
+    {
+        await using var test = new TestDatabase();
+        var options = new SQLiteConnectionString(test.DatabasePath,
+            storeDateTimeAsTicks: false, key: TestDatabase.Password);
+        using (var legacy = new SQLiteConnection(options))
+        {
+            legacy.Execute("CREATE TABLE lead_setup_settings (Username TEXT PRIMARY KEY, ExpiryEnabled INTEGER, ExpiryDays INTEGER, AutoArchiveNewLeads INTEGER, AutoArchiveDefaultDays INTEGER)");
+            legacy.Execute("INSERT INTO lead_setup_settings (Username, ExpiryEnabled, ExpiryDays, AutoArchiveNewLeads, AutoArchiveDefaultDays) VALUES (?, 0, 30, 0, 30)",
+                TestDatabase.Username);
+        }
+        var connection = await test.Clients.GetConnectionAsync();
+        var row = await connection.FindAsync<LeadSetupSettings>(TestDatabase.Username);
+        Assert.NotNull(row);
+        Assert.True(row.AskPointsWhenCreatingChecklistItems);
+    }
+
+    [Fact]
     public async Task FreshDatabaseCreatesOperationalSchema()
     {
         await using var test = new TestDatabase();
@@ -23,6 +41,8 @@ public sealed class DatabaseTests
             "SELECT COUNT(*) FROM sqlite_master WHERE type = 'trigger' AND tbl_name = 'reward_rule_sets'"));
         Assert.False(await SQLiteConnectionSetup.CheckPasswordAsync(
             test.DatabasePath, "incorrect-test-password", readOnly: true));
+        Assert.Contains((await connection.GetTableInfoAsync("lead_setup_settings")),
+            column => column.Name == nameof(LeadSetupSettings.AskPointsWhenCreatingChecklistItems));
     }
 
     [Fact]

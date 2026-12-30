@@ -8,6 +8,7 @@ public enum AppLanguage { English, Hebrew }
 
 public static class AppStrings
 {
+    public const string SetChecklistPointsPromptActionCode = "set_checklist_points_prompt";
     public static string CommandsTitle => Language == AppLanguage.English ? "Commands" : "פקודות";
     public static string CommandInput => Language == AppLanguage.English ? "Paste a JSON array of setup commands" : "הדבק מערך JSON של פקודות הגדרה";
     public static string CommandPreview => Language == AppLanguage.English ? "Preview" : "תצוגה מקדימה";
@@ -116,6 +117,7 @@ public static class AppStrings
             "add_sales_game_point" or "set_sales_game_priority" => "priority: 1|2|3|4|5",
             "edit_sales_game_point" or "archive_sales_game_point" => $"point: {reference}",
             "set_setting" => $"name: {string.Join("|", LeadSetupSettingsService.SettingNames)}; value: true|false|integer",
+            SetChecklistPointsPromptActionCode => "enabled: true|false",
             _ => action
         };
     }
@@ -332,6 +334,12 @@ public static class AppStrings
     public static string ChecklistItemStatPickerName(string label, string section, int id) =>
         $"{ChecklistItemStatName(label, section)} (#{AppLayout.FixedText(id)})";
     public static string ChecklistItemPoints => Language == AppLanguage.English ? "Points (optional)" : "נקודות (רשות)";
+    public static string AddChecklistItemTitle => Language == AppLanguage.English
+        ? "Add checklist item" : "הוספת פריט לרשימת בדיקה";
+    public static string ChecklistItemDoNotAskPoints => Language == AppLanguage.English
+        ? "Don't ask for points when creating items" : "אל תשאל על נקודות בעת יצירת פריטים";
+    public static string AskChecklistItemPointsSetting => Language == AppLanguage.English
+        ? "Ask for points when creating checklist items" : "שאל על נקודות בעת יצירת פריטים ברשימת בדיקה";
     public static string ChecklistItemSeveralRules => Language == AppLanguage.English ? "Several rules" : "כמה כללים";
     public static string ChecklistItemOpenRules => Language == AppLanguage.English ? "Open points rules" : "פתח כללי ניקוד";
     public static string ChecklistItemSeveralRulesAction => Language == AppLanguage.English
