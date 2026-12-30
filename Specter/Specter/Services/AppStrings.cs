@@ -689,6 +689,8 @@ public static class AppStrings
 
     public static string Mask(string? value) =>
         string.IsNullOrEmpty(value) ? "" : new string('*', Math.Min(value.Length, 8));
+    public static string LeadPhoneCopy => Language == AppLanguage.English ? "Copy" : "העתק";
+    public static string LeadPhoneCopied => Language == AppLanguage.English ? "Copied" : "הועתק";
 
     // ── HomePage ──────────────────────────────────────────────────────────
     public static string HomeTitle       => Language == AppLanguage.English ? "Home"              : "בית";

@@ -1,4 +1,5 @@
 using System.Globalization;
+using Microsoft.Maui.ApplicationModel.DataTransfer;
 using Microsoft.Maui.Layouts;
 using Specter.Models;
 using Specter.Services;
@@ -8,7 +9,8 @@ namespace Specter.Views;
 public sealed class LeadBoardCard : Frame
 {
     public LeadBoardCard(Client client, IEnumerable<View> actionButtons, Func<Task>? afterMustCallChange = null,
-        SalesGamePriority? salesGamePriority = null, bool showMustCallAges = false)
+        SalesGamePriority? salesGamePriority = null, bool showMustCallAges = false,
+        Func<Task>? editAction = null)
     {
         var actions = new FlexLayout
         {
@@ -30,6 +32,59 @@ public sealed class LeadBoardCard : Frame
                 actionButton.MaximumWidthRequest = 210;
             }
             actions.Children.Add(button);
+        }
+        if (editAction != null)
+        {
+            var edit = new Button
+            {
+                Text = AppStrings.Edit,
+                Style = (Style)Application.Current!.Resources["LeadCardEditButtonStyle"],
+                Margin = new Thickness(2)
+            };
+            edit.Clicked += async (_, _) => await editAction();
+            actions.Children.Add(edit);
+        }
+
+        var phoneRow = new FlexLayout
+        {
+            Direction = FlexDirection.Row,
+            Wrap = FlexWrap.Wrap,
+            AlignItems = FlexAlignItems.Center,
+            HorizontalOptions = LayoutOptions.Fill,
+            IsVisible = !string.IsNullOrEmpty(client.PhoneNumber)
+        };
+        if (phoneRow.IsVisible)
+        {
+            var phone = new Label
+            {
+                Text = LeadPhoneDisplay.Format(client.PhoneNumber, AppStrings.PrivacyMode),
+                Style = (Style)Application.Current!.Resources["LeadCardPhoneStyle"],
+                Margin = new Thickness(0, 0, 8, 0)
+            };
+            phoneRow.Children.Add(AppLayout.KeepLeftToRight(phone));
+            var copied = new Label
+            {
+                Text = AppStrings.LeadPhoneCopied,
+                Style = (Style)Application.Current!.Resources["LeadCardCopiedStyle"],
+                IsVisible = false,
+                Margin = new Thickness(8, 0, 0, 0)
+            };
+            var copy = new Button
+            {
+                Text = AppStrings.LeadPhoneCopy,
+                Style = (Style)Application.Current!.Resources["LeadCardCopyButtonStyle"]
+            };
+            var copyVersion = 0;
+            copy.Clicked += async (_, _) =>
+            {
+                await Clipboard.Default.SetTextAsync(client.PhoneNumber);
+                copied.IsVisible = true;
+                var version = ++copyVersion;
+                await Task.Delay(1500);
+                if (version == copyVersion) copied.IsVisible = false;
+            };
+            phoneRow.Children.Add(copy);
+            phoneRow.Children.Add(copied);
         }
 
         var mustCall = new MustCallControl(client, afterMustCallChange)
@@ -85,6 +140,7 @@ public sealed class LeadBoardCard : Frame
                     MaxLines = 1,
                     LineBreakMode = LineBreakMode.TailTruncation
                 },
+                phoneRow,
                 new Label
                 {
                     Text = AppStrings.BoardLeadDetails(
@@ -101,7 +157,7 @@ public sealed class LeadBoardCard : Frame
             }
         };
         if (salesGamePriority != null && Content is VerticalStackLayout content)
-            content.Children.Insert(3, new SalesGamePriorityView(salesGamePriority));
+            content.Children.Insert(4, new SalesGamePriorityView(salesGamePriority));
         Padding = new Thickness(10, 8);
         BackgroundColor = Color.FromArgb("#2A2A3E");
         BorderColor = Color.FromArgb("#424242");

@@ -429,7 +429,7 @@ public class ClientsPage : LocalizedContentPage
         {
             details.Children.Add(AppLayout.KeepLeftToRight(new Label
             {
-                Text = AppStrings.PrivacyMode ? AppStrings.Mask(client.PhoneNumber) : client.PhoneNumber,
+                Text = LeadPhoneDisplay.Format(client.PhoneNumber, AppStrings.PrivacyMode),
                 TextColor = Color.FromArgb("#90CAF9"),
                 FontSize = 13
             }));

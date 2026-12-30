@@ -311,7 +311,9 @@ public class ExpiredClientsPage : LocalizedContentPage
                     if (await ArchiveFlow.RunAsync(this, _clientDb, client))
                         await LoadClientsAsync();
                 })
-        ], LoadClientsAsync);
+        ], LoadClientsAsync,
+        editAction: () => new LeadFormFlow(this, _clientDb, _username, LoadClientsAsync)
+            .ShowAsync(client));
         _selectionBar.ConfigureCard(card, client);
         return card;
     }

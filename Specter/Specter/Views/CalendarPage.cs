@@ -649,7 +649,9 @@ public class CalendarPage : LocalizedContentPage
 
             var card = new LeadBoardCard(
                 client,
-                [archiveButton, postponeButton], () => ReloadClientsAsync(false));
+                [archiveButton, postponeButton], () => ReloadClientsAsync(false),
+                editAction: () => new LeadFormFlow(this, _clientDb, _username,
+                    () => ReloadClientsAsync(false)).ShowAsync(client));
             _selectionBar.ConfigureCard(card, client);
             return card;
         }
@@ -671,9 +673,7 @@ public class CalendarPage : LocalizedContentPage
             });
             content.Children.Add(AppLayout.KeepLeftToRight(new Label
             {
-                Text = AppStrings.PrivacyMode
-                    ? AppStrings.Mask(client.PhoneNumber)
-                    : client.PhoneNumber,
+                Text = LeadPhoneDisplay.Format(client.PhoneNumber, AppStrings.PrivacyMode),
                 TextColor = Color.FromArgb("#90CAF9")
             }));
             content.Children.Add(AppLayout.KeepLeftToRight(new Label

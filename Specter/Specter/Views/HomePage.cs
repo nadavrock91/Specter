@@ -23,6 +23,7 @@ public class HomePage : LocalizedContentPage
     private readonly Button _showAllMustCallButton;
     private List<Client> _mustCallClients = new();
     private bool _mustCallExpanded;
+    private bool _returningFromMustCallEdit;
     private bool _isListeningForDestinations;
     private bool _isHomeActionRunning;
     private int _homeButtonsReloadVersion;
@@ -447,7 +448,12 @@ public class HomePage : LocalizedContentPage
             if (await ArchiveFlow.RunAsync(this, _clientDb, client)) await RefreshHomeDataAsync();
         };
         return new LeadBoardCard(client, [log, postpone, archive], RefreshHomeDataAsync,
-            showMustCallAges: true);
+            showMustCallAges: true, editAction: async () =>
+            {
+                _returningFromMustCallEdit = true;
+                await new LeadFormFlow(this, _clientDb, client.Username, RefreshHomeDataAsync)
+                    .ShowAsync(client);
+            });
     }
 
     private void RenderFocusPanel()
@@ -498,7 +504,7 @@ public class HomePage : LocalizedContentPage
 
     protected override void ApplyLocalizedStrings()
     {
-        _mustCallExpanded = false;
+        if (!_returningFromMustCallEdit) _mustCallExpanded = false;
         Title = AppStrings.HomeTitle;
         _welcomeLabel.Text = AppStrings.Welcome(_authService.CurrentUsername ?? "");
         _ = ReloadHomeButtonsAsync();
@@ -525,7 +531,7 @@ public class HomePage : LocalizedContentPage
 
     protected override async void OnAppearing()
     {
-        _mustCallExpanded = false;
+        if (!_returningFromMustCallEdit) _mustCallExpanded = false;
         base.OnAppearing();
         if (!await WaitForAppearingNavigationAsync()) return;
         if (!_isListeningForDestinations)
@@ -543,6 +549,7 @@ public class HomePage : LocalizedContentPage
             _authService.CurrentUsername ?? "");
         await _backup.AutoBackupAsync("login");
         await RefreshHomeDataAsync();
+        _returningFromMustCallEdit = false;
         var saleMigration = await new SalesService(_clientDb).TakeMigrationNoticeAsync();
         if (saleMigration != null)
             await DisplayAlert(AppStrings.SalesTitle,

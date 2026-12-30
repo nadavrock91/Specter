@@ -121,7 +121,8 @@ public sealed class MustCallPage : LocalizedContentPage
                 if (await ArchiveFlow.RunAsync(this, _db, client)) await LoadAsync();
             };
             var card = new LeadBoardCard(client, [log, postpone, archive], LoadAsync,
-                _priorities.GetValueOrDefault(client.Id), showMustCallAges: true);
+                _priorities.GetValueOrDefault(client.Id), showMustCallAges: true,
+                editAction: () => new LeadFormFlow(this, _db, _username, LoadAsync).ShowAsync(client));
             _selection.ConfigureCard(card, client);
             _list.Children.Add(card);
         }
