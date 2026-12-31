@@ -3,7 +3,7 @@ namespace Specter.Services;
 public sealed record SaleEntryDraft(string Username, string Name, string ClientNumber,
     DateTime Date, IReadOnlyCollection<int> TypeIds, IReadOnlyCollection<int> ConductIds,
     bool Connected = false, DateTime? ConnectedDate = null,
-    bool LimitToSelectedMonth = true);
+    bool LimitToSelectedMonth = true, DateTime? FollowUpDate = null);
 
 public sealed record BatchSaleSaveResult(IReadOnlyList<SaleEntryError> Errors,
     IReadOnlyList<int> SaleIds);

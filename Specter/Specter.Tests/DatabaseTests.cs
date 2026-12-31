@@ -22,6 +22,7 @@ public sealed class DatabaseTests
         var row = await connection.FindAsync<LeadSetupSettings>(TestDatabase.Username);
         Assert.NotNull(row);
         Assert.True(row.AskPointsWhenCreatingChecklistItems);
+        Assert.Equal(CalendarDefaultTabs.Leads, row.CalendarDefaultTab);
     }
 
     [Fact]
@@ -43,6 +44,10 @@ public sealed class DatabaseTests
             test.DatabasePath, "incorrect-test-password", readOnly: true));
         Assert.Contains((await connection.GetTableInfoAsync("lead_setup_settings")),
             column => column.Name == nameof(LeadSetupSettings.AskPointsWhenCreatingChecklistItems));
+        Assert.Contains((await connection.GetTableInfoAsync("lead_setup_settings")),
+            column => column.Name == nameof(LeadSetupSettings.CalendarDefaultTab));
+        Assert.Contains((await connection.GetTableInfoAsync("sales")),
+            column => column.Name == nameof(Sale.FollowUpDate));
     }
 
     [Fact]
@@ -87,6 +92,8 @@ public sealed class DatabaseTests
             legacy.Execute("INSERT INTO clients (Username, Name, PhoneNumber, ClientNumber) VALUES (?, ?, ?, ?)",
                 TestDatabase.Username, "Legacy lead", "0500000000", "L-1");
             legacy.Execute("CREATE TABLE sales (Id INTEGER PRIMARY KEY AUTOINCREMENT, Username TEXT, Date TEXT, ClientNumber TEXT, ArchivedClientId INTEGER)");
+            legacy.Execute("INSERT INTO sales (Username, Date, ClientNumber) VALUES (?, ?, ?)",
+                TestDatabase.Username, "2025-05-02", "C-1");
             legacy.Execute("CREATE TABLE sale_types (Id INTEGER PRIMARY KEY AUTOINCREMENT, Username TEXT, Name TEXT, SortOrder INTEGER)");
             legacy.Execute("INSERT INTO sale_types (Username, Name, SortOrder) VALUES (?, ?, 0)",
                 TestDatabase.Username, "Legacy type");
@@ -101,6 +108,8 @@ public sealed class DatabaseTests
             column => column.Name == nameof(Client.MustCallSetAt));
         Assert.Contains(await connection.GetTableInfoAsync("sales"),
             column => column.Name == nameof(Sale.ConnectedDate));
+        Assert.Null(Assert.Single(await test.Sales.GetMonthAsync(TestDatabase.Username, null))
+            .Sale.FollowUpDate);
         Assert.Contains(await connection.GetTableInfoAsync("sale_types"),
             column => column.Name == nameof(SaleType.CommissionAmount));
         await test.Clients.CloseConnectionAsync();

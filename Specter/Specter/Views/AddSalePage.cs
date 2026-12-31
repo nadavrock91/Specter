@@ -65,6 +65,7 @@ public sealed class AddSalePage : LocalizedContentPage
             sale.Name = draft.Name.Trim();
             sale.ClientNumber = draft.ClientNumber.Trim();
             sale.Date = draft.Date;
+            sale.FollowUpDate = draft.FollowUpDate;
             await _sales.SaveAsync(sale, draft.TypeIds, draft.ConductIds);
             await DiagnosticNavigation.PopAsync(Navigation);
         }

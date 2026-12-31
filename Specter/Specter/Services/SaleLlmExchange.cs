@@ -10,14 +10,16 @@ public enum SaleImportIssueKind
     InvalidDate,
     UnknownSaleType,
     UnknownConduct,
-    ConnectedDateDefaulted
+    ConnectedDateDefaulted,
+    InvalidFollowUpDate
 }
 
 public sealed record SaleImportIssue(SaleImportIssueKind Kind, string Value = "");
 
 public sealed record SaleImportRow(string Name, string ClientNumber, DateTime? Date,
     IReadOnlyList<int> TypeIds, IReadOnlyList<int> ConductIds, bool Connected,
-    DateTime? ConnectedDate, IReadOnlyList<SaleImportIssue> Issues);
+    DateTime? ConnectedDate, IReadOnlyList<SaleImportIssue> Issues,
+    DateTime? FollowUpDate = null);
 
 public sealed record SaleImportPromptText(string Instruction, string Format,
     string AllowedTypes, string AllowedConducts, string Example, string ExampleName,
@@ -33,13 +35,13 @@ public static class SaleLlmExchange
     {
         var format = new[] { new { name = "", client_number = "", date = DateFormat,
             sale_types = Array.Empty<string>(), conducts = Array.Empty<string>(),
-            connected = false, connected_date = "" } };
+            connected = false, connected_date = "", follow_up_date = "" } };
         var example = new[] { new { name = text.ExampleName,
             client_number = text.ExampleNumber,
             date = exampleDate.Date.ToString(DateFormat, CultureInfo.InvariantCulture),
             sale_types = types.Take(1).Select(type => type.Name).ToArray(),
             conducts = conducts.Take(1).Select(conduct => conduct.Name).ToArray(),
-            connected = false, connected_date = "" } };
+            connected = false, connected_date = "", follow_up_date = "" } };
         var options = new JsonSerializerOptions { WriteIndented = true };
         return string.Join(Environment.NewLine + Environment.NewLine,
             text.Instruction,
@@ -97,8 +99,14 @@ public static class SaleLlmExchange
                             connectedText));
                     }
                 }
+                string followUpText = ReadString(item, "follow_up_date").Trim();
+                DateTime? followUpDate = followUpText.Length == 0 ? null :
+                    ParseFollowUpDate(followUpText);
+                if (!connected && followUpText.Length > 0 && followUpDate == null)
+                    issues.Add(new(SaleImportIssueKind.InvalidFollowUpDate, followUpText));
                 parsed.Add(new(name, clientNumber, date, typeIds, conductIds,
-                    connected, connectedDate, issues));
+                    connected, connectedDate, issues,
+                    connected ? null : followUpDate));
             }
             rows = parsed;
             return true;
@@ -154,4 +162,8 @@ public static class SaleLlmExchange
     private static DateTime? ParseDate(string text) =>
         DateTime.TryParseExact(text, DateFormat, CultureInfo.InvariantCulture,
             DateTimeStyles.None, out var date) ? date.Date : null;
+
+    private static DateTime? ParseFollowUpDate(string text) =>
+        DateTime.TryParseExact(text, [DateFormat, "yyyy-MM-dd HH:mm"],
+            CultureInfo.InvariantCulture, DateTimeStyles.None, out var date) ? date : null;
 }

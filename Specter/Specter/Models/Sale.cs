@@ -12,6 +12,7 @@ public sealed class Sale
     public string Name { get; set; } = "";
     public string StatusCode { get; set; } = SaleStatusValues.NotConnected;
     public DateTime? ConnectedDate { get; set; }
+    public DateTime? FollowUpDate { get; set; }
     public int? ArchivedClientId { get; set; }
 }
 

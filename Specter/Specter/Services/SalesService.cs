@@ -28,6 +28,11 @@ public sealed class SalesService(ClientDatabaseService database)
                 db.Execute("ALTER TABLE sales ADD COLUMN ConnectedDate TEXT");
                 schemaChanged = true;
             }
+            if (!saleColumns.Any(x => x.Name == nameof(Sale.FollowUpDate)))
+            {
+                db.Execute("ALTER TABLE sales ADD COLUMN FollowUpDate TEXT");
+                schemaChanged = true;
+            }
         }
         db.CreateTable<Sale>();
         db.Execute("UPDATE sales SET StatusCode = 'not_connected' WHERE StatusCode IS NULL OR StatusCode = ''");
@@ -236,6 +241,30 @@ public sealed class SalesService(ClientDatabaseService database)
             conducts.Where(x => x.SaleId == sale.Id).Select(x => x.ConductId).ToList())).ToList();
     }
 
+    public async Task<List<SaleRecord>> GetCalendarSalesAsync(string username,
+        DateTime firstDate, DateTime lastDate)
+    {
+        var all = await GetMonthAsync(username, null);
+        return all.Where(record => record.Sale.StatusCode == SaleStatusValues.NotConnected &&
+            record.Sale.FollowUpDate is { } due && due.Date >= firstDate.Date &&
+            due.Date <= lastDate.Date).OrderBy(record => record.Sale.FollowUpDate)
+            .ThenBy(record => record.Sale.Name).ToList();
+    }
+
+    public async Task<List<SaleRecord>> GetCalendarSalesWithoutDateAsync(string username)
+    {
+        var all = await GetMonthAsync(username, null);
+        return all.Where(record => record.Sale.StatusCode == SaleStatusValues.NotConnected &&
+            !record.Sale.FollowUpDate.HasValue).OrderBy(record => record.Sale.Name).ToList();
+    }
+
+    public async Task<int> GetCalendarSalesWithDateCountAsync(string username)
+    {
+        var conn = await database.GetConnectionAsync();
+        return await conn.Table<Sale>().CountAsync(sale => sale.Username == username &&
+            sale.StatusCode == SaleStatusValues.NotConnected && sale.FollowUpDate != null);
+    }
+
     public async Task<Dictionary<int, Client>> GetLinkedLeadsAsync(
         string username, IReadOnlyCollection<int> archivedClientIds)
     {
@@ -279,6 +308,7 @@ public sealed class SalesService(ClientDatabaseService database)
             if (sale == null) return;
             sale.StatusCode = SaleStatusValues.Connected;
             sale.ConnectedDate = date.Date;
+            sale.FollowUpDate = null;
             db.Update(sale);
             var ids = db.Table<SaleTypeLink>().Where(x => x.SaleId == saleId)
                 .ToList().Select(x => x.TypeId).ToArray();
@@ -327,6 +357,7 @@ public sealed class SalesService(ClientDatabaseService database)
 
     public async Task SaveAsync(Sale sale, IReadOnlyCollection<int> typeIds, IReadOnlyCollection<int> conductIds)
     {
+        if (sale.StatusCode == SaleStatusValues.Connected) sale.FollowUpDate = null;
         var conn = await database.GetConnectionAsync();
         await conn.RunInTransactionAsync(db => SaveInTransaction(db, sale, typeIds, conductIds));
         database.Points.NotifyPointsChanged(sale.Username);
@@ -351,7 +382,8 @@ public sealed class SalesService(ClientDatabaseService database)
                     ClientNumber = entry.ClientNumber.Trim(),
                     Date = entry.Date.Date,
                     StatusCode = entry.Connected ? SaleStatusValues.Connected : SaleStatusValues.NotConnected,
-                    ConnectedDate = entry.Connected ? (entry.ConnectedDate ?? entry.Date).Date : null
+                    ConnectedDate = entry.Connected ? (entry.ConnectedDate ?? entry.Date).Date : null,
+                    FollowUpDate = entry.Connected ? null : entry.FollowUpDate
                 };
                 SaveInTransaction(db, sale, entry.TypeIds, entry.ConductIds);
                 saleIds.Add(sale.Id);
@@ -364,6 +396,7 @@ public sealed class SalesService(ClientDatabaseService database)
     private void SaveInTransaction(SQLiteConnection db, Sale sale,
         IReadOnlyCollection<int> typeIds, IReadOnlyCollection<int> conductIds)
     {
+        if (sale.StatusCode == SaleStatusValues.Connected) sale.FollowUpDate = null;
         if (sale.Id == 0) db.Insert(sale);
         else db.Update(sale);
         db.Execute("DELETE FROM sale_type_links WHERE SaleId = ?", sale.Id);
@@ -371,6 +404,18 @@ public sealed class SalesService(ClientDatabaseService database)
         foreach (int id in typeIds.Distinct()) db.Insert(new SaleTypeLink { SaleId = sale.Id, TypeId = id });
         foreach (int id in conductIds.Distinct()) db.Insert(new SaleConductLink { SaleId = sale.Id, ConductId = id });
         database.Points.SyncSaleOccurrences(db, sale.Username, sale.Id, sale, typeIds);
+    }
+
+    public async Task SetFollowUpDateAsync(string username, int saleId, DateTime? followUpDate)
+    {
+        var conn = await database.GetConnectionAsync();
+        await conn.RunInTransactionAsync(db =>
+        {
+            var sale = db.Table<Sale>().FirstOrDefault(x => x.Id == saleId && x.Username == username);
+            if (sale == null) return;
+            sale.FollowUpDate = sale.StatusCode == SaleStatusValues.Connected ? null : followUpDate;
+            db.Update(sale);
+        });
     }
 
     public async Task DeleteAsync(Sale sale)

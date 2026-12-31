@@ -213,6 +213,11 @@ public sealed class BatchAddSalesPage : LocalizedContentPage
                 row.Issues.RemoveAll(issue => issue.Kind == SaleImportIssueKind.ConnectedDateDefaulted);
             RenderRowError(row);
         };
+        form.FollowUpEdited += () =>
+        {
+            row.Issues.RemoveAll(issue => issue.Kind == SaleImportIssueKind.InvalidFollowUpDate);
+            RenderRowError(row);
+        };
         acceptSaleDate.Clicked += (_, _) =>
         {
             row.Issues.RemoveAll(issue => issue.Kind is SaleImportIssueKind.MissingDate or
@@ -254,6 +259,7 @@ public sealed class BatchAddSalesPage : LocalizedContentPage
         SaleImportIssueKind.InvalidDate => AppStrings.SaleImportInvalidDate(issue.Value),
         SaleImportIssueKind.UnknownSaleType => AppStrings.SaleImportUnknownType(issue.Value),
         SaleImportIssueKind.UnknownConduct => AppStrings.SaleImportUnknownConduct(issue.Value),
+        SaleImportIssueKind.InvalidFollowUpDate => AppStrings.SaleImportInvalidFollowUpDate(issue.Value),
         _ => AppStrings.SaleImportConnectedDateDefaulted
     };
 

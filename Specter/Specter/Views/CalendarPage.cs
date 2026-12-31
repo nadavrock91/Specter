@@ -8,6 +8,7 @@ public class CalendarPage : LocalizedContentPage
 {
     private readonly ClientDatabaseService _clientDb;
     private readonly PointsService _points;
+    private readonly SalesService _sales;
     private readonly string _username;
     private readonly Label _monthLabel;
     private readonly Button _previousButton;
@@ -19,10 +20,29 @@ public class CalendarPage : LocalizedContentPage
     private Label _lblLead4to6d = null!;
     private Label _lblLead7dPlus = null!;
     private readonly Grid _calendarGrid;
+    private readonly Button _leadsTab = new()
+    {
+        Style = (Style)Application.Current!.Resources["SaleEntryButtonStyle"]
+    };
+    private readonly Button _salesTab = new()
+    {
+        Style = (Style)Application.Current!.Resources["SaleEntryButtonStyle"]
+    };
+    private readonly Button _noDateSales = new()
+    {
+        Style = (Style)Application.Current!.Resources["SaleEntryButtonStyle"]
+    };
+    private readonly ScrollView _leadStatsScroll;
     private readonly LeadSelectionBar _monthSelection;
     private readonly LeadLabelLegend _monthLegend;
     private List<Client> _monthClients = new();
     private List<Client> _statsClients = new();
+    private List<SaleRecord> _monthSales = new();
+    private List<SaleRecord> _salesWithoutDate = new();
+    private Dictionary<int, string> _saleTypeNames = new();
+    private int _salesWithDateCount;
+    private bool _showSales;
+    private bool _keepTabOnNextAppearing;
     private Dictionary<DateTime, int> _monthPoints = new();
     private readonly List<Label> _dayHeaderLabels = new();
     private int _leadTotal;
@@ -39,6 +59,7 @@ public class CalendarPage : LocalizedContentPage
     {
         _clientDb = clientDb;
         _points = clientDb.Points;
+        _sales = new SalesService(clientDb);
         _username = username;
         _monthLegend = new LeadLabelLegend(username, RenderMonthCells);
         _monthSelection = new LeadSelectionBar(RenderMonthCells,
@@ -129,10 +150,24 @@ public class CalendarPage : LocalizedContentPage
             Padding = new Thickness(0, 0, 0, 4),
             Children = { _lblLeadTotal, _lblLeadToday, _lblLead1d, _lblLead3d, _lblLead4to6d, _lblLead7dPlus }
         };
-        var statsScroll = new ScrollView
+        _leadStatsScroll = new ScrollView
         {
             Orientation = ScrollOrientation.Horizontal,
             Content = statsStrip
+        };
+        _leadsTab.Clicked += (_, _) => SwitchTab(false);
+        _salesTab.Clicked += (_, _) => SwitchTab(true);
+        _noDateSales.Clicked += async (_, _) =>
+        {
+            _keepTabOnNextAppearing = true;
+            await DiagnosticNavigation.PushAsync(Navigation,
+                new CalendarSalesDayPage(_clientDb, _username, null));
+        };
+        var tabBar = new FlexLayout
+        {
+            Direction = Microsoft.Maui.Layouts.FlexDirection.Row,
+            Wrap = Microsoft.Maui.Layouts.FlexWrap.Wrap,
+            Children = { _leadsTab, _salesTab }
         };
         var calendarScroll = new ScrollView
         {
@@ -150,21 +185,28 @@ public class CalendarPage : LocalizedContentPage
                 new RowDefinition(GridLength.Auto),
                 new RowDefinition(GridLength.Auto),
                 new RowDefinition(GridLength.Auto),
+                new RowDefinition(GridLength.Auto),
+                new RowDefinition(GridLength.Auto),
                 new RowDefinition(GridLength.Star)
             },
             Children =
             {
+                tabBar,
                 topBar,
-                statsScroll,
+                _leadStatsScroll,
+                _noDateSales,
                 _monthSelection,
                 _monthLegend,
                 calendarScroll
             }
         };
-        Grid.SetRow(statsScroll, 1);
-        Grid.SetRow(_monthSelection, 2);
-        Grid.SetRow(_monthLegend, 3);
-        Grid.SetRow(calendarScroll, 4);
+        Grid.SetRow(topBar, 1);
+        Grid.SetRow(_leadStatsScroll, 2);
+        Grid.SetRow(_noDateSales, 3);
+        Grid.SetRow(_monthSelection, 4);
+        Grid.SetRow(_monthLegend, 5);
+        Grid.SetRow(calendarScroll, 6);
+        UpdateTabs();
         ApplyLocalizedStrings();
     }
 
@@ -197,6 +239,11 @@ public class CalendarPage : LocalizedContentPage
     {
         base.OnAppearing();
         if (!await WaitForAppearingNavigationAsync()) return;
+        await LeadSetupSettingsService.ReloadAsync();
+        if (!_keepTabOnNextAppearing)
+            _showSales = LeadSetupSettingsService.Current.CalendarDefaultTab ==
+                CalendarDefaultTabs.SalesNotConnected;
+        _keepTabOnNextAppearing = false;
         await LoadMonthAsync();
     }
 
@@ -233,6 +280,12 @@ public class CalendarPage : LocalizedContentPage
             _username, firstVisibleDate, lastVisibleDate);
         var pointDays = await _points.GetDailyTotalsAsync(_clientDb, _username,
             firstVisibleDate, lastVisibleDate);
+        var monthSales = await _sales.GetCalendarSalesAsync(_username,
+            firstVisibleDate, lastVisibleDate);
+        var noDateSales = await _sales.GetCalendarSalesWithoutDateAsync(_username);
+        int salesWithDateCount = await _sales.GetCalendarSalesWithDateCountAsync(_username);
+        var saleTypeNames = (await _sales.GetTypesAsync(_username))
+            .ToDictionary(type => type.Id, type => type.Name);
         var clients = allScheduledClients;
 
         if (loadVersion != _monthLoadVersion)
@@ -244,6 +297,11 @@ public class CalendarPage : LocalizedContentPage
         _monthClients = clients;
         _statsClients = statsClients;
         _monthPoints = pointDays.ToDictionary(day => day.Date, day => day.Points);
+        _monthSales = monthSales;
+        _salesWithoutDate = noDateSales;
+        _salesWithDateCount = salesWithDateCount;
+        _saleTypeNames = saleTypeNames;
+        UpdateTabs();
         RenderMonthCells();
         await AutoArchiveReviewFlow.TryOpenAsync(this, _clientDb, _username);
         DiagnosticLog.Write("Calendar month reload finished " + DiagnosticLog.StackState(Navigation));
@@ -266,6 +324,8 @@ public class CalendarPage : LocalizedContentPage
                 .Where(c => c.ScheduledDate!.Value.Date == date.Date)
                 .OrderBy(c => c.Name)
                 .ToList();
+            var salesForDate = _showSales ? _monthSales.Where(record =>
+                record.Sale.FollowUpDate?.Date == date.Date).ToList() : [];
 
             var dayHeader = new Grid { ColumnDefinitions =
                 { new ColumnDefinition(GridLength.Star), new ColumnDefinition(GridLength.Auto) } };
@@ -277,7 +337,7 @@ public class CalendarPage : LocalizedContentPage
                 FontSize = 12, HorizontalTextAlignment = TextAlignment.Start
             }), 0, 0);
             int dayPoints = _monthPoints.GetValueOrDefault(date.Date);
-            if (date.Date <= DateTime.Today && dayPoints != 0)
+            if (!_showSales && date.Date <= DateTime.Today && dayPoints != 0)
             {
                 var badge = new Frame
                 {
@@ -293,7 +353,7 @@ public class CalendarPage : LocalizedContentPage
             var cellContent = new VerticalStackLayout { Spacing = 3, Children = { dayHeader } };
 
             Button? selectDay = null;
-            if (clientsForDate.Count > 0)
+            if (!_showSales && clientsForDate.Count > 0)
             {
                 selectDay = new Button { Text = AppStrings.SelectDay, FontSize = 9,
                     HeightRequest = 24, Padding = new Thickness(3, 0),
@@ -304,6 +364,7 @@ public class CalendarPage : LocalizedContentPage
             var chips = new List<Frame>();
             foreach (var client in clientsForDate)
             {
+                if (_showSales) break;
                 var style = MustCallVisuals.Resolve(client, Color.FromArgb("#1565C0"), Colors.White);
                 bool selected = _monthSelection.IsSelected(client);
                 var chipText = new Label
@@ -335,6 +396,26 @@ public class CalendarPage : LocalizedContentPage
                 chip.GestureRecognizers.Add(chipTap);
                 chips.Add(chip);
                 cellContent.Children.Add(chip);
+            }
+            foreach (var record in salesForDate)
+            {
+                var saleChip = new Frame
+                {
+                    Style = (Style)Application.Current!.Resources["CalendarSalesChipStyle"],
+                    Content = new Label
+                    {
+                        Style = (Style)Application.Current.Resources["CalendarSalesChipTextStyle"],
+                        Text = AppStrings.CalendarSaleChip(record.Sale.Name,
+                            record.TypeIds.Where(_saleTypeNames.ContainsKey)
+                                .Select(id => _saleTypeNames[id]))
+                    }
+                };
+                saleChip.GestureRecognizers.Add(new TapGestureRecognizer
+                {
+                    Command = new Command(async () => await OpenDayAsync(date))
+                });
+                chips.Add(saleChip);
+                cellContent.Children.Add(saleChip);
             }
 
             var dayCell = new Frame
@@ -385,8 +466,10 @@ public class CalendarPage : LocalizedContentPage
         _isOpeningDay = true;
         try
         {
+            _keepTabOnNextAppearing = true;
             await DiagnosticNavigation.PushAsync(Navigation,
-                BuildClientsForDatePage(date, _username, _clientDb));
+                _showSales ? new CalendarSalesDayPage(_clientDb, _username, date)
+                    : BuildClientsForDatePage(date, _username, _clientDb));
         }
         finally
         {
@@ -435,7 +518,32 @@ public class CalendarPage : LocalizedContentPage
             _dayHeaderLabels[index].Text = headers[index];
 
         _monthLabel.Text = FormatMonth(_displayedMonth);
+        UpdateTabs();
         ApplyLeadStatsStrings();
+    }
+
+    private void SwitchTab(bool sales)
+    {
+        if (_showSales == sales) return;
+        _showSales = sales;
+        _monthSelection.ClearSelection(false);
+        UpdateTabs();
+        RenderMonthCells();
+    }
+
+    private void UpdateTabs()
+    {
+        _leadsTab.Text = AppStrings.CalendarLeadsTab;
+        _salesTab.Text = AppStrings.CalendarSalesTab(_salesWithDateCount);
+        _leadsTab.BackgroundColor = (Color)Application.Current!.Resources[
+            _showSales ? "PointBreakdownPanel" : "PointBreakdownCard"];
+        _salesTab.BackgroundColor = (Color)Application.Current.Resources[
+            _showSales ? "PointBreakdownCard" : "PointBreakdownPanel"];
+        _noDateSales.Text = AppStrings.CalendarNoFollowUpDate(_salesWithoutDate.Count);
+        _noDateSales.IsVisible = _showSales;
+        _leadStatsScroll.IsVisible = !_showSales;
+        _monthSelection.IsVisible = !_showSales;
+        _monthLegend.IsVisible = !_showSales;
     }
 
     private static string FormatMonth(DateTime month)

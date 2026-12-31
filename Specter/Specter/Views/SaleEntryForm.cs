@@ -14,10 +14,21 @@ public sealed class SaleEntryForm : ContentView
     private readonly Label _dateLabel = new() { Style = NameStyle() };
     private readonly Label _connectedLabel = new() { Style = NameStyle() };
     private readonly Label _connectedDateLabel = new() { Style = NameStyle() };
+    private readonly Label _followUpLabel = new() { Style = NameStyle() };
+    private readonly Label _followUpToggleLabel = new() { Style = NameStyle() };
     private readonly Entry _name = new() { Style = EntryStyle() };
     private readonly Entry _client = new() { Style = EntryStyle() };
     private readonly DatePicker _date = new() { Style = DateStyle(), Date = DateTime.Today };
     private readonly DatePicker _connectedDate = new() { Style = DateStyle(), Date = DateTime.Today };
+    private readonly DatePicker _followUpDate = new() { Style = DateStyle(), Date = DateTime.Today };
+    private readonly TimePicker _followUpTime = new()
+    {
+        Style = (Style)Application.Current!.Resources["SaleFollowUpTimePickerStyle"]
+    };
+    private readonly CheckBox _hasFollowUp = new()
+    {
+        Color = (Color)Application.Current!.Resources["PointBreakdownPositive"]
+    };
     private readonly CheckBox _connected = new()
     {
         Color = (Color)Application.Current!.Resources["PointBreakdownPositive"]
@@ -28,6 +39,8 @@ public sealed class SaleEntryForm : ContentView
     };
     private readonly HorizontalStackLayout _connectedRow;
     private readonly VerticalStackLayout _connectedDateRow;
+    private readonly HorizontalStackLayout _followUpToggleRow;
+    private readonly VerticalStackLayout _followUpRow;
     private readonly HashSet<int> _typeIds = [];
     private readonly HashSet<int> _conductIds = [];
     private bool _connectedDateEdited;
@@ -43,6 +56,7 @@ public sealed class SaleEntryForm : ContentView
     public event Action? SelectionsEdited;
     public event Action? ConnectedDateEdited;
     public event Action? ConnectedEdited;
+    public event Action? FollowUpEdited;
 
     private static Style NameStyle() => (Style)Application.Current!.Resources["PointBreakdownNameStyle"];
     private static Style EntryStyle() => (Style)Application.Current!.Resources["DarkSearchEntryStyle"];
@@ -62,15 +76,36 @@ public sealed class SaleEntryForm : ContentView
             Children = { _connected, _connectedLabel }, IsVisible = showConnection };
         _connectedDateRow = new VerticalStackLayout { Spacing = 6,
             Children = { _connectedDateLabel, _connectedDate }, IsVisible = false };
+        _followUpToggleRow = new HorizontalStackLayout { Spacing = 6,
+            Children = { _hasFollowUp, _followUpToggleLabel } };
+        _followUpRow = new VerticalStackLayout { Spacing = 6, IsVisible = false,
+            Children = { _followUpLabel, _followUpDate, _followUpTime } };
+        _hasFollowUp.CheckedChanged += (_, _) =>
+        {
+            _followUpRow.IsVisible = _hasFollowUp.IsChecked;
+            if (!_settingValues) FollowUpEdited?.Invoke();
+        };
+        _followUpDate.DateSelected += (_, _) =>
+        {
+            if (!_settingValues) FollowUpEdited?.Invoke();
+        };
+        _followUpTime.PropertyChanged += (_, args) =>
+        {
+            if (!_settingValues && args.PropertyName == nameof(TimePicker.Time))
+                FollowUpEdited?.Invoke();
+        };
         _connected.CheckedChanged += (_, _) =>
         {
             _connectedDateRow.IsVisible = _showConnection && _connected.IsChecked;
             if (_settingValues) return;
             if (_connected.IsChecked)
             {
+                _hasFollowUp.IsChecked = false;
+                _followUpToggleRow.IsVisible = false;
                 _connectedDateEdited = false;
                 SetConnectedDate(_date.Date);
             }
+            else _followUpToggleRow.IsVisible = true;
             ConnectedEdited?.Invoke();
         };
         _connectedDate.DateSelected += (_, _) =>
@@ -96,7 +131,8 @@ public sealed class SaleEntryForm : ContentView
         _choices.Clicked += async (_, _) => await ChooseAsync();
         Content = new VerticalStackLayout { Spacing = 8,
             Children = { _nameLabel, _name, _clientLabel, _client, _dateLabel, _date,
-                _choices, _connectedRow, _connectedDateRow } };
+                _choices, _connectedRow, _connectedDateRow,
+                _followUpToggleRow, _followUpRow } };
         ApplyLocalizedStrings();
     }
 
@@ -108,6 +144,12 @@ public sealed class SaleEntryForm : ContentView
         _typeIds.Clear(); _typeIds.UnionWith(record.TypeIds);
         _conductIds.Clear(); _conductIds.UnionWith(record.ConductIds);
         _requireTypes = !record.Sale.ArchivedClientId.HasValue;
+        _settingValues = true;
+        _followUpToggleRow.IsVisible = record.Sale.StatusCode != SaleStatusValues.Connected;
+        _hasFollowUp.IsChecked = record.Sale.FollowUpDate.HasValue;
+        _followUpDate.Date = record.Sale.FollowUpDate?.Date ?? DateTime.Today;
+        _followUpTime.Time = record.Sale.FollowUpDate?.TimeOfDay ?? TimeSpan.Zero;
+        _settingValues = false;
         UpdateChoices();
     }
 
@@ -148,19 +190,25 @@ public sealed class SaleEntryForm : ContentView
         _connectedDateRow.IsVisible = row.Connected;
         SetConnectedDate(row.ConnectedDate ?? date);
         _connectedDateEdited = false;
+        _hasFollowUp.IsChecked = !row.Connected && row.FollowUpDate.HasValue;
+        _followUpToggleRow.IsVisible = !row.Connected;
+        _followUpDate.Date = row.FollowUpDate?.Date ?? date;
+        _followUpTime.Time = row.FollowUpDate?.TimeOfDay ?? TimeSpan.Zero;
         _settingValues = false;
         UpdateChoices();
     }
 
     public bool IsEmpty => string.IsNullOrWhiteSpace(_name.Text) &&
         string.IsNullOrWhiteSpace(_client.Text) && _typeIds.Count == 0 &&
-        _conductIds.Count == 0 && !_connected.IsChecked;
+        _conductIds.Count == 0 && !_connected.IsChecked && !_hasFollowUp.IsChecked;
 
     public SaleEntryDraft CreateDraft() => new(_username, _name.Text ?? "", _client.Text ?? "",
         _date.Date, _typeIds.ToArray(), _conductIds.ToArray(),
         _showConnection && _connected.IsChecked,
         _showConnection && _connected.IsChecked ? _connectedDate.Date : null,
-        _limitToSelectedMonth);
+        _limitToSelectedMonth,
+        _hasFollowUp.IsChecked && !_connected.IsChecked && _followUpToggleRow.IsVisible
+            ? _followUpDate.Date.Add(_followUpTime.Time) : null);
 
     public SaleEntryError Validate(DateTime? month = null) =>
         SaleEntryValidation.Check(CreateDraft(), month, _requireTypes);
@@ -172,6 +220,8 @@ public sealed class SaleEntryForm : ContentView
         _dateLabel.Text = AppStrings.SaleDate;
         _connectedLabel.Text = AppStrings.Connected;
         _connectedDateLabel.Text = AppStrings.SaleConnectedDate;
+        _followUpLabel.Text = AppStrings.SaleFollowUpDate;
+        _followUpToggleLabel.Text = AppStrings.SaleHasFollowUpDate;
         UpdateChoices();
     }
 

@@ -487,6 +487,22 @@
         <Setter Property="BackgroundColor" Value="{StaticResource PointBreakdownCard}" />
         <Setter Property="TextColor" Value="{StaticResource White}" />
     </Style>
+    <Style x:Key="SaleFollowUpTimePickerStyle" TargetType="TimePicker">
+        <Setter Property="BackgroundColor" Value="{StaticResource PointBreakdownCard}" />
+        <Setter Property="TextColor" Value="{StaticResource White}" />
+    </Style>
+    <Style x:Key="CalendarSalesChipStyle" TargetType="Frame">
+        <Setter Property="BackgroundColor" Value="{StaticResource PointBreakdownCard}" />
+        <Setter Property="BorderColor" Value="{StaticResource PointBreakdownBorder}" />
+        <Setter Property="CornerRadius" Value="4" />
+        <Setter Property="Padding" Value="4,2" />
+        <Setter Property="HasShadow" Value="False" />
+    </Style>
+    <Style x:Key="CalendarSalesChipTextStyle" TargetType="Label">
+        <Setter Property="TextColor" Value="{StaticResource White}" />
+        <Setter Property="FontSize" Value="11" />
+        <Setter Property="LineBreakMode" Value="TailTruncation" />
+    </Style>
     <Style x:Key="SaleEntryButtonStyle" TargetType="Button">
         <Setter Property="BackgroundColor" Value="{StaticResource PointBreakdownPanel}" />
         <Setter Property="TextColor" Value="{StaticResource White}" />

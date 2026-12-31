@@ -21,6 +21,26 @@ public sealed class SaleDetailPage : LocalizedContentPage
     private readonly Label _conducts = new() { TextColor = Colors.White };
     private readonly Label _status = new() { TextColor = Colors.White, FontAttributes = FontAttributes.Bold };
     private readonly Label _connectedDate = new() { TextColor = Colors.White };
+    private readonly Label _followUpSummary = new()
+    {
+        Style = (Style)Application.Current!.Resources["PointBreakdownNameStyle"]
+    };
+    private readonly DatePicker _followUpDate = new()
+    {
+        Style = (Style)Application.Current!.Resources["StatsRangeDatePickerStyle"]
+    };
+    private readonly TimePicker _followUpTime = new()
+    {
+        Style = (Style)Application.Current!.Resources["SaleFollowUpTimePickerStyle"]
+    };
+    private readonly Button _setFollowUp = new()
+    {
+        Style = (Style)Application.Current!.Resources["SaleEntryButtonStyle"]
+    };
+    private readonly Button _clearFollowUp = new()
+    {
+        Style = (Style)Application.Current!.Resources["SaleEntryButtonStyle"]
+    };
     private readonly Label _chooseDate = new() { TextColor = Colors.White };
     private readonly DatePicker _connectionDate = new() { Date = DateTime.Today, TextColor = Colors.White,
         BackgroundColor = Color.FromArgb("#2A2A3E") };
@@ -53,6 +73,25 @@ public sealed class SaleDetailPage : LocalizedContentPage
         };
         _edit.Clicked += async (_, _) =>
             await DiagnosticNavigation.PushAsync(Navigation, new AddSalePage(_db, _username, _saleId));
+        _setFollowUp.Clicked += async (_, _) =>
+        {
+            if (_busy) return;
+            _busy = true;
+            try
+            {
+                await _sales.SetFollowUpDateAsync(_username, _saleId,
+                    _followUpDate.Date.Add(_followUpTime.Time));
+                await ReloadAsync();
+            }
+            finally { _busy = false; }
+        };
+        _clearFollowUp.Clicked += async (_, _) =>
+        {
+            if (_busy) return;
+            _busy = true;
+            try { await _sales.SetFollowUpDateAsync(_username, _saleId, null); await ReloadAsync(); }
+            finally { _busy = false; }
+        };
         _delete.Clicked += async (_, _) =>
         {
             if (_busy || _record == null) return;
@@ -70,6 +109,12 @@ public sealed class SaleDetailPage : LocalizedContentPage
         {
             Padding = new Thickness(20), Spacing = 12,
             Children = { _name, _date, _client, _estimatedAmount, _types, _conducts, _status, _connectedDate,
+                new Frame { Style = (Style)Application.Current!.Resources["PointBreakdownPanelStyle"],
+                    Content = new VerticalStackLayout { Spacing = 6, Children =
+                    { _followUpSummary, _followUpDate, _followUpTime,
+                        new FlexLayout { Direction = Microsoft.Maui.Layouts.FlexDirection.Row,
+                            Wrap = Microsoft.Maui.Layouts.FlexWrap.Wrap,
+                            Children = { _setFollowUp, _clearFollowUp } } } } },
                 _chooseDate, _connectionDate, _mark, _unmark,
                 new HorizontalStackLayout { Spacing = 8, Children = { _edit, _delete } } }
         } };
@@ -97,6 +142,8 @@ public sealed class SaleDetailPage : LocalizedContentPage
         _typeNames = _typeMap.ToDictionary(x => x.Key, x => x.Value.Name);
         _conductNames = (await _sales.GetConductsAsync(_username)).ToDictionary(x => x.Id, x => x.Name);
         _connectionDate.Date = _record.Sale.ConnectedDate?.Date ?? DateTime.Today;
+        _followUpDate.Date = _record.Sale.FollowUpDate?.Date ?? DateTime.Today;
+        _followUpTime.Time = _record.Sale.FollowUpDate?.TimeOfDay ?? TimeSpan.Zero;
         Render();
     }
 
@@ -118,6 +165,13 @@ public sealed class SaleDetailPage : LocalizedContentPage
         _connectedDate.Text = connected && sale.ConnectedDate.HasValue
             ? AppStrings.ConnectedDate + ": " + sale.ConnectedDate.Value.ToString("d") : "";
         _unmark.IsEnabled = connected;
+        _followUpSummary.Text = AppStrings.SaleFollowUpDate + ": " +
+            (sale.FollowUpDate.HasValue ? sale.FollowUpDate.Value.ToString("g") :
+                AppStrings.SaleNoFollowUpDate);
+        _followUpDate.IsEnabled = !connected;
+        _followUpTime.IsEnabled = !connected;
+        _setFollowUp.IsEnabled = !connected;
+        _clearFollowUp.IsEnabled = !connected && sale.FollowUpDate.HasValue;
     }
 
     protected override void ApplyLocalizedStrings()
@@ -128,6 +182,8 @@ public sealed class SaleDetailPage : LocalizedContentPage
         _unmark.Text = AppStrings.MarkNotConnected;
         _edit.Text = AppStrings.Edit;
         _delete.Text = AppStrings.Delete;
+        _setFollowUp.Text = AppStrings.SaleChangeFollowUpDate;
+        _clearFollowUp.Text = AppStrings.SaleClearFollowUpDate;
         Render();
     }
 }

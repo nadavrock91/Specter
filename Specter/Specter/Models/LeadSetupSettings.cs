@@ -12,4 +12,11 @@ public sealed class LeadSetupSettings
     public bool AutoArchiveNewLeads { get; set; }
     public int AutoArchiveDefaultDays { get; set; } = 30;
     public bool AskPointsWhenCreatingChecklistItems { get; set; } = true;
+    public string CalendarDefaultTab { get; set; } = CalendarDefaultTabs.Leads;
+}
+
+public static class CalendarDefaultTabs
+{
+    public const string Leads = "leads";
+    public const string SalesNotConnected = "sales_not_connected";
 }

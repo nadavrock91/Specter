@@ -21,6 +21,8 @@ public class SettingsPage : LocalizedContentPage
     private readonly Switch _autoArchiveNewLeadsSwitch;
     private readonly Label _askChecklistPointsLabel;
     private readonly Switch _askChecklistPointsSwitch;
+    private readonly Label _calendarDefaultTabLabel;
+    private readonly Picker _calendarDefaultTabPicker;
     private readonly Button _applyAutoArchiveButton;
     private readonly Label _stylePresetsHeading;
     private readonly Button _addStylePresetButton;
@@ -249,6 +251,30 @@ public class SettingsPage : LocalizedContentPage
             Content = CreateAutoArchiveSettingRow(
                 _askChecklistPointsLabel, _askChecklistPointsSwitch)
         };
+        _calendarDefaultTabLabel = new Label
+        {
+            Style = (Style)Application.Current.Resources["PointBreakdownNameStyle"],
+            VerticalTextAlignment = TextAlignment.Center
+        };
+        _calendarDefaultTabPicker = new Picker
+        {
+            Style = (Style)Application.Current.Resources["StatsRangePickerStyle"],
+            WidthRequest = 190
+        };
+        _calendarDefaultTabPicker.SelectedIndexChanged += async (_, _) =>
+        {
+            if (_isRefreshingLeadSettings || _calendarDefaultTabPicker.SelectedIndex < 0) return;
+            await LeadSetupSettingsService.SaveFieldAsync(
+                nameof(LeadSetupSettings.CalendarDefaultTab),
+                _calendarDefaultTabPicker.SelectedIndex == 0
+                    ? CalendarDefaultTabs.Leads : CalendarDefaultTabs.SalesNotConnected);
+        };
+        var calendarTabSection = new Frame
+        {
+            Style = (Style)Application.Current.Resources["PointBreakdownPanelStyle"],
+            Content = CreateAutoArchiveSettingRow(
+                _calendarDefaultTabLabel, _calendarDefaultTabPicker)
+        };
 
         _stylePresetsHeading = new Label
         {
@@ -394,6 +420,7 @@ public class SettingsPage : LocalizedContentPage
                     calendarExpirySection,
                     autoArchiveSection,
                     checklistPointsSection,
+                    calendarTabSection,
                     _toolbarHeading,
                     _buttonsDescription,
                     buttonPlaceTabs,
@@ -460,6 +487,16 @@ public class SettingsPage : LocalizedContentPage
         _autoArchiveDaysLabel.Text = AppStrings.AutoArchiveDefaultDays;
         _autoArchiveNewLeadsLabel.Text = AppStrings.AutoArchiveNewLeads;
         _askChecklistPointsLabel.Text = AppStrings.AskChecklistItemPointsSetting;
+        _calendarDefaultTabLabel.Text = AppStrings.CalendarOpensOn;
+        bool wasRefreshingLeadSettings = _isRefreshingLeadSettings;
+        _isRefreshingLeadSettings = true;
+        _calendarDefaultTabPicker.Items.Clear();
+        _calendarDefaultTabPicker.Items.Add(AppStrings.CalendarLeadsTab);
+        _calendarDefaultTabPicker.Items.Add(AppStrings.CalendarSalesNotConnected);
+        _calendarDefaultTabPicker.SelectedIndex =
+            LeadSetupSettingsService.Current.CalendarDefaultTab ==
+            CalendarDefaultTabs.SalesNotConnected ? 1 : 0;
+        _isRefreshingLeadSettings = wasRefreshingLeadSettings;
         _applyAutoArchiveButton.Text = AppStrings.ApplyAutoArchiveToAllActive;
         _stylePresetsHeading.Text = AppStrings.StylePresetsHeading;
         _addStylePresetButton.Text = AppStrings.AddStylePreset;
@@ -949,6 +986,9 @@ public class SettingsPage : LocalizedContentPage
             _autoArchiveNewLeadsSwitch.IsToggled = archive.EnabledForNewLeads;
             _askChecklistPointsSwitch.IsToggled =
                 LeadSetupSettingsService.Current.AskPointsWhenCreatingChecklistItems;
+            _calendarDefaultTabPicker.SelectedIndex =
+                LeadSetupSettingsService.Current.CalendarDefaultTab ==
+                CalendarDefaultTabs.SalesNotConnected ? 1 : 0;
             _autoArchiveDaysEntry.Text = archive.DefaultDays.ToString();
             UpdateCalendarExpiryStatus();
         }

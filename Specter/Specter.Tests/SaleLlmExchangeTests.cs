@@ -90,6 +90,30 @@ public sealed class SaleLlmExchangeTests
         Assert.Contains("Follow up", prompt);
         Assert.Contains("client_number", prompt);
         Assert.Contains("connected_date", prompt);
+        Assert.Contains("follow_up_date", prompt);
         Assert.Contains("2025-05-02", prompt);
+    }
+
+    [Theory]
+    [InlineData("2025-06-02", 0, 0)]
+    [InlineData("2025-06-02 14:30", 14, 30)]
+    public void ImportReadsOptionalFollowUpDateAndTime(string text, int hour, int minute)
+    {
+        string json = "[{\"name\":\"A\",\"client_number\":\"C-1\",\"date\":\"2025-05-02\"," +
+            "\"sale_types\":[],\"conducts\":[],\"connected\":false," +
+            "\"follow_up_date\":\"" + text + "\"}]";
+        Assert.True(SaleLlmExchange.TryParse(json, Types, Conducts, out var rows));
+        var row = Assert.Single(rows);
+        Assert.Equal(new DateTime(2025, 6, 2, hour, minute, 0), row.FollowUpDate);
+        Assert.Empty(row.Issues);
+    }
+
+    [Fact]
+    public void ImportMarksInvalidFollowUpDate()
+    {
+        const string json = "[{\"date\":\"2025-05-02\",\"follow_up_date\":\"tomorrow\"}]";
+        Assert.True(SaleLlmExchange.TryParse(json, Types, Conducts, out var rows));
+        Assert.Contains(Assert.Single(rows).Issues,
+            issue => issue.Kind == SaleImportIssueKind.InvalidFollowUpDate);
     }
 }

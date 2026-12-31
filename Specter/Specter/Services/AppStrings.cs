@@ -118,6 +118,7 @@ public static class AppStrings
             "edit_sales_game_point" or "archive_sales_game_point" => $"point: {reference}",
             "set_setting" => $"name: {string.Join("|", LeadSetupSettingsService.SettingNames)}; value: true|false|integer",
             SetChecklistPointsPromptActionCode => "enabled: true|false",
+            "set_calendar_default_tab" => "tab: leads|sales_not_connected",
             _ => action
         };
     }
@@ -1392,6 +1393,23 @@ public static class AppStrings
     public static string PickDate        => Language == AppLanguage.English ? "Pick date"         : "בחר תאריך";
     public static string Confirm         => Language == AppLanguage.English ? "Confirm"           : "אישור";
     public static string CalendarTitle   => Language == AppLanguage.English ? "Calendar"          : "לוח שנה";
+    public static string CalendarLeadsTab => Language == AppLanguage.English ? "Leads" : "לידים";
+    public static string CalendarSalesNotConnected => Language == AppLanguage.English
+        ? "Sales not connected" : "מכירות ללא חיבור";
+    public static string CalendarSalesTab(int count) => Language == AppLanguage.English
+        ? $"{CalendarSalesNotConnected} ({AppLayout.FixedText(count)})"
+        : $"{CalendarSalesNotConnected} ({AppLayout.FixedText(count)})";
+    public static string CalendarNoFollowUpDate(int count) => Language == AppLanguage.English
+        ? $"No follow-up date ({AppLayout.FixedText(count)})"
+        : $"ללא תאריך מעקב ({AppLayout.FixedText(count)})";
+    public static string CalendarOpensOn => Language == AppLanguage.English
+        ? "Calendar opens on" : "לוח השנה נפתח על";
+    public static string NoSalesOnCalendarDay => Language == AppLanguage.English
+        ? "No not-connected sales on this day" : "אין מכירות ללא חיבור ביום זה";
+    public static string CalendarNoDateSalesTitle => Language == AppLanguage.English
+        ? "Sales without a follow-up date" : "מכירות ללא תאריך מעקב";
+    public static string CalendarSaleChip(string name, IEnumerable<string> types) =>
+        name + " · " + string.Join(", ", types);
     public static IReadOnlyList<string> DayHeaders => Language == AppLanguage.English
         ? ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]
         : ["א׳", "ב׳", "ג׳", "ד׳", "ה׳", "ו׳", "ש׳"];
@@ -1766,8 +1784,8 @@ public static class AppStrings
         ? "Turn the sales in the notes below into the exact JSON format shown. Output only the JSON array. Invent nothing. Leave unknown text, date and list fields empty. Set connected to true only when connection is stated; otherwise use false. Use only the listed sale type and conduct names."
         : "הפוך את המכירות בהערות שלמטה למבנה ה־JSON המדויק שמוצג. החזר רק מערך JSON. אין להמציא פרטים. השאר שדות טקסט, תאריך ורשימות ריקים כשאין מידע. קבע connected כ־true רק אם צוין שנוצר קשר; אחרת השתמש ב־false. השתמש רק בשמות סוגי המכירה והפעולות המופיעים ברשימות.";
     public static string SaleImportPromptFormat => Language == AppLanguage.English
-        ? "Exact format: one object per sale. Dates use yyyy-MM-dd; connected_date is empty when not stated."
-        : "מבנה מדויק: אובייקט אחד לכל מכירה. תאריכים בפורמט yyyy-MM-dd; connected_date ריק כשלא צוין.";
+        ? "Exact format: one object per sale. Dates use yyyy-MM-dd; follow_up_date may also use yyyy-MM-dd HH:mm. Leave connected_date and follow_up_date empty when not stated."
+        : "מבנה מדויק: אובייקט אחד לכל מכירה. תאריכים בפורמט yyyy-MM-dd; follow_up_date יכול לכלול גם שעה בפורמט yyyy-MM-dd HH:mm. השאר connected_date ו־follow_up_date ריקים כשלא צוינו.";
     public static string SaleImportAllowedTypes => Language == AppLanguage.English
         ? "Allowed sale type names:" : "שמות סוגי מכירה מותרים:";
     public static string SaleImportAllowedConducts => Language == AppLanguage.English
@@ -1790,6 +1808,9 @@ public static class AppStrings
     public static string SaleImportInvalidDate(string value) => Language == AppLanguage.English
         ? $"Invalid sale date: {value}. Choose a date."
         : $"תאריך מכירה לא תקין: {value}. יש לבחור תאריך.";
+    public static string SaleImportInvalidFollowUpDate(string value) => Language == AppLanguage.English
+        ? $"Invalid follow-up date: {value}. Choose a date and time or clear it."
+        : $"תאריך מעקב לא תקין: {value}. יש לבחור תאריך ושעה או לנקות אותו.";
     public static string SaleImportUnknownType(string value) => Language == AppLanguage.English
         ? $"Unknown sale type: {value}. Choose a saved type."
         : $"סוג מכירה לא מוכר: {value}. יש לבחור סוג שמור.";
@@ -1823,6 +1844,16 @@ public static class AppStrings
     public static string EditSale => Language == AppLanguage.English ? "Edit sale" : "ערוך מכירה";
     public static string SaleClientNumber => Language == AppLanguage.English ? "Client number" : "מספר לקוח";
     public static string SaleDate => Language == AppLanguage.English ? "Date" : "תאריך";
+    public static string SaleFollowUpDate => Language == AppLanguage.English
+        ? "Follow-up date and time" : "תאריך ושעת מעקב";
+    public static string SaleHasFollowUpDate => Language == AppLanguage.English
+        ? "Schedule follow-up" : "קבע מעקב";
+    public static string SaleChangeFollowUpDate => Language == AppLanguage.English
+        ? "Change follow-up date" : "שנה תאריך מעקב";
+    public static string SaleClearFollowUpDate => Language == AppLanguage.English
+        ? "Clear follow-up date" : "נקה תאריך מעקב";
+    public static string SaleNoFollowUpDate => Language == AppLanguage.English
+        ? "No follow-up date" : "ללא תאריך מעקב";
     public static string SaleConnectedDate => Language == AppLanguage.English
         ? "Connected date" : "תאריך חיבור";
     public static string SaleEntryErrorMessage(SaleEntryError error) => error switch

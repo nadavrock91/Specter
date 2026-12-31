@@ -79,7 +79,8 @@ public sealed class SetupCommandsService
         new("set_sales_game_priority", ["point", "priority"], [], "{\"action\":\"set_sales_game_priority\",\"point\":1,\"priority\":5}"),
         new("archive_sales_game_point", ["point"], [], "{\"action\":\"archive_sales_game_point\",\"point\":1}"),
         new("set_setting", ["name", "value"], [], "{\"action\":\"set_setting\",\"name\":\"auto_archive_default_days\",\"value\":30}"),
-        new(SetChecklistPointsPromptActionCode, ["enabled"], [], "{\"action\":\"set_checklist_points_prompt\",\"enabled\":false}")
+        new(SetChecklistPointsPromptActionCode, ["enabled"], [], "{\"action\":\"set_checklist_points_prompt\",\"enabled\":false}"),
+        new("set_calendar_default_tab", ["tab"], [], "{\"action\":\"set_calendar_default_tab\",\"tab\":\"sales_not_connected\"}")
     ];
 
     public static IReadOnlyList<SetupCommandDefinition> RewardRuleActions =>
@@ -236,6 +237,7 @@ public sealed class SetupCommandsService
         builder.AppendLine($"- auto_archive_new_leads: {settings.AutoArchiveNewLeads.ToString().ToLowerInvariant()}");
         builder.AppendLine($"- auto_archive_default_days: {settings.AutoArchiveDefaultDays}");
         builder.AppendLine($"- {ChecklistPointsPromptSettingCode}: {settings.AskPointsWhenCreatingChecklistItems.ToString().ToLowerInvariant()}");
+        builder.AppendLine($"- calendar_default_tab: {settings.CalendarDefaultTab}");
         builder.AppendLine(AppStrings.CommandUnavailableDeviceSettings);
         return builder.ToString();
     }
@@ -787,6 +789,16 @@ public sealed class SetupCommandsService
                 changes.Add(AppStrings.CommandSettingValue(
                     ChecklistPointsPromptSettingCode,
                     state.Settings.AskPointsWhenCreatingChecklistItems.ToString().ToLowerInvariant()));
+                break;
+            }
+            case "set_calendar_default_tab":
+            {
+                string tab = RequiredString(element, "tab");
+                if (tab != CalendarDefaultTabs.Leads && tab != CalendarDefaultTabs.SalesNotConnected)
+                    throw new FormatException(AppStrings.CommandInvalidValue(tab));
+                state.Settings.CalendarDefaultTab = tab;
+                if (db != null) db.InsertOrReplace(state.Settings);
+                changes.Add(AppStrings.CommandSettingValue("calendar_default_tab", tab));
                 break;
             }
             case "set_setting":
