@@ -21,6 +21,10 @@ public class CalendarPage : LocalizedContentPage
     private Label _lblLead4to6d = null!;
     private Label _lblLead7dPlus = null!;
     private readonly Grid _calendarGrid;
+    private readonly ScrollView _pageScroll = new()
+    {
+        Orientation = ScrollOrientation.Vertical
+    };
     private readonly Button _leadsTab = new()
     {
         Style = (Style)Application.Current!.Resources["SaleEntryButtonStyle"]
@@ -33,7 +37,7 @@ public class CalendarPage : LocalizedContentPage
     {
         Style = (Style)Application.Current!.Resources["SaleEntryButtonStyle"]
     };
-    private readonly ScrollView _leadStatsScroll;
+    private readonly FlexLayout _leadStatsStrip;
     private readonly LeadSelectionBar _monthSelection;
     private readonly LeadLabelLegend _monthLegend;
     private List<Client> _monthClients = new();
@@ -146,19 +150,18 @@ public class CalendarPage : LocalizedContentPage
         _lblLead4to6d = new Label { FontSize = 12, TextColor = Color.FromArgb("#EF5350") };
         _lblLead7dPlus = new Label { FontSize = 12, TextColor = Color.FromArgb("#888888") };
 
-        var statsStrip = new HorizontalStackLayout
+        _leadStatsStrip = new FlexLayout
         {
-            Spacing = 12,
+            Direction = Microsoft.Maui.Layouts.FlexDirection.Row,
+            Wrap = Microsoft.Maui.Layouts.FlexWrap.Wrap,
             Padding = new Thickness(0, 0, 0, 4),
             Children = { _lblLeadTotal, _lblLeadToday, _lblLead1d, _lblLead3d, _lblLead4to6d, _lblLead7dPlus }
         };
-        _leadStatsScroll = new ScrollView
-        {
-            Orientation = ScrollOrientation.Horizontal,
-            Content = statsStrip
-        };
-        _leadsTab.Clicked += (_, _) => SwitchTab(false);
-        _salesTab.Clicked += (_, _) => SwitchTab(true);
+        foreach (var label in new[] { _lblLeadTotal, _lblLeadToday, _lblLead1d,
+            _lblLead3d, _lblLead4to6d, _lblLead7dPlus })
+            label.Margin = new Thickness(0, 0, 12, 4);
+        _leadsTab.Clicked += async (_, _) => await SwitchTabAsync(false);
+        _salesTab.Clicked += async (_, _) => await SwitchTabAsync(true);
         _noDateSales.Clicked += async (_, _) =>
         {
             _keepTabOnNextAppearing = true;
@@ -171,43 +174,22 @@ public class CalendarPage : LocalizedContentPage
             Wrap = Microsoft.Maui.Layouts.FlexWrap.Wrap,
             Children = { _leadsTab, _salesTab }
         };
-        var calendarScroll = new ScrollView
-        {
-            Content = _calendarGrid,
-            Orientation = ScrollOrientation.Vertical
-        };
-
-        Content = new Grid
+        _pageScroll.Content = new VerticalStackLayout
         {
             Padding = new Thickness(16),
-            RowSpacing = 12,
-            RowDefinitions =
-            {
-                new RowDefinition(GridLength.Auto),
-                new RowDefinition(GridLength.Auto),
-                new RowDefinition(GridLength.Auto),
-                new RowDefinition(GridLength.Auto),
-                new RowDefinition(GridLength.Auto),
-                new RowDefinition(GridLength.Auto),
-                new RowDefinition(GridLength.Star)
-            },
+            Spacing = 12,
             Children =
             {
                 tabBar,
                 topBar,
-                _leadStatsScroll,
+                _leadStatsStrip,
                 _noDateSales,
                 _monthSelection,
                 _monthLegend,
-                calendarScroll
+                _calendarGrid
             }
         };
-        Grid.SetRow(topBar, 1);
-        Grid.SetRow(_leadStatsScroll, 2);
-        Grid.SetRow(_noDateSales, 3);
-        Grid.SetRow(_monthSelection, 4);
-        Grid.SetRow(_monthLegend, 5);
-        Grid.SetRow(calendarScroll, 6);
+        Content = _pageScroll;
         UpdateTabs();
         ApplyLocalizedStrings();
     }
@@ -261,6 +243,7 @@ public class CalendarPage : LocalizedContentPage
         _monthSelection.ClearSelection(false);
         _displayedMonth = _displayedMonth.AddMonths(monthOffset);
         await LoadMonthAsync();
+        await _pageScroll.ScrollToAsync(0, 0, false);
     }
 
     private async Task LoadMonthAsync()
@@ -550,13 +533,14 @@ public class CalendarPage : LocalizedContentPage
         ApplyLeadStatsStrings();
     }
 
-    private void SwitchTab(bool sales)
+    private async Task SwitchTabAsync(bool sales)
     {
         if (_showSales == sales) return;
         _showSales = sales;
         _monthSelection.ClearSelection(false);
         UpdateTabs();
         RenderMonthCells();
+        await _pageScroll.ScrollToAsync(0, 0, false);
     }
 
     private void UpdateTabs()
@@ -569,7 +553,7 @@ public class CalendarPage : LocalizedContentPage
             _showSales ? "PointBreakdownCard" : "PointBreakdownPanel"];
         _noDateSales.Text = AppStrings.CalendarNoFollowUpDate(_salesWithoutDate.Count);
         _noDateSales.IsVisible = _showSales;
-        _leadStatsScroll.IsVisible = !_showSales;
+        _leadStatsStrip.IsVisible = !_showSales;
         _monthSelection.IsVisible = !_showSales;
         _monthLegend.IsVisible = !_showSales;
     }
