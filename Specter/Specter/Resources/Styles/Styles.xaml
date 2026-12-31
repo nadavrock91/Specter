@@ -503,6 +503,17 @@
         <Setter Property="FontSize" Value="11" />
         <Setter Property="LineBreakMode" Value="TailTruncation" />
     </Style>
+    <Style x:Key="CalendarMoreChipStyle" TargetType="Frame">
+        <Setter Property="BackgroundColor" Value="{StaticResource PointBreakdownPanel}" />
+        <Setter Property="BorderColor" Value="{StaticResource PointBreakdownBorder}" />
+        <Setter Property="CornerRadius" Value="4" />
+        <Setter Property="Padding" Value="4,2" />
+        <Setter Property="HasShadow" Value="False" />
+    </Style>
+    <Style x:Key="CalendarMoreChipTextStyle" TargetType="Label">
+        <Setter Property="TextColor" Value="{StaticResource PointBreakdownMuted}" />
+        <Setter Property="FontSize" Value="11" />
+    </Style>
     <Style x:Key="SaleEntryButtonStyle" TargetType="Button">
         <Setter Property="BackgroundColor" Value="{StaticResource PointBreakdownPanel}" />
         <Setter Property="TextColor" Value="{StaticResource White}" />

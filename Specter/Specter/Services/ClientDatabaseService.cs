@@ -318,6 +318,10 @@ public class ClientDatabaseService
                     !leadSettingsColumns.Any(column => column.Name ==
                         nameof(LeadSetupSettings.CalendarDefaultTab)))
                     conn.Execute("ALTER TABLE lead_setup_settings ADD COLUMN CalendarDefaultTab TEXT NOT NULL DEFAULT 'leads'");
+                if (leadSettingsColumns.Count > 0 &&
+                    !leadSettingsColumns.Any(column => column.Name ==
+                        nameof(LeadSetupSettings.CalendarDayChipLimit)))
+                    conn.Execute("ALTER TABLE lead_setup_settings ADD COLUMN CalendarDayChipLimit INTEGER NOT NULL DEFAULT 4");
                 conn.CreateTable<LeadSetupSettings>();
                 conn.Execute("CREATE UNIQUE INDEX IF NOT EXISTS IX_toolbar_items_user_code ON toolbar_items (Username, DestinationCode)");
                 conn.Execute("CREATE UNIQUE INDEX IF NOT EXISTS IX_scoring_versions_active_user ON scoring_versions (Username) WHERE IsActive = 1");

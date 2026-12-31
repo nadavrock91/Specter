@@ -23,6 +23,8 @@ public class SettingsPage : LocalizedContentPage
     private readonly Switch _askChecklistPointsSwitch;
     private readonly Label _calendarDefaultTabLabel;
     private readonly Picker _calendarDefaultTabPicker;
+    private readonly Label _calendarChipLimitLabel;
+    private readonly Picker _calendarChipLimitPicker;
     private readonly Button _applyAutoArchiveButton;
     private readonly Label _stylePresetsHeading;
     private readonly Button _addStylePresetButton;
@@ -275,6 +277,32 @@ public class SettingsPage : LocalizedContentPage
             Content = CreateAutoArchiveSettingRow(
                 _calendarDefaultTabLabel, _calendarDefaultTabPicker)
         };
+        _calendarChipLimitLabel = new Label
+        {
+            Style = (Style)Application.Current.Resources["PointBreakdownNameStyle"],
+            VerticalTextAlignment = TextAlignment.Center
+        };
+        _calendarChipLimitPicker = new Picker
+        {
+            Style = (Style)Application.Current.Resources["StatsRangePickerStyle"],
+            WidthRequest = 80
+        };
+        foreach (int value in Enumerable.Range(CalendarDayChipLimit.Minimum,
+            CalendarDayChipLimit.Maximum - CalendarDayChipLimit.Minimum + 1))
+            _calendarChipLimitPicker.Items.Add(AppLayout.FixedText(value));
+        _calendarChipLimitPicker.SelectedIndexChanged += async (_, _) =>
+        {
+            if (_isRefreshingLeadSettings || _calendarChipLimitPicker.SelectedIndex < 0) return;
+            await LeadSetupSettingsService.SaveFieldAsync(
+                nameof(LeadSetupSettings.CalendarDayChipLimit),
+                _calendarChipLimitPicker.SelectedIndex + CalendarDayChipLimit.Minimum);
+        };
+        var calendarChipLimitSection = new Frame
+        {
+            Style = (Style)Application.Current.Resources["PointBreakdownPanelStyle"],
+            Content = CreateAutoArchiveSettingRow(
+                _calendarChipLimitLabel, _calendarChipLimitPicker)
+        };
 
         _stylePresetsHeading = new Label
         {
@@ -421,6 +449,7 @@ public class SettingsPage : LocalizedContentPage
                     autoArchiveSection,
                     checklistPointsSection,
                     calendarTabSection,
+                    calendarChipLimitSection,
                     _toolbarHeading,
                     _buttonsDescription,
                     buttonPlaceTabs,
@@ -488,6 +517,7 @@ public class SettingsPage : LocalizedContentPage
         _autoArchiveNewLeadsLabel.Text = AppStrings.AutoArchiveNewLeads;
         _askChecklistPointsLabel.Text = AppStrings.AskChecklistItemPointsSetting;
         _calendarDefaultTabLabel.Text = AppStrings.CalendarOpensOn;
+        _calendarChipLimitLabel.Text = AppStrings.CalendarDayChipLimitSetting;
         bool wasRefreshingLeadSettings = _isRefreshingLeadSettings;
         _isRefreshingLeadSettings = true;
         _calendarDefaultTabPicker.Items.Clear();
@@ -496,6 +526,10 @@ public class SettingsPage : LocalizedContentPage
         _calendarDefaultTabPicker.SelectedIndex =
             LeadSetupSettingsService.Current.CalendarDefaultTab ==
             CalendarDefaultTabs.SalesNotConnected ? 1 : 0;
+        _calendarChipLimitPicker.SelectedIndex = Math.Clamp(
+            LeadSetupSettingsService.Current.CalendarDayChipLimit,
+            CalendarDayChipLimit.Minimum, CalendarDayChipLimit.Maximum) -
+            CalendarDayChipLimit.Minimum;
         _isRefreshingLeadSettings = wasRefreshingLeadSettings;
         _applyAutoArchiveButton.Text = AppStrings.ApplyAutoArchiveToAllActive;
         _stylePresetsHeading.Text = AppStrings.StylePresetsHeading;
@@ -989,6 +1023,10 @@ public class SettingsPage : LocalizedContentPage
             _calendarDefaultTabPicker.SelectedIndex =
                 LeadSetupSettingsService.Current.CalendarDefaultTab ==
                 CalendarDefaultTabs.SalesNotConnected ? 1 : 0;
+            _calendarChipLimitPicker.SelectedIndex = Math.Clamp(
+                LeadSetupSettingsService.Current.CalendarDayChipLimit,
+                CalendarDayChipLimit.Minimum, CalendarDayChipLimit.Maximum) -
+                CalendarDayChipLimit.Minimum;
             _autoArchiveDaysEntry.Text = archive.DefaultDays.ToString();
             UpdateCalendarExpiryStatus();
         }

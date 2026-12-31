@@ -23,6 +23,7 @@ public sealed class DatabaseTests
         Assert.NotNull(row);
         Assert.True(row.AskPointsWhenCreatingChecklistItems);
         Assert.Equal(CalendarDefaultTabs.Leads, row.CalendarDefaultTab);
+        Assert.Equal(CalendarDayChipLimit.Default, row.CalendarDayChipLimit);
     }
 
     [Fact]
@@ -46,6 +47,8 @@ public sealed class DatabaseTests
             column => column.Name == nameof(LeadSetupSettings.AskPointsWhenCreatingChecklistItems));
         Assert.Contains((await connection.GetTableInfoAsync("lead_setup_settings")),
             column => column.Name == nameof(LeadSetupSettings.CalendarDefaultTab));
+        Assert.Contains((await connection.GetTableInfoAsync("lead_setup_settings")),
+            column => column.Name == nameof(LeadSetupSettings.CalendarDayChipLimit));
         Assert.Contains((await connection.GetTableInfoAsync("sales")),
             column => column.Name == nameof(Sale.FollowUpDate));
     }

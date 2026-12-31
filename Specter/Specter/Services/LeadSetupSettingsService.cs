@@ -32,7 +32,7 @@ public static class LeadSetupSettingsService
                 foreach (string accountUsername in accountUsernames
                     .Where(name => !string.IsNullOrWhiteSpace(name))
                     .Distinct(StringComparer.Ordinal))
-                    db.Execute("INSERT OR IGNORE INTO lead_setup_settings (Username, ExpiryEnabled, ExpiryDays, AutoArchiveNewLeads, AutoArchiveDefaultDays, AskPointsWhenCreatingChecklistItems, CalendarDefaultTab) VALUES (?, ?, ?, ?, ?, 1, 'leads')",
+                    db.Execute("INSERT OR IGNORE INTO lead_setup_settings (Username, ExpiryEnabled, ExpiryDays, AutoArchiveNewLeads, AutoArchiveDefaultDays, AskPointsWhenCreatingChecklistItems, CalendarDefaultTab, CalendarDayChipLimit) VALUES (?, ?, ?, ?, ?, 1, 'leads', 4)",
                         accountUsername, legacy.ExpiryEnabled, legacy.ExpiryDays,
                         legacy.AutoArchiveNewLeads, legacy.AutoArchiveDefaultDays);
             }
@@ -63,10 +63,11 @@ public static class LeadSetupSettingsService
             lock (Gate) retained = Copy(_current);
             retained.Username = username;
             await connection.ExecuteAsync(
-                "INSERT OR IGNORE INTO lead_setup_settings (Username, ExpiryEnabled, ExpiryDays, AutoArchiveNewLeads, AutoArchiveDefaultDays, AskPointsWhenCreatingChecklistItems, CalendarDefaultTab) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                "INSERT OR IGNORE INTO lead_setup_settings (Username, ExpiryEnabled, ExpiryDays, AutoArchiveNewLeads, AutoArchiveDefaultDays, AskPointsWhenCreatingChecklistItems, CalendarDefaultTab, CalendarDayChipLimit) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
                 retained.Username, retained.ExpiryEnabled, retained.ExpiryDays,
                 retained.AutoArchiveNewLeads, retained.AutoArchiveDefaultDays,
-                retained.AskPointsWhenCreatingChecklistItems, retained.CalendarDefaultTab);
+                retained.AskPointsWhenCreatingChecklistItems, retained.CalendarDefaultTab,
+                retained.CalendarDayChipLimit);
             row = await connection.FindAsync<LeadSetupSettings>(username)
                 ?? throw new InvalidOperationException(AppStrings.LeadSettingsUnavailable);
         }
@@ -92,6 +93,7 @@ public static class LeadSetupSettingsService
             nameof(LeadSetupSettings.AskPointsWhenCreatingChecklistItems) =>
                 nameof(LeadSetupSettings.AskPointsWhenCreatingChecklistItems),
             nameof(LeadSetupSettings.CalendarDefaultTab) => nameof(LeadSetupSettings.CalendarDefaultTab),
+            nameof(LeadSetupSettings.CalendarDayChipLimit) => nameof(LeadSetupSettings.CalendarDayChipLimit),
             _ => throw new ArgumentOutOfRangeException(nameof(field))
         };
         var connection = await database.GetConnectionAsync();
@@ -114,6 +116,7 @@ public static class LeadSetupSettingsService
         AutoArchiveNewLeads = source.AutoArchiveNewLeads,
         AutoArchiveDefaultDays = source.AutoArchiveDefaultDays,
         AskPointsWhenCreatingChecklistItems = source.AskPointsWhenCreatingChecklistItems,
-        CalendarDefaultTab = source.CalendarDefaultTab
+        CalendarDefaultTab = source.CalendarDefaultTab,
+        CalendarDayChipLimit = source.CalendarDayChipLimit
     };
 }

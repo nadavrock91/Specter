@@ -9,6 +9,7 @@ public enum AppLanguage { English, Hebrew }
 public static class AppStrings
 {
     public const string SetChecklistPointsPromptActionCode = "set_checklist_points_prompt";
+    public const string SetCalendarDayChipLimitActionCode = "set_calendar_day_chip_limit";
     public static string CommandsTitle => Language == AppLanguage.English ? "Commands" : "פקודות";
     public static string CommandInput => Language == AppLanguage.English ? "Paste a JSON array of setup commands" : "הדבק מערך JSON של פקודות הגדרה";
     public static string CommandPreview => Language == AppLanguage.English ? "Preview" : "תצוגה מקדימה";
@@ -119,6 +120,7 @@ public static class AppStrings
             "set_setting" => $"name: {string.Join("|", LeadSetupSettingsService.SettingNames)}; value: true|false|integer",
             SetChecklistPointsPromptActionCode => "enabled: true|false",
             "set_calendar_default_tab" => "tab: leads|sales_not_connected",
+            SetCalendarDayChipLimitActionCode => "limit: 1..20",
             _ => action
         };
     }
@@ -1404,6 +1406,11 @@ public static class AppStrings
         : $"ללא תאריך מעקב ({AppLayout.FixedText(count)})";
     public static string CalendarOpensOn => Language == AppLanguage.English
         ? "Calendar opens on" : "לוח השנה נפתח על";
+    public static string CalendarDayChipLimitSetting => Language == AppLanguage.English
+        ? "Leads shown per Calendar day" : "מספר לידים מוצגים בכל יום בלוח השנה";
+    public static string CalendarMoreChips(int hidden) => Language == AppLanguage.English
+        ? $"+{AppLayout.FixedText(hidden)} more"
+        : $"+{AppLayout.FixedText(hidden)} נוספים";
     public static string NoSalesOnCalendarDay => Language == AppLanguage.English
         ? "No not-connected sales on this day" : "אין מכירות ללא חיבור ביום זה";
     public static string CalendarNoDateSalesTitle => Language == AppLanguage.English

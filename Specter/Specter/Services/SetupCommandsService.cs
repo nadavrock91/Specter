@@ -25,6 +25,8 @@ public sealed class SetupCommandsService
     public const string SetChecklistPointsPromptActionCode = AppStrings.SetChecklistPointsPromptActionCode;
     public const string ChecklistPointsPromptSettingCode =
         "ask_points_when_creating_checklist_items";
+    public const string SetCalendarDayChipLimitActionCode = AppStrings.SetCalendarDayChipLimitActionCode;
+    public const string CalendarDayChipLimitSettingCode = "calendar_day_chip_limit";
     private readonly ClientDatabaseService _database;
     private readonly PointsService _points;
     private readonly string _username;
@@ -80,7 +82,8 @@ public sealed class SetupCommandsService
         new("archive_sales_game_point", ["point"], [], "{\"action\":\"archive_sales_game_point\",\"point\":1}"),
         new("set_setting", ["name", "value"], [], "{\"action\":\"set_setting\",\"name\":\"auto_archive_default_days\",\"value\":30}"),
         new(SetChecklistPointsPromptActionCode, ["enabled"], [], "{\"action\":\"set_checklist_points_prompt\",\"enabled\":false}"),
-        new("set_calendar_default_tab", ["tab"], [], "{\"action\":\"set_calendar_default_tab\",\"tab\":\"sales_not_connected\"}")
+        new("set_calendar_default_tab", ["tab"], [], "{\"action\":\"set_calendar_default_tab\",\"tab\":\"sales_not_connected\"}"),
+        new(SetCalendarDayChipLimitActionCode, ["limit"], [], "{\"action\":\"set_calendar_day_chip_limit\",\"limit\":4}")
     ];
 
     public static IReadOnlyList<SetupCommandDefinition> RewardRuleActions =>
@@ -238,6 +241,7 @@ public sealed class SetupCommandsService
         builder.AppendLine($"- auto_archive_default_days: {settings.AutoArchiveDefaultDays}");
         builder.AppendLine($"- {ChecklistPointsPromptSettingCode}: {settings.AskPointsWhenCreatingChecklistItems.ToString().ToLowerInvariant()}");
         builder.AppendLine($"- calendar_default_tab: {settings.CalendarDefaultTab}");
+        builder.AppendLine($"- {CalendarDayChipLimitSettingCode}: {settings.CalendarDayChipLimit}");
         builder.AppendLine(AppStrings.CommandUnavailableDeviceSettings);
         return builder.ToString();
     }
@@ -799,6 +803,17 @@ public sealed class SetupCommandsService
                 state.Settings.CalendarDefaultTab = tab;
                 if (db != null) db.InsertOrReplace(state.Settings);
                 changes.Add(AppStrings.CommandSettingValue("calendar_default_tab", tab));
+                break;
+            }
+            case SetCalendarDayChipLimitActionCode:
+            {
+                int limit = Number(Required(element, "limit"));
+                if (!CalendarDayChipLimit.IsAllowed(limit))
+                    throw new FormatException(AppStrings.CommandInvalidValue(limit.ToString(Invariant)));
+                state.Settings.CalendarDayChipLimit = limit;
+                if (db != null) db.InsertOrReplace(state.Settings);
+                changes.Add(AppStrings.CommandSettingValue(CalendarDayChipLimitSettingCode,
+                    limit.ToString(Invariant)));
                 break;
             }
             case "set_setting":

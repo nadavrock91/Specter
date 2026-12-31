@@ -6,6 +6,7 @@ namespace Specter.Views;
 
 public class CalendarPage : LocalizedContentPage
 {
+    private sealed record CalendarDayItem(Client? Lead, SaleRecord? Sale);
     private readonly ClientDatabaseService _clientDb;
     private readonly PointsService _points;
     private readonly SalesService _sales;
@@ -42,6 +43,7 @@ public class CalendarPage : LocalizedContentPage
     private Dictionary<int, string> _saleTypeNames = new();
     private int _salesWithDateCount;
     private bool _showSales;
+    private int _dayChipLimit = CalendarDayChipLimit.Default;
     private bool _keepTabOnNextAppearing;
     private Dictionary<DateTime, int> _monthPoints = new();
     private readonly List<Label> _dayHeaderLabels = new();
@@ -122,7 +124,7 @@ public class CalendarPage : LocalizedContentPage
             _calendarGrid.ColumnDefinitions.Add(new ColumnDefinition(GridLength.Star));
         _calendarGrid.RowDefinitions.Add(new RowDefinition(GridLength.Auto));
         for (int row = 0; row < 6; row++)
-            _calendarGrid.RowDefinitions.Add(new RowDefinition(GridLength.Star));
+            _calendarGrid.RowDefinitions.Add(new RowDefinition(GridLength.Auto));
 
         for (int column = 0; column < 7; column++)
         {
@@ -240,6 +242,7 @@ public class CalendarPage : LocalizedContentPage
         base.OnAppearing();
         if (!await WaitForAppearingNavigationAsync()) return;
         await LeadSetupSettingsService.ReloadAsync();
+        _dayChipLimit = LeadSetupSettingsService.Current.CalendarDayChipLimit;
         if (!_keepTabOnNextAppearing)
             _showSales = LeadSetupSettingsService.Current.CalendarDefaultTab ==
                 CalendarDefaultTabs.SalesNotConnected;
@@ -326,6 +329,10 @@ public class CalendarPage : LocalizedContentPage
                 .ToList();
             var salesForDate = _showSales ? _monthSales.Where(record =>
                 record.Sale.FollowUpDate?.Date == date.Date).ToList() : [];
+            var dayItems = _showSales
+                ? salesForDate.Select(record => new CalendarDayItem(null, record)).ToList()
+                : clientsForDate.Select(client => new CalendarDayItem(client, null)).ToList();
+            var visible = CalendarChipCap.Apply(dayItems, _dayChipLimit);
 
             var dayHeader = new Grid { ColumnDefinitions =
                 { new ColumnDefinition(GridLength.Star), new ColumnDefinition(GridLength.Auto) } };
@@ -362,9 +369,9 @@ public class CalendarPage : LocalizedContentPage
                 cellContent.Children.Add(selectDay);
             }
             var chips = new List<Frame>();
-            foreach (var client in clientsForDate)
+            foreach (var client in visible.Visible.Where(item => item.Lead != null)
+                .Select(item => item.Lead!))
             {
-                if (_showSales) break;
                 var style = MustCallVisuals.Resolve(client, Color.FromArgb("#1565C0"), Colors.White);
                 bool selected = _monthSelection.IsSelected(client);
                 var chipText = new Label
@@ -397,7 +404,8 @@ public class CalendarPage : LocalizedContentPage
                 chips.Add(chip);
                 cellContent.Children.Add(chip);
             }
-            foreach (var record in salesForDate)
+            foreach (var record in visible.Visible.Where(item => item.Sale != null)
+                .Select(item => item.Sale!))
             {
                 var saleChip = new Frame
                 {
@@ -417,6 +425,23 @@ public class CalendarPage : LocalizedContentPage
                 chips.Add(saleChip);
                 cellContent.Children.Add(saleChip);
             }
+            if (visible.HiddenCount > 0)
+            {
+                var moreChip = new Frame
+                {
+                    Style = (Style)Application.Current!.Resources["CalendarMoreChipStyle"],
+                    Content = new Label
+                    {
+                        Style = (Style)Application.Current.Resources["CalendarMoreChipTextStyle"],
+                        Text = AppStrings.CalendarMoreChips(visible.HiddenCount)
+                    }
+                };
+                var moreTap = new TapGestureRecognizer();
+                moreTap.Tapped += async (_, _) => await OpenDayAsync(date);
+                moreChip.GestureRecognizers.Add(moreTap);
+                chips.Add(moreChip);
+                cellContent.Children.Add(moreChip);
+            }
 
             var dayCell = new Frame
             {
@@ -427,7 +452,10 @@ public class CalendarPage : LocalizedContentPage
                 CornerRadius = 4,
                 Padding = new Thickness(5),
                 HasShadow = false,
-                MinimumHeightRequest = 85,
+                MinimumHeightRequest = Math.Max(85, 54 +
+                    (Math.Clamp(_dayChipLimit, CalendarDayChipLimit.Minimum,
+                        CalendarDayChipLimit.Maximum) + 1) * 21),
+                VerticalOptions = LayoutOptions.Fill,
                 Content = cellContent
             };
             var cellTap = new TapGestureRecognizer();
