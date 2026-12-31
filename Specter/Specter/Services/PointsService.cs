@@ -962,9 +962,12 @@ public sealed class PointsService
         int itemId, string date, bool isChecked)
     {
         string code = RewardStatCodes.ForChecklistItem(itemId);
-        database.Execute("DELETE FROM stat_occurrences WHERE Username = ? AND StatCode = ? AND LocalDate = ?",
-            username, code, date);
-        if (isChecked)
+        var existing = database.Table<StatOccurrence>().FirstOrDefault(row =>
+            row.Username == username && row.StatCode == code && row.LocalDate == date);
+        if (!isChecked)
+            database.Execute("DELETE FROM stat_occurrences WHERE Username = ? AND StatCode = ? AND LocalDate = ?",
+                username, code, date);
+        else if (existing == null)
             database.Insert(new StatOccurrence
             {
                 Username = username, StatCode = code, LocalDate = date,
@@ -973,7 +976,7 @@ public sealed class PointsService
         RefreshChecklistItemAwards(database, username, itemId, date);
     }
 
-    private void RefreshChecklistItemAwards(SQLiteConnection database, string username,
+    internal void RefreshChecklistItemAwards(SQLiteConnection database, string username,
         int itemId, string date)
     {
         string code = RewardStatCodes.ForChecklistItem(itemId);

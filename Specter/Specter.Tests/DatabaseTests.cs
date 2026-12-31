@@ -7,6 +7,94 @@ namespace Specter.Tests;
 public sealed class DatabaseTests
 {
     [Fact]
+    public async Task ChecklistOccurrenceMigrationReplacesOldSourceIndexAndRestoresMissingDay()
+    {
+        await using var test = new TestDatabase();
+        await test.Clients.AddShiftChecklistItemAsync(TestDatabase.Username,
+            ShiftChecklistSections.Start, "Review calls", ShiftChecklistItemTypes.Tick);
+        var item = Assert.Single(await test.Clients.GetShiftChecklistItemsAsync(TestDatabase.Username));
+        await test.Points.SetChecklistItemPointsAsync(test.Clients, TestDatabase.Username, item.Id, 6);
+        var first = new DateTime(2025, 5, 1);
+        var second = first.AddDays(1);
+        await test.Clients.SetShiftChecklistItemCheckedAsync(item.Id, TestDatabase.Username, first, true);
+        var connection = await test.Clients.GetConnectionAsync();
+        string code = RewardStatCodes.ForChecklistItem(item.Id);
+        int originalEventId = await connection.ExecuteScalarAsync<int>(
+            "SELECT Id FROM point_events WHERE Username = ? AND StatCode = ? AND LocalDate = ?",
+            TestDatabase.Username, code, "2025-05-01");
+        await connection.ExecuteAsync(
+            "INSERT INTO shift_checklist_checks (ChecklistItemId, Username, LocalDate) VALUES (?, ?, ?)",
+            item.Id, TestDatabase.Username, "2025-05-02");
+        await connection.ExecuteAsync("DELETE FROM checklist_item_occurrence_migration WHERE Id = 1");
+        await connection.ExecuteAsync("DROP INDEX IX_stat_occurrences_source");
+        await connection.ExecuteAsync(
+            "CREATE UNIQUE INDEX IX_stat_occurrences_source ON stat_occurrences (SourceKind, SourceId) WHERE SourceKind <> '' AND SourceId IS NOT NULL");
+        await test.Clients.CloseConnectionAsync();
+
+        connection = await test.Clients.GetConnectionAsync();
+        foreach (string day in new[] { "2025-05-01", "2025-05-02" })
+        {
+            Assert.Equal(1, await connection.ExecuteScalarAsync<int>(
+                "SELECT COUNT(*) FROM stat_occurrences WHERE Username = ? AND StatCode = ? AND LocalDate = ?",
+                TestDatabase.Username, code, day));
+            Assert.Equal(6, await connection.ExecuteScalarAsync<int>(
+                "SELECT COALESCE(SUM(Points), 0) FROM point_events WHERE Username = ? AND StatCode = ? AND LocalDate = ?",
+                TestDatabase.Username, code, day));
+        }
+        Assert.Equal(originalEventId, await connection.ExecuteScalarAsync<int>(
+            "SELECT Id FROM point_events WHERE Username = ? AND StatCode = ? AND LocalDate = ?",
+            TestDatabase.Username, code, "2025-05-01"));
+        Assert.Contains("LocalDate", await connection.ExecuteScalarAsync<string>(
+            "SELECT sql FROM sqlite_master WHERE type = 'index' AND name = 'IX_stat_occurrences_source'"));
+    }
+
+    [Fact]
+    public async Task ChecklistOccurrenceMigrationRepairsDuplicateMissingAndStaleRows()
+    {
+        await using var test = new TestDatabase();
+        await test.Clients.AddShiftChecklistItemAsync(TestDatabase.Username,
+            ShiftChecklistSections.End, "Review calls", ShiftChecklistItemTypes.Tick);
+        var item = Assert.Single(await test.Clients.GetShiftChecklistItemsAsync(TestDatabase.Username));
+        await test.Points.SetChecklistItemPointsAsync(test.Clients, TestDatabase.Username, item.Id, 5);
+        var first = new DateTime(2025, 5, 1);
+        var second = first.AddDays(1);
+        await test.Clients.SetShiftChecklistItemCheckedAsync(item.Id, TestDatabase.Username, first, true);
+        await test.Clients.SetShiftChecklistItemCheckedAsync(item.Id, TestDatabase.Username, second, true);
+        var connection = await test.Clients.GetConnectionAsync();
+        string code = RewardStatCodes.ForChecklistItem(item.Id);
+        await connection.ExecuteAsync("DROP INDEX IX_stat_occurrences_source");
+        await connection.ExecuteAsync("DROP INDEX IX_stat_occurrences_checklist_item_day");
+        await connection.ExecuteAsync("DELETE FROM checklist_item_occurrence_migration WHERE Id = 1");
+        await connection.ExecuteAsync(
+            "INSERT INTO stat_occurrences (Username, StatCode, LocalDate, SourceKind, SourceId) VALUES (?, ?, ?, ?, ?)",
+            TestDatabase.Username, code, "2025-05-01", code, item.Id);
+        await connection.ExecuteAsync(
+            "DELETE FROM stat_occurrences WHERE Username = ? AND StatCode = ? AND LocalDate = ?",
+            TestDatabase.Username, code, "2025-05-02");
+        await connection.ExecuteAsync(
+            "INSERT INTO stat_occurrences (Username, StatCode, LocalDate, SourceKind, SourceId) VALUES (?, ?, ?, ?, ?)",
+            TestDatabase.Username, code, "2025-05-03", code, item.Id);
+        await test.Clients.CloseConnectionAsync();
+
+        connection = await test.Clients.GetConnectionAsync();
+        foreach (string day in new[] { "2025-05-01", "2025-05-02" })
+        {
+            Assert.Equal(1, await connection.ExecuteScalarAsync<int>(
+                "SELECT COUNT(*) FROM stat_occurrences WHERE Username = ? AND StatCode = ? AND LocalDate = ?",
+                TestDatabase.Username, code, day));
+            Assert.Equal(5, await connection.ExecuteScalarAsync<int>(
+                "SELECT COALESCE(SUM(Points), 0) FROM point_events WHERE Username = ? AND StatCode = ? AND LocalDate = ?",
+                TestDatabase.Username, code, day));
+        }
+        Assert.Equal(0, await connection.ExecuteScalarAsync<int>(
+            "SELECT COUNT(*) FROM stat_occurrences WHERE Username = ? AND StatCode = ? AND LocalDate = ?",
+            TestDatabase.Username, code, "2025-05-03"));
+        Assert.Equal(0, await connection.ExecuteScalarAsync<int>(
+            "SELECT COUNT(*) FROM point_events WHERE Username = ? AND StatCode = ? AND LocalDate = ?",
+            TestDatabase.Username, code, "2025-05-03"));
+    }
+
+    [Fact]
     public async Task ExistingChecklistPromptSettingMigratesToEnabled()
     {
         await using var test = new TestDatabase();

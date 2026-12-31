@@ -279,7 +279,15 @@ public class ClientDatabaseService
                 conn.CreateTable<StatOccurrence>();
                 conn.Execute("CREATE TABLE IF NOT EXISTS reward_stat_backfill_state (Id INTEGER PRIMARY KEY, CompletedAt TEXT NOT NULL)");
                 conn.Execute("CREATE UNIQUE INDEX IF NOT EXISTS IX_stat_occurrences_legacy_event ON stat_occurrences (LegacyPointEventId) WHERE LegacyPointEventId IS NOT NULL");
-                conn.Execute("CREATE UNIQUE INDEX IF NOT EXISTS IX_stat_occurrences_source ON stat_occurrences (SourceKind, SourceId) WHERE SourceKind <> '' AND SourceId IS NOT NULL");
+                // Checklist item sources repeat on different dates. Replace the old
+                // source-only key after restoring occurrences from the saved checks.
+                string? sourceIndexSql = conn.ExecuteScalar<string?>(
+                    "SELECT sql FROM sqlite_master WHERE type = 'index' AND name = 'IX_stat_occurrences_source'");
+                if (sourceIndexSql != null && !sourceIndexSql.Contains("LocalDate", StringComparison.OrdinalIgnoreCase))
+                    conn.Execute("DROP INDEX IX_stat_occurrences_source");
+                bool repairedChecklistOccurrences = RepairChecklistItemOccurrences(conn);
+                conn.Execute("CREATE UNIQUE INDEX IF NOT EXISTS IX_stat_occurrences_source ON stat_occurrences (Username, SourceKind, SourceId, LocalDate) WHERE SourceKind <> '' AND SourceId IS NOT NULL");
+                conn.Execute("CREATE UNIQUE INDEX IF NOT EXISTS IX_stat_occurrences_checklist_item_day ON stat_occurrences (Username, StatCode, LocalDate) WHERE StatCode GLOB 'checklist_item:*'");
                 conn.Execute("CREATE INDEX IF NOT EXISTS IX_stat_occurrences_user_stat_date ON stat_occurrences (Username, StatCode, LocalDate)");
                 conn.Execute("CREATE INDEX IF NOT EXISTS IX_reward_rules_user_order ON reward_rules (Username, SortOrder)");
                 conn.Execute("CREATE UNIQUE INDEX IF NOT EXISTS IX_point_events_checklist_award ON point_events (RuleId, LocalDate) WHERE TriggerCode = 'checklist' AND RuleId IS NOT NULL");
@@ -338,7 +346,7 @@ public class ClientDatabaseService
                 conn.Execute(
                     "UPDATE clients SET LastCalledDate = CreatedAt WHERE LastCalledDate IS NULL AND CreatedAt IS NOT NULL");
                 SyncChangeTracker.Install(conn);
-                if (legacyUpdated + legacyCalls > 0 || migratedSales || addedHomeSortMode)
+                if (legacyUpdated + legacyCalls > 0 || migratedSales || addedHomeSortMode || repairedChecklistOccurrences)
                     conn.Execute("UPDATE sync_change_marker SET ChangeCounter = ChangeCounter + 1 WHERE Id = 1");
             });
             try
@@ -415,6 +423,73 @@ public class ClientDatabaseService
             connection,
             destinationPath,
             _dbPassword ?? throw new InvalidOperationException("Client database password not set."));
+    }
+
+    private bool RepairChecklistItemOccurrences(SQLiteConnection database)
+    {
+        database.Execute("CREATE TABLE IF NOT EXISTS checklist_item_occurrence_migration (Id INTEGER PRIMARY KEY, CompletedAt TEXT NOT NULL)");
+        if (database.ExecuteScalar<int>(
+            "SELECT COUNT(*) FROM checklist_item_occurrence_migration WHERE Id = 1") != 0)
+            return false;
+
+        var items = database.Table<ShiftChecklistItem>().ToList()
+            .ToDictionary(item => item.Id);
+        var expected = new HashSet<(string Username, int ItemId, string Date)>();
+        foreach (var check in database.Table<ShiftChecklistCheck>().ToList())
+            if (items.TryGetValue(check.ChecklistItemId, out var item) &&
+                item.Username == check.Username)
+                expected.Add((check.Username, check.ChecklistItemId, check.LocalDate));
+        foreach (var number in database.Table<ShiftChecklistNumber>().ToList())
+            if (items.TryGetValue(number.ChecklistItemId, out var item) &&
+                item.Username == number.Username)
+                expected.Add((number.Username, number.ChecklistItemId, number.LocalDate));
+
+        var existing = database.Table<StatOccurrence>().ToList()
+            .Where(row => RewardStatCodes.TryGetChecklistItemId(row.StatCode, out _))
+            .GroupBy(row =>
+            {
+                RewardStatCodes.TryGetChecklistItemId(row.StatCode, out int itemId);
+                return (row.Username, ItemId: itemId, Date: row.LocalDate);
+            })
+            .ToDictionary(group => group.Key, group => group.OrderBy(row => row.Id).ToList());
+        var changed = new HashSet<(string Username, int ItemId, string Date)>();
+        foreach (var (key, rows) in existing)
+        {
+            if (!expected.Contains(key))
+            {
+                foreach (var row in rows) database.Delete(row);
+                changed.Add(key);
+                continue;
+            }
+            foreach (var duplicate in rows.Skip(1))
+            {
+                database.Delete(duplicate);
+                changed.Add(key);
+            }
+            var kept = rows[0];
+            string code = RewardStatCodes.ForChecklistItem(key.ItemId);
+            if (kept.SourceKind != code || kept.SourceId != key.ItemId)
+            {
+                kept.SourceKind = code;
+                kept.SourceId = key.ItemId;
+                database.Update(kept);
+            }
+        }
+        foreach (var key in expected.Except(existing.Keys))
+        {
+            string code = RewardStatCodes.ForChecklistItem(key.ItemId);
+            database.Insert(new StatOccurrence
+            {
+                Username = key.Username, StatCode = code, LocalDate = key.Date,
+                SourceKind = code, SourceId = key.ItemId
+            });
+            changed.Add(key);
+        }
+        foreach (var key in changed)
+            _points.RefreshChecklistItemAwards(database, key.Username, key.ItemId, key.Date);
+        database.Execute("INSERT INTO checklist_item_occurrence_migration (Id, CompletedAt) VALUES (1, ?)",
+            DateTime.UtcNow);
+        return changed.Count > 0;
     }
 
     private static int BackfillRewardStatOccurrences(SQLiteConnection database)

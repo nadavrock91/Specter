@@ -45,6 +45,104 @@ public sealed class ChecklistItemPointsTests
             TestDatabase.Username, stat, Code(day)));
     }
 
+    [Theory]
+    [InlineData(ShiftChecklistSections.Start)]
+    [InlineData(ShiftChecklistSections.End)]
+    public async Task SameItemOnTwoDaysHasOneOccurrenceAndAwardOnEachDay(string section)
+    {
+        await using var test = new TestDatabase();
+        var item = await AddItemAsync(test, section);
+        await test.Points.SetChecklistItemPointsAsync(test.Clients, TestDatabase.Username, item.Id, 10);
+        var connection = await test.Clients.GetConnectionAsync();
+        string code = RewardStatCodes.ForChecklistItem(item.Id);
+        foreach (var day in new[] { new DateTime(2025, 5, 1), new DateTime(2025, 5, 2) })
+        {
+            await test.Clients.SetShiftChecklistItemCheckedAsync(item.Id, TestDatabase.Username, day, true);
+            Assert.Equal(1, await connection.ExecuteScalarAsync<int>(
+                "SELECT COUNT(*) FROM stat_occurrences WHERE Username = ? AND StatCode = ? AND LocalDate = ?",
+                TestDatabase.Username, code, Code(day)));
+            Assert.Equal(10, await connection.ExecuteScalarAsync<int>(
+                "SELECT COALESCE(SUM(Points), 0) FROM point_events WHERE Username = ? AND StatCode = ? AND LocalDate = ?",
+                TestDatabase.Username, code, Code(day)));
+        }
+    }
+
+    [Fact]
+    public async Task UntickAndRetickOneDayKeepsOtherDayAndAwardsExactPoints()
+    {
+        await using var test = new TestDatabase();
+        var item = await AddItemAsync(test);
+        await test.Points.SetChecklistItemPointsAsync(test.Clients, TestDatabase.Username, item.Id, 7);
+        var connection = await test.Clients.GetConnectionAsync();
+        string code = RewardStatCodes.ForChecklistItem(item.Id);
+        var first = new DateTime(2025, 5, 1);
+        var second = first.AddDays(1);
+        await test.Clients.SetShiftChecklistItemCheckedAsync(item.Id, TestDatabase.Username, first, true);
+        await test.Clients.SetShiftChecklistItemCheckedAsync(item.Id, TestDatabase.Username, second, true);
+        await test.Clients.SetShiftChecklistItemCheckedAsync(item.Id, TestDatabase.Username, first, false);
+        Assert.Equal(0, await connection.ExecuteScalarAsync<int>(
+            "SELECT COUNT(*) FROM stat_occurrences WHERE Username = ? AND StatCode = ? AND LocalDate = ?",
+            TestDatabase.Username, code, Code(first)));
+        await test.Clients.SetShiftChecklistItemCheckedAsync(item.Id, TestDatabase.Username, first, true);
+        foreach (var day in new[] { first, second })
+        {
+            Assert.Equal(1, await connection.ExecuteScalarAsync<int>(
+                "SELECT COUNT(*) FROM stat_occurrences WHERE Username = ? AND StatCode = ? AND LocalDate = ?",
+                TestDatabase.Username, code, Code(day)));
+            Assert.Equal(7, await connection.ExecuteScalarAsync<int>(
+                "SELECT COALESCE(SUM(Points), 0) FROM point_events WHERE Username = ? AND StatCode = ? AND LocalDate = ?",
+                TestDatabase.Username, code, Code(day)));
+        }
+    }
+
+    [Fact]
+    public async Task SourceKeyAllowsTwoUsersForTheSameItemAndDate()
+    {
+        await using var test = new TestDatabase();
+        var item = await AddItemAsync(test);
+        var connection = await test.Clients.GetConnectionAsync();
+        string code = RewardStatCodes.ForChecklistItem(item.Id);
+        string day = "2025-05-01";
+        await test.Clients.SetShiftChecklistItemCheckedAsync(item.Id, TestDatabase.Username,
+            new DateTime(2025, 5, 1), true);
+        // Item ownership prevents a second user from ticking this row through the
+        // public checklist API; exercise the source key with an imported occurrence.
+        await connection.InsertAsync(new StatOccurrence
+        {
+            Username = "second-user", StatCode = code, LocalDate = day,
+            SourceKind = code, SourceId = item.Id
+        });
+        Assert.Equal(2, await connection.ExecuteScalarAsync<int>(
+            "SELECT COUNT(*) FROM stat_occurrences WHERE StatCode = ? AND SourceId = ? AND LocalDate = ?",
+            code, item.Id, day));
+    }
+
+    [Fact]
+    public async Task NumberItemEntryAndClearAcrossDaysKeepOccurrencesAndPointsAligned()
+    {
+        await using var test = new TestDatabase();
+        var item = await AddItemAsync(test, type: ShiftChecklistItemTypes.Number);
+        await test.Points.SetChecklistItemPointsAsync(test.Clients, TestDatabase.Username, item.Id, 4);
+        var connection = await test.Clients.GetConnectionAsync();
+        string code = RewardStatCodes.ForChecklistItem(item.Id);
+        var first = new DateTime(2025, 5, 1);
+        var second = first.AddDays(1);
+        await test.Clients.SetShiftChecklistNumberAsync(item.Id, TestDatabase.Username, first, 3);
+        await test.Clients.SetShiftChecklistNumberAsync(item.Id, TestDatabase.Username, second, 2);
+        await test.Clients.SetShiftChecklistNumberAsync(item.Id, TestDatabase.Username, first, null);
+        Assert.Equal(0, await connection.ExecuteScalarAsync<int>(
+            "SELECT COUNT(*) FROM stat_occurrences WHERE Username = ? AND StatCode = ? AND LocalDate = ?",
+            TestDatabase.Username, code, Code(first)));
+        Assert.Equal(1, await connection.ExecuteScalarAsync<int>(
+            "SELECT COUNT(*) FROM stat_occurrences WHERE Username = ? AND StatCode = ? AND LocalDate = ?",
+            TestDatabase.Username, code, Code(second)));
+        await test.Clients.SetShiftChecklistNumberAsync(item.Id, TestDatabase.Username, first, 1);
+        foreach (var day in new[] { first, second })
+            Assert.Equal(4, await connection.ExecuteScalarAsync<int>(
+                "SELECT COALESCE(SUM(Points), 0) FROM point_events WHERE Username = ? AND StatCode = ? AND LocalDate = ?",
+                TestDatabase.Username, code, Code(day)));
+    }
+
     [Fact]
     public async Task ItemPointsCreateEnabledRuleAndClearingDisablesIt()
     {
